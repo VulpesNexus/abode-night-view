@@ -186,7 +186,7 @@ ignored; only a foreign window, or an activation, is a fault.
 cleared, `WM_NCHITTEST` → `HTTRANSPARENT`, `WM_MOUSEACTIVATE` → `MA_NOACTIVATE`,
 `ShowWithoutActivation`. Measured: `WindowFromPoint` never returns the overlay at
 any of 81 probe points; the overlay is never the foreground window; it never
-appears in Alt+Tab or the taskbar.
+appears in *Alt+Tab* or the taskbar.
 
 ---
 

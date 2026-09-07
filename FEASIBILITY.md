@@ -168,7 +168,7 @@ this table — it passed in full while the overlay was rendering nothing at all:
 |---|---|
 | Overlay window created | `NightView Overlay`, rect `59,148 2063×1227` |
 | Extended styles | `0x080900A0` = `LAYERED \| TRANSPARENT \| TOOLWINDOW \| NOACTIVATE` |
-| `WS_EX_APPWINDOW` clear | yes — never in Alt+Tab, never on the taskbar |
+| `WS_EX_APPWINDOW` clear | yes — never in *Alt+Tab*, never on the taskbar |
 | **`WindowFromPoint` at the overlay center** | returns `0xF114C8 DroverLord - Window Class`, **InDesign's canvas — not the overlay** |
 | Owning process of that window | InDesign's PID |
 
@@ -1119,7 +1119,7 @@ floating panels and toolbars. Left alone they stay dimmed for as long as the
 application is active.
 
 Correcting this continuously is the flicker rule again. Correcting it **once per
-activation** is one `SetWindowPos` per Alt+Tab and nothing at all while editing.
+activation** is one `SetWindowPos` per *Alt+Tab* and nothing at all while editing.
 Measured effect: Acrobat's floating page toolbar (`AVL_AVPopup`, 41×293, sitting
 over the page) went from *below* the overlay to *above* it, and the verifier's
 popup assertion went from FAIL to PASS. Idle transition count stayed at zero.
