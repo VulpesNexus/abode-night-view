@@ -20,6 +20,7 @@ cd abode-night-view
 .\build.ps1              # everything: the app plus the prototypes and harness
 .\build.ps1 -Release     # only dist\AbodeNightView.exe
 .\build-release.ps1      # clean, regenerate the icon, build, smoke-test, hash
+.\tools\package.ps1      # wrap that same binary with LICENSE and the manual
 ```
 
 The compiler is *csc.exe* from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` —
@@ -35,6 +36,18 @@ directly.
 Not bit-for-bit reproducible: the compiler stamps an MVID and a timestamp into
 every assembly. Everything else is fixed by the script. The SHA-256 printed at
 the end identifies the binary that shipped.
+
+**A release carries two assets.** *AbodeNightView-<version>.exe* is the headline
+download and is still the whole distribution — it needs no other file.
+*AbodeNightView-<version>.zip* is that same binary with `LICENSE`, `CHANGELOG.md`
+and *docs\usage.md* beside it, for the reader who wants them: conveying object
+code under the GPL is supposed to carry a copy of the license with it, and the
+*About* box carrying the notice is not the same thing. *tools\package.ps1*
+builds it. It runs **after** *build-release.ps1*, whose first step empties
+`dist\`, and it never compiles: the zip has to hold the same bytes that ship on
+their own, not a rebuild of the same source. It refuses to package a binary
+whose version disagrees with *src\AssemblyInfo.cs*, copies only tracked files,
+and rewrites any link that leaves the package to this repository at the tag.
 
 **A clean checkout builds.** No binary is tracked: the `.ico` files are generated
 from `assets\*.png` by *tools\make-icon.ps1* on the first build, and the *.exe*
@@ -200,6 +213,7 @@ tools/make-icon.ps1       regenerates an .ico from a source PNG, at the sizes
                           asked for. Builds three: the application icon from
                           assets/source-icon.png, and the two notification icons
                           from source-icon.png and source-icon-cool.png
+tools/package.ps1         assembles the release .zip from tracked files
 docs/                     this documentation and the screenshots it shows
 ```
 
