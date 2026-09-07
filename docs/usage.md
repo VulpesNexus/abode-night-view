@@ -191,10 +191,10 @@ A combination that is free on *this* keyboard and is AltGr somewhere else still
 gets the older, general warning — a copy passed to someone on another layout is
 the case the first check cannot see.
 
-**Upgrading from 1.2 removes the four old defaults.** `Ctrl+Alt+N`,
-`Ctrl+Alt+Up`, `Ctrl+Alt+Down`, and `Ctrl+Alt+Q` are deleted from an existing
+**Upgrading from 1.2 removes the four old defaults.** *Ctrl+Alt+N*,
+*Ctrl+Alt+Up*, *Ctrl+Alt+Down*, and *Ctrl+Alt+Q* are deleted from an existing
 settings file **only where they are still exactly what 1.2 wrote** — those were
-never a choice. A combination you set yourself is left alone, including `Ctrl+Alt+N` if you
+never a choice. A combination you set yourself is left alone, including *Ctrl+Alt+N* if you
 deliberately bind it back. The notification at launch says how many were
 withdrawn, so a key that stops working is never a silent change.
 
@@ -228,7 +228,7 @@ AbodeNightView.exe --watch=25          log every overlay transition for 25 secon
 
 Product ids: `indesign`, `illustrator`, `incopy`, `photoshop`, `acrobat`.
 
-`--version` is one line of pure ASCII, on purpose. It is the line that gets
+*--version* is one line of pure ASCII, on purpose. It is the line that gets
 pasted into a bug report, and it comes back through whatever codepage the
 reporter's console happens to be set to:
 
@@ -248,7 +248,7 @@ Start-Process .\AbodeNightView.exe --version -NoNewWindow -Wait -RedirectStandar
 
 ## Settings
 
-`AbodeNightView.ini`, next to the executable. If that folder is not writable —
+*AbodeNightView.ini*, next to the executable. If that folder is not writable —
 Program Files, a network share, a read-only download — it falls back to
 `%APPDATA%\AbodeNightView\` rather than silently losing every change.
 
@@ -287,7 +287,7 @@ Everything you change through the tray is written here immediately and is the
 default next time: enabled state, strength, mode, the schedule, per-product
 on/off, per-product region, and the shortcuts.
 
-**Coming from Night View 1.0?** A `NightView.ini` next to the executable (or in
+**Coming from Night View 1.0?** A *NightView.ini* next to the executable (or in
 `%APPDATA%\NightView\`) is imported automatically on first run. One key changed
 meaning — `target=` named a *region* back when InDesign was the only product, so
 it becomes `region.indesign=`. Everything else keeps its name and its value. The
@@ -311,7 +311,7 @@ ever selectable.
 
     AbodeNightView.exe --diagnostics
 
-writes `AbodeNightView-diagnostics.txt`: Windows build, DPI awareness actually
+writes *AbodeNightView-diagnostics.txt*: Windows build, DPI awareness actually
 applied, which optional APIs this machine has, every monitor with its rectangle
 and scaling, every recognized Adobe application with its version and resolved
 viewports, the live overlay slots, and the settings as loaded. No document

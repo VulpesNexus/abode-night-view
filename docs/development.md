@@ -22,12 +22,12 @@ cd abode-night-view
 .\build-release.ps1      # clean, regenerate the icon, build, smoke-test, hash
 ```
 
-The compiler is `csc.exe` from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` —
+The compiler is *csc.exe* from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` —
 an OS component on every Windows 10 and 11 machine. Nothing to download, no SDK
 to version-match. It is a C# 5 compiler, so no string interpolation, no local
 functions, no null-conditional operators.
 
-`build.cmd` and `build-release.cmd` are thin wrappers. Note that **cmd.exe cannot
+*build.cmd* and *build-release.cmd* are thin wrappers. Note that **cmd.exe cannot
 `cd` into a directory whose name contains non-ASCII characters** — it resolves
 paths in the OEM codepage — so on such a path, use the PowerShell scripts
 directly.
@@ -37,7 +37,7 @@ every assembly. Everything else is fixed by the script. The SHA-256 printed at
 the end identifies the binary that shipped.
 
 **A clean checkout builds.** No binary is tracked: the `.ico` files are generated
-from `assets\*.png` by `tools\make-icon.ps1` on the first build, and the `.exe`
+from `assets\*.png` by *tools\make-icon.ps1* on the first build, and the *.exe*
 files, the reports, and the settings file are all ignored. Nothing in the
 repository is a build output except the words describing one.
 
@@ -58,7 +58,7 @@ Nothing here is on trust.
 .\AbodeNightView.exe --verify --focus --product=illustrator
 ```
 
-`--verify` checks the resolved rectangle, the extended styles, the layered alpha,
+*--verify* checks the resolved rectangle, the extended styles, the layered alpha,
 that it is not topmost, that it is not the foreground window, that it is above
 the frame, that it is owned by the frame, that hit-testing falls through at nine
 points, that the application's own popups are above it, that the canvas dimmed to
@@ -87,7 +87,7 @@ Development-tree tools:
 .\Transfer.exe off.png on.png
 ```
 
-`Audit.exe` deliberately does not depend on Adobe. It builds its own windows —
+*Audit.exe* deliberately does not depend on Adobe. It builds its own windows —
 including synthetic frames with real `OWL.Document` hierarchies — so geometry,
 photometry, ownership, input transparency, lifecycle, and the whole multi-target
 state machine are measured on demand rather than when the canvas happens to be
@@ -104,7 +104,7 @@ against the 1.2.0 release binary:
 
 Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full
 table and methodology in
-[`measurements/performance.md`](../measurements/performance.md). Both figures
+[*measurements/performance.md*](../measurements/performance.md). Both figures
 were taken on a machine that was also running a game, so treat them as an upper
 bound rather than a floor.
 
@@ -116,7 +116,7 @@ ordinary layered windows and their cost is a blend DWM was already doing.
 
 ## Distributing it
 
-`dist\AbodeNightView.exe` is the whole distribution. Hand a tester that one file.
+*dist\AbodeNightView.exe* is the whole distribution. Hand a tester that one file.
 
 It is **unsigned**, so SmartScreen will warn on first run: *More info* → *Run
 anyway*. There is no way around that short of a code-signing certificate. The
@@ -126,7 +126,7 @@ considerably less suspicious than one that says nothing.
 
 Settings land beside the exe, so the folder is portable: copy it to a USB stick
 and it keeps its configuration. Put it somewhere unwritable and it falls back to
-`%APPDATA%\AbodeNightView\` and says so in `--diagnostics`.
+`%APPDATA%\AbodeNightView\` and says so in *--diagnostics*.
 
 ---
 
@@ -150,10 +150,10 @@ Still outstanding:
   clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent
   by construction; 100 % is measured and 125 % has been eyeballed.
-- **Toggle InDesign's GPU Performance off** and re-run `--probe` — canvas
+- **Toggle InDesign's GPU Performance off** and re-run *--probe* — canvas
   *discovery* in CPU mode is the one thing the renderer-independence measurement
   does not cover.
-- `tests\verify-document-safety.ps1` before and after a session, plus the control
+- *tests\verify-document-safety.ps1* before and after a session, plus the control
   run, to confirm from outside that nothing touched the file.
 
 ---
@@ -203,6 +203,6 @@ tools/make-icon.ps1       regenerates an .ico from a source PNG, at the sizes
 docs/                     this documentation and the screenshots it shows
 ```
 
-`FEASIBILITY.md` is the engineering log — what was tried and what it measured.
-`MACOS.md` is a shelved macOS feasibility study. Neither is required reading to
+*FEASIBILITY.md* is the engineering log — what was tried and what it measured.
+*MACOS.md* is a shelved macOS feasibility study. Neither is required reading to
 work on the utility; both are the record of why it looks like this.

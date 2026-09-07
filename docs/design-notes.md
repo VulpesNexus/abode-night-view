@@ -27,7 +27,7 @@ not a safe default, and the tool should not imply it is only dimming "the paper"
 when there is no paper. Tick Photoshop in tray → Targets if you want it.
 
 The tray menu lists it by name like every other product. The reasoning is here
-and in `--probe`, which prints it next to the default; a menu item is a place
+and in *--probe*, which prints it next to the default; a menu item is a place
 for a name and a state, not for an argument with the person reading it.
 
 ---
@@ -46,7 +46,7 @@ Every candidate for a default was ruled out, each for a different reason:
 | `Ctrl+Alt+<printable>` | AltGr reports itself to Windows as Ctrl+Alt. On German, French, Polish, Portuguese, Nordic, Spanish, Czech, Turkish and US-International layouts this **is** the AltGr character on that key, and taking it stops that character being typable anywhere. This is what 1.2 and earlier shipped. |
 | `Win+<anything>` | Windows 10 and 11 reserve the Windows key; the combinations are consumed by the shell and are not reliably registrable. |
 | `Ctrl+Shift+…` / `Alt+Shift+…` | Windows' own defaults for switching keyboard layout and input language live on those modifier pairs, and `Ctrl+Shift+<letter>` is heavily used inside every Adobe application. |
-| `F1`–`F12`, any modifier | Adobe assigns panels and commands across the whole function row in InDesign, Illustrator and Photoshop, and users remap them freely. A global grab takes the key from every application, not only from Adobe. |
+| *F1*–*F12*, any modifier | Adobe assigns panels and commands across the whole function row in InDesign, Illustrator and Photoshop, and users remap them freely. A global grab takes the key from every application, not only from Adobe. |
 | Numpad, Pause, Scroll Lock | Layout-proof, and absent from most laptop and tenkeyless keyboards, or behind `Fn`. |
 
 Nothing satisfies *free on every layout* **and** *free in Adobe* **and** *present
@@ -57,7 +57,7 @@ without a shortcut.
 became more necessary.** A custom binding is captured from the user's own
 keyboard, which sounds like it should settle the question, and does the opposite:
 on a German layout, pressing `AltGr+Q` to type `@` arrives at the editor as
-`Ctrl+Alt+Q` and would be accepted as a perfectly ordinary-looking shortcut. The
+*Ctrl+Alt+Q* and would be accepted as a perfectly ordinary-looking shortcut. The
 user would have bound the key they type `@` with and would not find out until the
 next time they needed one. So the editor asks the live keyboard layout what
 `AltGr+<key>` actually types and quotes the character back — see
@@ -156,7 +156,7 @@ the canvas while you scroll is worse than a mathematically imperfect one that
 does not.
 
 Full numbers in
-[`measurements/magnification-api.md`](../measurements/magnification-api.md).
+[*measurements/magnification-api.md*](../measurements/magnification-api.md).
 
 ### Why Shader is not shipped
 
@@ -172,7 +172,7 @@ Deferred, documented, and the affine limitation is documented as a property of
 Neutral instead of hidden behind a mode that does not exist.
 
 The research code is kept, out of the product tree, in
-[`experiments/ProtoC_MagnifierOverlay.cs`](../experiments/ProtoC_MagnifierOverlay.cs)
+[*experiments/ProtoC_MagnifierOverlay.cs*](../experiments/ProtoC_MagnifierOverlay.cs)
 — an answer is only worth as much as the thing that produced it.
 
 ---
@@ -220,7 +220,7 @@ sitting on its welcome screen was answering "unsupported version", which is a bu
 report about a version that is perfectly fine. The unticked ones are now looked
 up and inspected like the rest, and `Audit.exe --selftest` asserts that the
 answer does not depend on whether the product was being tracked, nor differ from
-what `--probe` says about the same window.
+what *--probe* says about the same window.
 
 **Whatever there is to say about a product goes in one parenthesis after its
 name** — `Photoshop 2026 (no document open)`, `InDesign 2027 (unsupported
@@ -314,7 +314,7 @@ the window handle and id of an icon already in the notification area, and those
 are private fields of `NotifyIcon`, read by reflection. Every step of that can
 fail — a future runtime renaming a field, a missing resource, the shell refusing
 the call — and every step falls back to the ordinary balloon with a stock icon
-rather than to an exception. `--diagnostics` prints which path was taken, because
+rather than to an exception. *--diagnostics* prints which path was taken, because
 a silent fallback that looks right on the machine it was written on is the exact
 failure this project keeps guarding against.
 
@@ -322,10 +322,10 @@ failure this project keeps guarding against.
 `Icon.ToBitmap()` cannot read a PNG-compressed `.ico` entry — it walks the
 payload as though it were a device-independent bitmap and returns noise, which
 is exactly what the About box showed for two releases. `Graphics.DrawIcon` goes
-through `DrawIconEx`, the same path the shell uses, and `build-release.ps1`
+through `DrawIconEx`, the same path the shell uses, and *build-release.ps1*
 now refuses to ship a source tree that calls `ToBitmap` at all.
 
 **There is no Mode submenu.** This build renders one filter, and a submenu with a
 single possible choice is a control that cannot be used for anything. The filter
-is named in `--diagnostics`, where "which one did this build actually render?" is
+is named in *--diagnostics*, where "which one did this build actually render?" is
 a real question.

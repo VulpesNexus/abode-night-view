@@ -49,7 +49,7 @@ work". The two are kept apart everywhere in this documentation.
 
 Every ratio below is `canvas luminance with the overlay on ÷ canvas luminance
 with it off`, at strength 55, where the alpha implies **k = 0.451**. All five
-were measured in one session against `dist\AbodeNightView.exe` 1.2.0, with all
+were measured in one session against *dist\AbodeNightView.exe* 1.2.0, with all
 five overlays live at the same time.
 
 | product | version tested | status | evidence |
@@ -114,7 +114,7 @@ normally if it still looks like that, and appears in the tray menu under its own
 name — which is read from the executable's `ProductName` resource, so it says
 "Adobe Illustrator 2028" without anybody having typed that.
 
-If the structure has changed, nothing is dimmed and `--probe` says exactly which
+If the structure has changed, nothing is dimmed and *--probe* says exactly which
 step failed and what it found instead. That is the difference between a version
 whitelist and capability detection: the failure is diagnosable without a rebuild.
 
@@ -152,9 +152,9 @@ is right on this machine is wrong on the next one — and being wrong means eith
 an undimmed band inside the canvas or a dimmed band across the artwork. Left as a
 known cosmetic limitation rather than guessed at.
 
-The `--verify` run asserts this: every strip the canvas rectangle excludes is
+The *--verify* run asserts this: every strip the canvas rectangle excludes is
 photographed with the overlay off and on and must not have been multiplied by k.
-Full numbers in [`measurements/rulers.md`](../measurements/rulers.md).
+Full numbers in [*measurements/rulers.md*](../measurements/rulers.md).
 
 ---
 

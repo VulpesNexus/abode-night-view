@@ -1959,9 +1959,12 @@ internal sealed class IconView : Control
 /// <summary>
 /// Deliberately tiny: an icon, a few lines of text, and a Close button.
 ///
-/// The repository line is conditional on AboutInfo.HasRepository rather than
-/// hard-coded, so a build made before the repository existed showed no link
-/// instead of a dead one. It resolves now, and --selftest asserts that it does.
+/// The link to the repository is the product name in the masthead rather than a
+/// "Source code:" line of its own, so the address appears once, in the place a
+/// reader's eye already is. It is conditional on AboutInfo.HasRepository rather
+/// than hard-coded, so a build made before the repository existed showed a plain
+/// title instead of a dead link. It resolves now, and --selftest asserts that it
+/// does.
 /// </summary>
 internal sealed class AboutDialog : Form
 {
@@ -1995,11 +1998,12 @@ internal sealed class AboutDialog : Form
         layout.Controls.Add(Masthead(version));
 
         layout.Controls.Add(Linked(AboutInfo.Attribution, AboutInfo.Author, AboutInfo.AuthorUrl, 0));
-        layout.Controls.Add(Plain(AboutInfo.Copyright, AboutInfo.HasRepository ? 0 : 12));
+        layout.Controls.Add(Plain(AboutInfo.Copyright, 12));
 
-        if (AboutInfo.HasRepository)
-            layout.Controls.Add(Linked("Source code: " + AboutInfo.RepositoryUrl,
-                                       AboutInfo.RepositoryUrl, AboutInfo.RepositoryUrl, 12));
+        // No "Source code: <url>" line. The product name in the masthead is the
+        // link now, and the address is a tooltip on it -- see LinkTitle. The URL
+        // was the longest string in the dialog and it stood there twice over,
+        // once as text and once as the link that text had been turned into.
 
         // The GPL's own three paragraphs, verbatim, with the URL in the last one
         // made clickable where it already stands. Adding a separate "license"
@@ -2053,9 +2057,7 @@ internal sealed class AboutDialog : Form
         head.Controls.Add(icon, 0, 0);
         head.SetRowSpan(icon, 2);
 
-        var title = new Label { Text = AboutInfo.ProductName, AutoSize = true, Margin = new Padding(0) };
-        title.Font = new Font(Font.FontFamily, Font.Size + 2f, FontStyle.Bold);
-        head.Controls.Add(title, 1, 0);
+        head.Controls.Add(TitleControl(), 1, 0);
 
         head.Controls.Add(new Label
         {
@@ -2066,6 +2068,49 @@ internal sealed class AboutDialog : Form
         }, 1, 1);
 
         return head;
+    }
+
+    /// <summary>
+    /// The product name in the masthead, which is also the way to the source.
+    ///
+    /// A title that is silently clickable is a title nobody clicks, so this does
+    /// the three things that make a link look like one: it is drawn in the same
+    /// blue as every link in the body, it underlines under the pointer, and it
+    /// takes the hand cursor. The address itself moves into a tooltip, which is
+    /// where the removed "Source code:" line's one piece of information goes --
+    /// a reader who wants to know WHERE it points before clicking can still find
+    /// out, and a reader who does not is no longer reading a URL in a dialog
+    /// about a program.
+    ///
+    /// With no repository configured it stays a plain label, so a build made
+    /// before the repository existed shows no link rather than a dead one.
+    /// </summary>
+    private Control TitleControl()
+    {
+        var bold = new Font(Font.FontFamily, Font.Size + 2f, FontStyle.Bold);
+
+        if (!AboutInfo.HasRepository)
+            return new Label
+            {
+                Text = AboutInfo.ProductName,
+                Font = bold,
+                AutoSize = true,
+                Margin = new Padding(0),
+            };
+
+        var title = new LinkLabel
+        {
+            Text = AboutInfo.ProductName,
+            Font = bold,
+            AutoSize = true,
+            Margin = new Padding(0),
+            LinkBehavior = LinkBehavior.HoverUnderline,
+        };
+        title.Links.Clear();
+        title.Links.Add(0, AboutInfo.ProductName.Length, AboutInfo.RepositoryUrl);
+        title.LinkClicked += delegate { Open(AboutInfo.RepositoryUrl); };
+        new ToolTip().SetToolTip(title, AboutInfo.RepositoryUrl);
+        return title;
     }
 
     private static Label Plain(string text, int gapBelow)

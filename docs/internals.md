@@ -25,7 +25,7 @@ A black source turns alpha blending into an exact per-channel multiply, computed
 by the compositor, with no screen capture, no duplicated rendering, and no added
 latency. 55 % strength is k = 0.45.
 
-**Measured, not assumed.** `Transfer.exe` recovers the per-level curve from a
+**Measured, not assumed.** *Transfer.exe* recovers the per-level curve from a
 before/after capture of a six-step wedge:
 
 ```
@@ -149,7 +149,7 @@ along with the owner, so a pooled spare left owned is a window volunteered for
 destruction the next time the application quits; and the check that decides
 whether to re-own asks the window (`GetWindow(GW_OWNER)`) rather than a cached
 handle, because window handles are recycled and a stale one can match a
-brand-new frame. `Audit.exe` asserts both halves — that detaching returns the
+brand-new frame. *Audit.exe* asserts both halves — that detaching returns the
 owner to `NULL`, and that reacquiring takes it back rather than silently
 degrading to `zmode=above`.
 

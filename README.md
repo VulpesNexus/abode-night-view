@@ -95,7 +95,7 @@ If you want to satisfy yourself before running it on a machine with unsaved work
 - **No hooks into input.** `RegisterHotKey` only; no `WH_KEYBOARD_LL`, no
   `SetWindowsHookEx` of any kind, no synthetic input.
 - **No persistence.** Nothing is written to the registry, no service, no
-  scheduled task, no startup entry. The only file it creates is its own `.ini`
+  scheduled task, no startup entry. The only file it creates is its own *.ini*
   and the reports you ask for.
 - **No network.** There is no socket, no HTTP client, no telemetry.
 - **No elevation.** No manifest requests it and nothing needs it.
@@ -104,10 +104,10 @@ If you want to satisfy yourself before running it on a machine with unsaved work
   one, never scripts one, and never opens a document.
 
 The whole Win32 surface is about 50 imports, all documented window, DPI, monitor,
-and DWM functions. `--diagnostics` lists which of them this machine actually has.
+and DWM functions. *--diagnostics* lists which of them this machine actually has.
 
 You do not have to take any of that on trust either —
-[`--verify`](docs/development.md#verifying-it-yourself) measures it.
+[*--verify*](docs/development.md#verifying-it-yourself) measures it.
 
 ---
 
@@ -117,7 +117,7 @@ InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and
 measured** on Windows 11; the Windows floor is Windows 10 21H2. There is no
 version whitelist anywhere in the source — a product is recognized by structure,
 so a future Adobe release attaches normally if it still looks the same, and
-`--probe` says exactly which step failed if it does not.
+*--probe* says exactly which step failed if it does not.
 
 Full matrices, evidence levels, and known limitations:
 [docs/compatibility.md](docs/compatibility.md).
@@ -157,4 +157,4 @@ Copyright © 2026 Vixen420.
 
 Bugs and Adobe versions that will not attach:
 [Issues](https://github.com/VulpesNexus/abode-night-view/issues) — attach the
-output of `--diagnostics` and, if a product refused to attach, `--probe`.
+output of *--diagnostics* and, if a product refused to attach, *--probe*.
