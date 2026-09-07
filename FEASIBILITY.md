@@ -781,7 +781,7 @@ where C#'s ergonomics are strongest and Rust's are weakest.
 
 ## 11. What to do next
 
-1. Turn on **Match Pasteboard to Theme Color** (30 seconds, no code, no risk).
+1. Turn on *Match Pasteboard to Theme Color* (30 seconds, no code, no risk).
 2. Run `ProtoA.exe watch` and exercise tabs, floating windows, panel collapse,
    maximize/restore, and the portrait monitor. Confirm the canvas rect tracks.
 3. Run `NightView.exe --target=canvas --strength=55` and **just work in it for
