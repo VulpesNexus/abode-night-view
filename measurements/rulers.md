@@ -74,7 +74,7 @@ same factor as the canvas. The report was about Illustrator.
 ## 4. Ruler show/hide
 
 InDesign's canvas child is not merely inset; it is inset *because the rulers are
-there*. View > Show/Hide Rulers (*Ctrl+R*), with the keystroke gated on a direct
+there*. *View > Show/Hide Rulers* (*Ctrl+R*), with the keystroke gated on a direct
 `GetForegroundWindow` comparison so it could only ever reach InDesign:
 
     rulers SHOWN     canvas   59,148  2063x1227
@@ -93,8 +93,8 @@ does not mark a document modified.
 The only candidate was a fixed inset — start the overlay 16 px right of and below
 the canvas origin. It was rejected:
 
-* Adobe scales the ruler with its own **UI Scaling** preference (Preferences >
-  User Interface), which is independent of the Windows DPI. A constant that is
+* Adobe scales the ruler with its own **UI Scaling** preference (*Preferences >
+  User Interface*), which is independent of the Windows DPI. A constant that is
   right here is wrong for anyone who has moved that slider.
 * Deriving the ruler thickness from the scrollbar thickness — they are both about
   16 px at 100 % — is a coincidence dressed up as geometry. Adobe's OWL theme

@@ -62,7 +62,7 @@ One overlay per *visible document viewport*, not per product and not per
 application:
 
 * Illustrator with one document open -> 1
-* an application showing two documents side by side (Window > Arrange) -> 2
+* an application showing two documents side by side (*Window > Arrange*) -> 2
 * four applications, one document each -> 4
 * nothing open -> 0, and the pool keeps at most one spare window
 

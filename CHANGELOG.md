@@ -6,14 +6,14 @@ what it measured, and what was rejected on the strength of that — is in
 
 Versions follow [semantic versioning](https://semver.org/). The version is
 written in exactly one place, `src/AssemblyInfo.cs`, and everything else —
-`--version`, the About box, the tray header, Explorer's Details tab — reads it
+`--version`, the *About* box, the tray header, Explorer's *Details* tab — reads it
 back out of the built binary's own version resource.
 
 ---
 
 ## 1.4.2
 
-One change, in the About box.
+One change, in the *About* box.
 
 - **The product name is the link to the source, and the `Source code:` line is
   gone.** The repository stood in the dialog twice: once as that line and once
@@ -47,7 +47,7 @@ checked out at the time.
 
 - **American spelling throughout** — 190 replacements across 25 files. Most are
   comments and prose, but a few reach the screen: `--diagnostics` and the
-  Targets menu now say `MINIMIZED`, and `--verify` names the `center` sample.
+  *Targets* menu now say `MINIMIZED`, and `--verify` names the `center` sample.
   **`Greyscale` is deliberately not among them.** It is the name of a mode that
   existed in 1.1 and, in lower case, a value that can still be sitting in
   somebody's settings file: `Modes.Retired` matches it byte for byte, and the
@@ -80,7 +80,7 @@ checked out at the time.
   program was never at fault. `AppIcon` reads the picture out of the running
   executable's own Win32 icon group, and the screenshot harness is built by
   hand, without `-win32icon` — so it had no icon group, `LoadImage` returned
-  NULL, `ExtractAssociatedIcon` fell back to the stock picture, and the About
+  NULL, `ExtractAssociatedIcon` fell back to the stock picture, and the *About*
   box faithfully drew what it was handed. Established by reading the shipped
   binary's resources directly (icon group 32512, entries at every size asked
   for) and by rendering what `AppIcon` actually returns, rather than by
@@ -103,7 +103,7 @@ checked out at the time.
 ## 1.4.0
 
 The tray icon carries the state; the two places that report the state stop
-reporting a strength when nothing is being dimmed; and the Strength window and
+reporting a strength when nothing is being dimmed; and the *Strength* window and
 the hover text each say one thing less.
 
 ### Added
@@ -126,7 +126,7 @@ the hover text each say one thing less.
   look like: the same InDesign page white and then gray with the toolbars,
   panels, and rulers pixel-identical either side, and the other four products
   beside it. Sampling those captures gives 254.8 → 204.2, a ratio of 0.802
-  against the 0.800 the Strength window states.
+  against the 0.800 the *Strength* window states.
 
 ### Changed
 
@@ -146,7 +146,7 @@ the hover text each say one thing less.
   release build now fails if either format literal is still in the artifact.
 - **The hover no longer reports an application with no document open.** It is
   the most ordinary thing an Adobe application can be doing — sitting on its own
-  home screen, between jobs — and where the Targets menu says it about one named
+  home screen, between jobs — and where the *Targets* menu says it about one named
   product among several, the hover was saying it about the desktop as a whole,
   where it distinguished nothing. `no target`, `unsupported version`, and
   `nothing to dim` remain; the fourth case is now silence, which is what
@@ -267,7 +267,7 @@ First public release.
   PNG-compressed `.ico` entry; it walks the payload as a device-independent
   bitmap. The icon is now painted through `Graphics.DrawIcon`, and the release
   build refuses a source tree that calls `ToBitmap` at all.
-- Text in the Shortcuts window was cut off rather than wrapped, because an
+- Text in the *Shortcuts* window was cut off rather than wrapped, because an
   `AutoSize` label is exactly as wide as its longest hard-coded line.
 
 ---

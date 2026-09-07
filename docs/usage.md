@@ -120,7 +120,7 @@ scheduled change at 03:00 is not worth waking anybody for.
 ## The schedule
 
 A page of white paper at 2am is a lamp, and "2am" is a fact the machine already
-knows. Tray > Schedule switches the dimming on and off by the clock, on a range
+knows. *Tray > Schedule* switches the dimming on and off by the clock, on a range
 you set:
 
 ```

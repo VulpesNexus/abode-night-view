@@ -694,7 +694,7 @@ Two verification tools are provided:
   did something", because InDesign legitimately rewrites files on save for its
   own reasons.
 - **`tests/report-indesign-state.jsx`** — a read-only ExtendScript probe. It
-  reports `document.modified`, **`document.undoName`** (the label Edit > Undo
+  reports `document.modified`, **`document.undoName`** (the label *Edit > Undo*
   would show — if anything wrote to the DOM, this changes), and the `[Paper]`
   swatch's exact color value. Every line is a getter; the only side effect is
   an alert.
@@ -1278,7 +1278,7 @@ It is also, by the arithmetic it is built on, the wrong thing:
   than it started. The measured ruler strip went 59.6 → 60.1.
 
 "Warm (approximate)" turned out to mean "does not do the thing it is named
-after". Removed, and with only one filter left the Mode submenu went with it — a
+after". Removed, and with only one filter left the *Mode* submenu went with it — a
 submenu offering a single choice is a control that cannot be used.
 
 ### 14.3 Greyscale and Shader removed from the product
@@ -1311,7 +1311,7 @@ question is where each product puts its canvas *child* window:
 | Acrobat | R 17 (scrollbar) | n/a |
 
 InDesign's canvas child is inset by exactly the ruler strips, so dimming the
-canvas excludes them for free — and the exclusion tracks View > Show/Hide Rulers
+canvas excludes them for free — and the exclusion tracks *View > Show/Hide Rulers*
 with no code involved: hiding them grows the same HWND from `59,148 2063x1227` to
 `43,132 2079x1243`.
 
@@ -1351,7 +1351,7 @@ Windows 10 21H2+ / Windows 11, x64.
 1.1.0 → **1.2.0**. Two user-visible features removed and a dialog added, with no
 change to targeting or rendering behavior: a minor bump, not a patch. The
 version now lives in exactly one place, `AssemblyInfo.cs`, and `Diag.Version`,
-`--version`, the tray header, and the About box all read it back out of the built
+`--version`, the tray header, and the *About* box all read it back out of the built
 binary's own version resource.
 
 ### 14.8 What phase 4 did not settle

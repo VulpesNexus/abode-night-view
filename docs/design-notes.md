@@ -263,12 +263,12 @@ setting.
 **An application with no document open is not reported** in the hover text. It is
 the most ordinary thing an Adobe application can be doing — sitting on its own
 home screen, between jobs — and the hover said it about the desktop as a whole,
-where it distinguished nothing. The Targets menu still says it, per product,
+where it distinguished nothing. The *Targets* menu still says it, per product,
 because there it tells one product apart from another. Silence is what "nothing
 is wrong" should look like; a fourth phrase would only have been the same noise
 under a shorter name.
 
-Those are the Targets menu's own words, and they are not a second opinion: the
+Those are the *Targets* menu's own words, and they are not a second opinion: the
 hover and the menu are two renderings of one survey of the desktop. They used to
 be two ideas of what a target *is* — the menu asked the desktop, the hover
 counted overlays and called zero of them "no target" — so a Photoshop
@@ -321,7 +321,7 @@ failure this project keeps guarding against.
 **The About box paints its icon rather than converting it.**
 `Icon.ToBitmap()` cannot read a PNG-compressed `.ico` entry — it walks the
 payload as though it were a device-independent bitmap and returns noise, which
-is exactly what the About box showed for two releases. `Graphics.DrawIcon` goes
+is exactly what the *About* box showed for two releases. `Graphics.DrawIcon` goes
 through `DrawIconEx`, the same path the shell uses, and *build-release.ps1*
 now refuses to ship a source tree that calls `ToBitmap` at all.
 

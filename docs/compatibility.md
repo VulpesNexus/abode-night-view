@@ -16,7 +16,7 @@ What was tested, on what, how sure — and what is known not to work.
 
 ## The dimming is exact
 
-204 is not an approximation. The Strength window in the
+204 is not an approximation. The *Strength* window in the
 [front-page screenshot](../README.md) reads `20% (k = 0.80)` and
 `255 (pure white) now displays as 204.`, and sampling the page in both images
 gives 254.8 and 204.2 — a measured ratio of 0.802 against a stated 0.800. The
@@ -135,7 +135,7 @@ container by exactly the strips Adobe paints the rulers and scrollbars into:
                                                   (scrollbars)
 
 Dimming the canvas therefore leaves them alone for free, measured at ratio
-**1.000** on all four strips. It also follows View > Show/Hide Rulers with no
+**1.000** on all four strips. It also follows *View > Show/Hide Rulers* with no
 code involved: hide them and the same child window grows to `43,132 2079x1243`,
 reclaiming the strip, and the overlay follows on the next tick.
 

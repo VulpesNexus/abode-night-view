@@ -144,7 +144,7 @@ feasibility study. [CHANGELOG.md](CHANGELOG.md) is the release history.
 
 **GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). The full
 text is in [LICENSE](LICENSE); every source file carries an SPDX header; the
-About box shows the notice with the license linked, which is the form the GPL
+*About* box shows the notice with the license linked, which is the form the GPL
 itself asks for.
 
 In short, and without replacing the text: you may use it, read it, change it, and

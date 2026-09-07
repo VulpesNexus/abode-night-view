@@ -70,7 +70,7 @@ and then walking `kAXWindowsAttribute` → `kAXChildrenAttribute` for the
 `kAXPositionAttribute` and `kAXSizeAttribute`.
 
 That requires the user to grant **Accessibility** permission in
-System Settings > Privacy & Security. It is a one-off, it is the same permission
+*System Settings > Privacy & Security*. It is a one-off, it is the same permission
 window managers and text-expansion tools ask for, and it does **not** require
 Screen Recording.
 
