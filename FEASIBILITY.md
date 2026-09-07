@@ -785,7 +785,7 @@ where C#'s ergonomics are strongest and Rust's are weakest.
 2. Run `ProtoA.exe watch` and exercise tabs, floating windows, panel collapse,
    maximize/restore, and the portrait monitor. Confirm the canvas rect tracks.
 3. Run `NightView.exe --target=canvas --strength=55` and **just work in it for
-   an evening.** This is the real experiment. Adjust with Ctrl+Alt+↑/↓, and run
+   an evening.** This is the real experiment. Adjust with *Ctrl+Alt+↑/↓*, and run
    `NightView.exe --watch=25` while you do it to get numbers rather than
    impressions. See §12 for the audit that followed this step.
 4. Run `ProtoC.exe --diag=700` to see the magnifier pipeline side by side, then

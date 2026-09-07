@@ -43,7 +43,7 @@ Every candidate for a default was ruled out, each for a different reason:
 
 | candidate | why not |
 |---|---|
-| `Ctrl+Alt+<printable>` | AltGr reports itself to Windows as Ctrl+Alt. On German, French, Polish, Portuguese, Nordic, Spanish, Czech, Turkish and US-International layouts this **is** the AltGr character on that key, and taking it stops that character being typable anywhere. This is what 1.2 and earlier shipped. |
+| `Ctrl+Alt+<printable>` | AltGr reports itself to Windows as `Ctrl+Alt`. On German, French, Polish, Portuguese, Nordic, Spanish, Czech, Turkish and US-International layouts this **is** the AltGr character on that key, and taking it stops that character being typable anywhere. This is what 1.2 and earlier shipped. |
 | `Win+<anything>` | Windows 10 and 11 reserve the Windows key; the combinations are consumed by the shell and are not reliably registrable. |
 | `Ctrl+Shift+…` / `Alt+Shift+…` | Windows' own defaults for switching keyboard layout and input language live on those modifier pairs, and `Ctrl+Shift+<letter>` is heavily used inside every Adobe application. |
 | *F1*–*F12*, any modifier | Adobe assigns panels and commands across the whole function row in InDesign, Illustrator and Photoshop, and users remap them freely. A global grab takes the key from every application, not only from Adobe. |

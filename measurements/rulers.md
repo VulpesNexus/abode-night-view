@@ -74,7 +74,7 @@ same factor as the canvas. The report was about Illustrator.
 ## 4. Ruler show/hide
 
 InDesign's canvas child is not merely inset; it is inset *because the rulers are
-there*. View > Show/Hide Rulers (Ctrl+R), with the keystroke gated on a direct
+there*. View > Show/Hide Rulers (*Ctrl+R*), with the keystroke gated on a direct
 `GetForegroundWindow` comparison so it could only ever reach InDesign:
 
     rulers SHOWN     canvas   59,148  2063x1227
@@ -85,7 +85,7 @@ Same window handle throughout. So the exclusion is not a rule anybody wrote: it
 follows the user's own ruler setting for free, and Abode NV picks the change up
 on the next tick like any other geometry change.
 
-Ctrl+R is an application view setting. It does not alter document content and it
+*Ctrl+R* is an application view setting. It does not alter document content and it
 does not mark a document modified.
 
 ## 5. Why Illustrator and Photoshop are not fixed
