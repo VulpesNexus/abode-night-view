@@ -139,7 +139,7 @@ and **15 px right, 16 px bottom** (the scrollbars).
 Both are resolved **by class name at runtime**, never by hard-coded coordinates.
 Prototype B's `ViewportLocator` finds `OWL.Document` by class, then for
 `canvas` picks the largest visible descendant strictly inside it. When Prototype
-B was launched with `--target=canvas`, its overlay window materialised at
+B was launched with `--target=canvas`, its overlay window materialized at
 **`59,148 2063×1227`** — an exact match. Detection works.
 
 ### Hit-test confirmation
@@ -876,7 +876,7 @@ Regression test, deterministic:
 
 Before the fix, that test never recovered at all.
 
-### 12.3 Owned-window ordering, characterised
+### 12.3 Owned-window ordering, characterized
 
 The audit separates two cases that had been conflated, because they behave
 differently and only one of them is under our control:
@@ -884,7 +884,7 @@ differently and only one of them is under our control:
 | The owning application is | An owned window it shows lands | Asserted? |
 |---|---|---|
 | **foreground** (opening a menu/dialog while you work in it) | **above** the overlay — undimmed | yes, gate |
-| **background** (an alert raised while you are in another app) | **below** the overlay — dimmed | no, characterised |
+| **background** (an alert raised while you are in another app) | **below** the overlay — dimmed | no, characterized |
 
 The second is a Windows rule, not a Night View decision: a process that is not
 in the foreground cannot take the top of the z-order. Raising the window
@@ -1283,7 +1283,7 @@ submenu offering a single choice is a control that cannot be used.
 
 ### 14.3 Greyscale and Shader removed from the product
 
-Both were already unavailable and shown greyed out with their reason. A greyed-out
+Both were already unavailable and shown grayed out with their reason. A grayed-out
 row is a permanent advertisement for something that is not coming; the
 investigation is finished and the answer is no. Removed from the UI, from the
 settings vocabulary, and from the source. `ModeBackends` is gone;

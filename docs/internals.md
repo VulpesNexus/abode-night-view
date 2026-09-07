@@ -96,7 +96,7 @@ process names, its frame window class, and the *structural relationship* its
 viewport sits in — and validates that relationship before it will return a
 rectangle. The overlay engine below them knows nothing about Adobe.
 
-The four OWL products share one adapter class parameterised by name, because
+The four OWL products share one adapter class parameterized by name, because
 they measurably share one hierarchy:
 
 ```
