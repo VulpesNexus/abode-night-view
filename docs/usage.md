@@ -52,19 +52,19 @@ is held still, so it is written out here rather than photographed. Everything
 else on this page is the window itself, rendered by the same code that shows it
 to you.
 
-**Targets** lists every product this utility knows about, alphabetically, with
+*Targets* lists every product this utility knows about, alphabetically, with
 the name read from the running executable's own `ProductName` resource — so a
 release from a year nobody here has seen still appears correctly. Whatever there
 is to say about a product goes in one parenthesis after its name:
 `Photoshop 2026 (no document open)`, `InDesign 2027 (unsupported version)`,
-`Illustrator 2026 (2 windows, no document open)`. **Not running:** appears only
+`Illustrator 2026 (2 windows, no document open)`. *Not running:* appears only
 when something compatible *is* running.
 
-**Region** sets, per product, how much of the window the overlay covers:
-**Canvas only**, **Document viewport** (adds rulers and scrollbars),
-**Application client area**, or **Whole window**.
+*Region* sets, per product, how much of the window the overlay covers:
+*Canvas only*, *Document viewport* (adds rulers and scrollbars),
+*Application client area*, or *Whole window*.
 
-**Strength** puts the setting above the slider and its consequence below it:
+*Strength* puts the setting above the slider and its consequence below it:
 `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.`
 under it. The percentage is what you chose; k is what the compositor multiplies
 by.
@@ -74,7 +74,7 @@ Nothing stores a tick. The tooltip and the menu are produced by the same two
 functions from the same values, so they cannot disagree — asserted mechanically
 in `Audit.exe --selftest`.
 
-The top line opens **About**: the version read out of the binary's own version
+The top line opens *About*: the version read out of the binary's own version
 resource, who wrote it, a link to the repository, and the GNU GPL notice with
 the license linked.
 

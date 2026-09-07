@@ -60,9 +60,9 @@ application with no document open gets none.
 | Photoshop | the whole document viewport, image and pasteboard | yes, if shown | **no** |
 | Acrobat | the page area, inside the scrollbar | n/a | yes |
 
-You can change the region per product (tray > Region): **Canvas only**,
-**Document viewport** (adds rulers and scrollbars), **Application client area**,
-or **Whole window**.
+You can change the region per product (tray > Region): *Canvas only*,
+*Document viewport* (adds rulers and scrollbars), *Application client area*,
+or *Whole window*.
 
 Photoshop starts switched off deliberately, and the ruler column is a consequence
 of how each application lays its windows out rather than a policy — both are
