@@ -11,6 +11,31 @@ back out of the built binary's own version resource.
 
 ---
 
+## 1.4.2
+
+One change, in the About box.
+
+- **The product name is the link to the source, and the `Source code:` line is
+  gone.** The repository stood in the dialog twice: once as that line and once
+  as the link the line had been turned into. The URL was also the longest string
+  in a window that is about a program rather than an address, so it moves to a
+  tooltip on the title — which is where that line's one piece of information
+  belongs. A reader who wants to know where it points before clicking still
+  can.
+
+  The title does the three things that make a link look like one: link blue,
+  underline under the pointer, hand cursor. With no repository configured it
+  stays a plain label, so the guarantee that a build made before the repository
+  existed shows no dead link is unchanged.
+
+- Documentation follows the style guide's rule for commands, paths, and keys:
+  italics in prose rather than code spans, which stay for what is actually code.
+  Menu paths are written with `>` rather than an arrow, matching Adobe's own
+  documentation; arrows that mean one thing became another — luminance before
+  and after, canvas sizes, window traversals — are unchanged.
+
+---
+
 ## 1.4.1
 
 Nothing in the program behaves differently. What changed is how it spells
