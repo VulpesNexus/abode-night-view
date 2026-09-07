@@ -135,7 +135,7 @@ container by exactly the strips Adobe paints the rulers and scrollbars into:
                                                   (scrollbars)
 
 Dimming the canvas therefore leaves them alone for free, measured at ratio
-**1.000** on all four strips. It also follows View → Show/Hide Rulers with no
+**1.000** on all four strips. It also follows View > Show/Hide Rulers with no
 code involved: hide them and the same child window grows to `43,132 2079x1243`,
 reclaiming the strip, and the overlay follows on the next tick.
 

@@ -24,7 +24,7 @@ dimming it changes the apparent brightness of the thing you are editing.
 
 Whole-canvas dimming is a perfectly reasonable thing to want at 2am — it is just
 not a safe default, and the tool should not imply it is only dimming "the paper"
-when there is no paper. Tick Photoshop in tray → Targets if you want it.
+when there is no paper. Tick Photoshop in tray > Targets if you want it.
 
 The tray menu lists it by name like every other product. The reasoning is here
 and in *--probe*, which prints it next to the default; a menu item is a place

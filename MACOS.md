@@ -70,7 +70,7 @@ and then walking `kAXWindowsAttribute` → `kAXChildrenAttribute` for the
 `kAXPositionAttribute` and `kAXSizeAttribute`.
 
 That requires the user to grant **Accessibility** permission in
-System Settings → Privacy & Security. It is a one-off, it is the same permission
+System Settings > Privacy & Security. It is a one-off, it is the same permission
 window managers and text-expansion tools ask for, and it does **not** require
 Screen Recording.
 
@@ -201,7 +201,7 @@ is close to free.
 | stage              | what the tester sees                                                        |
 |--------------------|-----------------------------------------------------------------------------|
 | local development  | runs from Xcode, no prompts beyond the permission the chosen mode needs      |
-| unsigned build     | Gatekeeper refuses on double-click; right-click → Open, or clear the quarantine attribute. Fine for a handful of testers, not for distribution |
+| unsigned build     | Gatekeeper refuses on double-click; right-click > Open, or clear the quarantine attribute. Fine for a handful of testers, not for distribution |
 | signed (Developer ID) | opens normally on the machine that built it; other machines still get a first-run prompt until notarised |
 | signed + notarised | opens normally everywhere; this is the only honest public build              |
 

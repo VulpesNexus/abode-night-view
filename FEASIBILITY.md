@@ -179,7 +179,7 @@ exactly what `WS_EX_TRANSPARENT` is documented to do:
 > *"if the layered window has the **WS_EX_TRANSPARENT** extended window style,
 > the shape of the layered window will be ignored and the mouse events will be
 > passed to other windows underneath the layered window."*
-> — [Window Features → Layered Windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)
+> — [Window Features > Layered Windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)
 
 ### 3.1 The invisible-overlay bug, and what it says about verification
 
@@ -656,7 +656,7 @@ irrelevant to us.
 
 **Free win, no code required**
 
-16. InDesign's **Preferences → Interface → Appearance → "Match Pasteboard to
+16. InDesign's **Preferences > Interface > Appearance > "Match Pasteboard to
     Theme Color"** is an *application* preference, not a document one. Turning it
     on plus the dark UI theme makes everything except the pages themselves dark,
     with zero document risk and zero software. Do this first; it shrinks the
@@ -694,7 +694,7 @@ Two verification tools are provided:
   did something", because InDesign legitimately rewrites files on save for its
   own reasons.
 - **`tests/report-indesign-state.jsx`** — a read-only ExtendScript probe. It
-  reports `document.modified`, **`document.undoName`** (the label Edit → Undo
+  reports `document.modified`, **`document.undoName`** (the label Edit > Undo
   would show — if anything wrote to the DOM, this changes), and the `[Paper]`
   swatch's exact color value. Every line is a getter; the only side effect is
   an alert.
@@ -1311,7 +1311,7 @@ question is where each product puts its canvas *child* window:
 | Acrobat | R 17 (scrollbar) | n/a |
 
 InDesign's canvas child is inset by exactly the ruler strips, so dimming the
-canvas excludes them for free — and the exclusion tracks View → Show/Hide Rulers
+canvas excludes them for free — and the exclusion tracks View > Show/Hide Rulers
 with no code involved: hiding them grows the same HWND from `59,148 2063x1227` to
 `43,132 2079x1243`.
 
