@@ -11,6 +11,21 @@ back out of the built binary's own version resource.
 
 ---
 
+## 1.4.3
+
+- **The tray wording now identifies items without implying a menu hierarchy.**
+  The executable’s shortcut, audit, and notification messages say that an item
+  is under the tray icon. The manuals and issue forms use the same wording.
+
+- **Diagnostic commands now preserve redirected output.** A GUI-subsystem
+  executable launched by a release harness uses its supplied output stream
+  rather than creating an invisible console and waiting for input.
+
+- Documentation now consistently marks interactive labels and keys, uses
+  American spelling and serial commas, and reserves arrows for transformations.
+
+---
+
 ## 1.4.2
 
 One change, in the *About* box.

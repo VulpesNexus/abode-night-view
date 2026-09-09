@@ -105,24 +105,42 @@ if (-not $SkipTests) {
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         Copy-Item -LiteralPath $exe -Destination $tmp
-        $out = Join-Path $tmp 'out.txt'
         $app = Join-Path $tmp 'AbodeNightView.exe'
 
-        Start-Process -FilePath $app -ArgumentList '--version' -NoNewWindow -Wait -RedirectStandardOutput $out
-        $ver = (Get-Content -LiteralPath $out -Raw).Trim()
+        # Start-Process copies the inherited environment into a case-sensitive
+        # dictionary. A host that supplies both PATH and Path therefore makes a
+        # release gate fail before the artifact runs. Start the process directly
+        # with redirected output instead.
+        function Invoke-Artifact([string]$argument) {
+            $start = [Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = $app
+            $start.Arguments = $argument
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $start.CreateNoWindow = $true
+            $process = [Diagnostics.Process]::Start($start)
+            $text = $process.StandardOutput.ReadToEnd()
+            $error = $process.StandardError.ReadToEnd()
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) {
+                throw "$argument exited $($process.ExitCode): $error"
+            }
+            return $text
+        }
+
+        $ver = (Invoke-Artifact '--version').Trim()
         if (-not $ver) { throw "--version produced no output" }
         Write-Host "  $ver" -ForegroundColor DarkGray
 
-        Start-Process -FilePath $app -ArgumentList '--diagnostics' -NoNewWindow -Wait -RedirectStandardOutput $out
-        $diag = Get-Content -LiteralPath $out -Raw
+        $diag = Invoke-Artifact '--diagnostics'
         foreach ($needle in 'Abode Night View diagnostics', 'DPI awareness applied', 'Monitors',
                             'Rendering', 'Adobe applications') {
             if ($diag -notmatch [regex]::Escape($needle)) { throw "--diagnostics missing '$needle'" }
         }
         Write-Host "  --diagnostics produced a complete report" -ForegroundColor DarkGray
 
-        Start-Process -FilePath $app -ArgumentList '--probe' -NoNewWindow -Wait -RedirectStandardOutput $out
-        $probe = Get-Content -LiteralPath $out -Raw
+        $probe = Invoke-Artifact '--probe'
         foreach ($needle in 'Adobe InDesign', 'Adobe Illustrator', 'Adobe InCopy',
                             'Adobe Photoshop', 'Adobe Acrobat') {
             if ($probe -notmatch [regex]::Escape($needle)) { throw "--probe missing '$needle'" }

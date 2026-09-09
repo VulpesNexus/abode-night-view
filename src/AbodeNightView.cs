@@ -2445,7 +2445,8 @@ internal static class AbodeNvMain
     /// </summary>
     private static void EnsureConsole()
     {
-        if (!AttachConsole(ATTACH_PARENT_PROCESS)) _ownConsole = AllocConsole();
+        if (!AttachConsole(ATTACH_PARENT_PROCESS) && !Console.IsOutputRedirected)
+            _ownConsole = AllocConsole();
 
         // Without this the report prints paths in the console OEM codepage, and a
         // project folder with non-ASCII characters in its name comes out as
