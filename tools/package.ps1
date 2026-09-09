@@ -69,6 +69,14 @@ if ($built -notmatch "^$([regex]::Escape($version))(\.\d+)?$") {
 }
 Write-Host ("  version       {0}, and the binary in dist\ agrees" -f $version)
 
+# GitHub releases have always named the direct-download asset by version. Keep
+# the build output unversioned for the smoke checks, then make the release copy
+# here, after the version check has established that the bytes are the right
+# ones. The ZIP below deliberately continues to contain the ordinary portable
+# filename, AbodeNightView.exe.
+$releaseExe = Join-Path $root "dist\AbodeNightView-$version.exe"
+Copy-Item -LiteralPath $exe -Destination $releaseExe -Force
+
 # 2. What ships beside it.
 #
 #    The manual and the changelog; not the research. FEASIBILITY.md, the design
@@ -236,7 +244,7 @@ LICENSE
                         (($readme + "`n") -replace "`r?`n", "`r`n"), $utf8)
 
 # 6. Zip.
-$zip = Join-Path $root "dist\Abode Night View $version.zip"
+$zip = Join-Path $root "dist\AbodeNightView-$version.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 
@@ -251,7 +259,7 @@ Write-Host ""
 Write-Host "Artifact" -ForegroundColor Cyan
 Write-Host ("  {0}" -f $stage)
 Write-Host ("  {0}  {1:N0} bytes" -f (Split-Path $zip -Leaf), (Get-Item -LiteralPath $zip).Length)
-Write-Host ("  exe sha256 {0}" -f (Get-FileHash -LiteralPath $exe).Hash)
+Write-Host ("  exe sha256 {0}" -f (Get-FileHash -LiteralPath $releaseExe).Hash)
 Write-Host ("  zip sha256 {0}" -f (Get-FileHash -LiteralPath $zip).Hash)
 Write-Host ""
 Write-Host ("Attach BOTH to the tag: AbodeNightView-$version.exe first, then " +
