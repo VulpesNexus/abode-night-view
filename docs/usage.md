@@ -120,11 +120,11 @@ scheduled change at 03:00 is not worth waking anybody for.
 ## The schedule
 
 A page of white paper at 2am is a lamp, and "2am" is a fact the machine already
-knows. *Tray > Schedule* switches the dimming on and off by the clock, on a range
+knows. The *Schedule* item under the tray icon switches the dimming on and off by the clock, on a range
 you set:
 
 ```
-tray > Schedule > Set range...      On at [20:00]   Off at [07:00]
+tray icon's Schedule item, then Set range...      On at [20:00]   Off at [07:00]
 AbodeNightView.exe --schedule=20:00-07:00
 AbodeNightView.exe --schedule=off
 ```
@@ -172,7 +172,7 @@ to a change that is not going to happen is worse than no sentence at all.
 **Nothing is bound out of the box**, on purpose — see
 [Why nothing is bound](design-notes.md#why-no-shortcut-is-bound-out-of-the-box).
 
-Set your own in tray > Shortcuts. *Esc* cancels a row and *Backspace* clears it,
+Set your own through the tray icon, under *Shortcuts*. *Esc* cancels a row and *Backspace* clears it,
 both of which the dialog says. Nothing pre-announces that a combination might be
 refused; Apply reports the ones Windows actually refuses, at the moment it
 refuses them.

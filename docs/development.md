@@ -158,12 +158,12 @@ measurement — a person looked at the screen and reported what they saw:
 Still outstanding:
 
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text,
-  open menus and dialogs, float and dock panels, switch documents, move the
+  open menus and dialogs, float and dock panels, switch documents, and move the
   window between monitors. Anything that flashes leaves a timed line. Idle is
   clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent
   by construction; 100 % is measured and 125 % has been eyeballed.
-- **Toggle InDesign's GPU Performance off** and re-run *--probe* — canvas
+- Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas
   *discovery* in CPU mode is the one thing the renderer-independence measurement
   does not cover.
 - *tests\verify-document-safety.ps1* before and after a session, plus the control

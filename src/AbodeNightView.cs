@@ -1771,10 +1771,10 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var b in _hotkeys.Bindings) if (b.Failed) failed++;
         if (startup)
         {
-            if (failed > 0) msg.Append("\n" + failed + " shortcut(s) unavailable – see tray > Shortcuts");
+            if (failed > 0) msg.Append("\n" + failed + " shortcut(s) unavailable – see the tray icon's Shortcuts item");
             if (Config.DroppedHotkeys > 0)
                 msg.Append("\nThe old Ctrl+Alt shortcuts were withdrawn (they are AltGr on many " +
-                           "keyboards). Set your own in tray > Shortcuts.");
+                           "keyboards). Set your own through the tray icon's Shortcuts item.");
             if (_captureAffinityFailed)
                 msg.Append("\nScreen-capture exclusion needs Windows 10 2004 or newer");
             if (Config.MigratedFrom != null)

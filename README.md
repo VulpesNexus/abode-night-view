@@ -31,8 +31,8 @@ numbers for all five products are in
 ## Start it
 
     AbodeNightView.exe          start it; a certain fish appears in the tray
-    tray > Enabled              on / off
-    tray > Schedule             on and off by the clock, on a range you set
+    tray icon's Enabled item    on / off
+    tray icon's Schedule item   on and off by the clock, on a range you set
 
 One file, 387 KB — no installer, no admin rights, no runtime to download.
 Settings land beside the executable, so the folder is portable. It is unsigned,
@@ -41,7 +41,7 @@ so SmartScreen will warn on first run: *More info* > *Run anyway*.
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is
 taken from every program on the machine, not just from Adobe, and no combination
 is free of AltGr, free inside Adobe, and present on every keyboard at once. Set
-your own in tray > Shortcuts; the editor tells you what each one would cost you
+your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you
 on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 
 ---
@@ -60,7 +60,7 @@ application with no document open gets none.
 | Photoshop | the whole document viewport, image and pasteboard | yes, if shown | **no** |
 | Acrobat | the page area, inside the scrollbar | n/a | yes |
 
-You can change the region per product (tray > Region): *Canvas only*,
+You can change the region per product through the tray icon, under *Region*: *Canvas only*,
 *Document viewport* (adds rulers and scrollbars), *Application client area*,
 or *Whole window*.
 
@@ -77,7 +77,7 @@ and [Compatibility](docs/compatibility.md#rulers).
 
 It changes nothing in your document and nothing in an export. It does change what
 you see: a neutral multiply of every pixel inside the viewport. Tone, contrast,
-and apparent saturation are all affected. Switch it off — tray > Enabled, or a
+and apparent saturation are all affected. Switch it off through the tray icon, under *Enabled*, or with a
 shortcut of your own — before you judge a color, a proof, or a black point.
 
 It is a comfort filter, not a color-management tool, and it does not pretend to

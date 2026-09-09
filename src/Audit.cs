@@ -136,7 +136,7 @@ internal static class Audit
         if (FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "AbodeNV Overlay") != IntPtr.Zero)
         {
             Console.WriteLine("An Abode Night View overlay is already running. Exit it first " +
-                              "(tray > Exit) so this audit drives its own copy.");
+                              "(through the tray icon's Exit item) so this audit drives its own copy.");
             return 2;
         }
 

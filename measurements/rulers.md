@@ -37,7 +37,7 @@ window covers. There is no HWND to query and no window text to match.
                     insets         L  0   T  0   R 16   B 16
 
     InCopy          OWL.Document 1111,398  1253x702
-                    canvas child   -- none --
+                    canvas child   — none —
 
     Acrobat         AVPageView    907,235   711x949   (plus a 17 px scrollbar)
 

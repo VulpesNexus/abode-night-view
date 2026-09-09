@@ -24,7 +24,7 @@ dimming it changes the apparent brightness of the thing you are editing.
 
 Whole-canvas dimming is a perfectly reasonable thing to want at 2am — it is just
 not a safe default, and the tool should not imply it is only dimming "the paper"
-when there is no paper. Tick Photoshop in tray > Targets if you want it.
+when there is no paper. Tick Photoshop through the tray icon, under *Targets*, if you want it.
 
 The tray menu lists it by name like every other product. The reasoning is here
 and in *--probe*, which prints it next to the default; a menu item is a place
@@ -43,10 +43,10 @@ Every candidate for a default was ruled out, each for a different reason:
 
 | candidate | why not |
 |---|---|
-| `Ctrl+Alt+<printable>` | AltGr reports itself to Windows as `Ctrl+Alt`. On German, French, Polish, Portuguese, Nordic, Spanish, Czech, Turkish and US-International layouts this **is** the AltGr character on that key, and taking it stops that character being typable anywhere. This is what 1.2 and earlier shipped. |
+| `Ctrl+Alt+<printable>` | AltGr reports itself to Windows as `Ctrl+Alt`. On German, French, Polish, Portuguese, Nordic, Spanish, Czech, Turkish, and US-International layouts this **is** the AltGr character on that key, and taking it stops that character being typable anywhere. This is what 1.2 and earlier shipped. |
 | `Win+<anything>` | Windows 10 and 11 reserve the Windows key; the combinations are consumed by the shell and are not reliably registrable. |
 | `Ctrl+Shift+…` / `Alt+Shift+…` | Windows' own defaults for switching keyboard layout and input language live on those modifier pairs, and `Ctrl+Shift+<letter>` is heavily used inside every Adobe application. |
-| *F1*–*F12*, any modifier | Adobe assigns panels and commands across the whole function row in InDesign, Illustrator and Photoshop, and users remap them freely. A global grab takes the key from every application, not only from Adobe. |
+| *F1*–*F12*, any modifier | Adobe assigns panels and commands across the whole function row in InDesign, Illustrator, and Photoshop, and users remap them freely. A global grab takes the key from every application, not only from Adobe. |
 | Numpad, Pause, Scroll Lock | Layout-proof, and absent from most laptop and tenkeyless keyboards, or behind `Fn`. |
 
 Nothing satisfies *free on every layout* **and** *free in Adobe* **and** *present
@@ -71,7 +71,7 @@ a sentence about escaping.
 
 ## Rendering: why there is one filter
 
-There is one filter. It is called **Neutral** and it is the only thing the
+There is one filter. It is called *Neutral* and it is the only thing the
 program can do to a pixel:
 
     out = src·a + dst·(1-a)      DWM source-over, in sRGB-encoded values
@@ -89,7 +89,7 @@ design decision, not a to-do list: none of them is "coming soon".
 
 | mode | why it is not shipped |
 |---|---|
-| **Warm** | Removed in 1.2.0. It was cheap, deterministic and did the wrong thing — see below |
+| **Warm** | Removed in 1.2.0. It was cheap, deterministic, and did the wrong thing — see below |
 | **Greyscale** | The only route that does not capture the screen did not perform the channel mixing it was asked for, and needs an unsynchronized refresh timer |
 | **Shader** | A correct tone curve needs capture plus GPU processing, and therefore a frame of latency by construction |
 

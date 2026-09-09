@@ -47,7 +47,7 @@
 //      Nothing satisfies "free on every layout AND free in Adobe AND present on
 //      every keyboard", so nothing is bound out of the box. The tray menu and
 //      the schedule work without a shortcut, and anyone who wants one picks it
-//      themselves in tray > Shortcuts, on their own keyboard, where the editor
+//      themselves through the tray icon's Shortcuts item, on their own keyboard, where the editor
 //      can tell them exactly what it would cost them.
 //
 //  Layout independence
@@ -508,7 +508,7 @@ internal sealed class HotkeyManager : NativeWindow, IDisposable
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "    {0,-22} {1,-18} {2}",
                 b.Label, b.Spec,
                 b.Registered ? "registered"
-                             : b.Unset ? "not set (no default; set one in tray > Shortcuts)"
+                             : b.Unset ? "not set (no default; set one through the tray icon's Shortcuts item)"
                                        : "NOT REGISTERED – " + b.Error));
         return sb.ToString().TrimEnd();
     }

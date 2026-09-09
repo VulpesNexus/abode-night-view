@@ -18,8 +18,8 @@ to quote.
 
 | state                              | window | CPU (one core) | working set | private | handles | threads |
 |------------------------------------|--------|----------------|-------------|---------|---------|---------|
-| **1.2.0** 5 targets, 5 overlays, idle | 60 s | **0.91 %**     | 49.9 MB     | --      | 288     | 6       |
-| **1.2.0** globally OFF, 5 applications open | 60 s | **0.00 %** | 36.8 MB   | --      | 282     | 6       |
+| **1.2.0** 5 targets, 5 overlays, idle | 60 s | **0.91 %**     | 49.9 MB     | —       | 288     | 6       |
+| **1.2.0** globally OFF, 5 applications open | 60 s | **0.00 %** | 36.8 MB   | —       | 282     | 6       |
 | 4 targets, 4 overlays, idle        | 60 s   | **0.55 %**     | 49.1 MB     | 33.1 MB | 287     | 9       |
 | 4 targets, 4 overlays, idle        | 15 s   | 0.63 %         | 49.2 MB     | 33.1 MB | 287     | 9       |
 | 1 target, 1 overlay, idle          | 15 s   | 1.04 %         | 47.9 MB     | 32.5 MB | 285     | 7       |
@@ -61,10 +61,10 @@ anything changed or not.
 One overlay per *visible document viewport*, not per product and not per
 application:
 
-* Illustrator with one document open -> 1
-* an application showing two documents side by side (*Window > Arrange*) -> 2
-* four applications, one document each -> 4
-* nothing open -> 0, and the pool keeps at most one spare window
+* Illustrator with one document open → 1
+* an application showing two documents side by side (*Window > Arrange*) → 2
+* four applications, one document each → 4
+* nothing open → 0, and the pool keeps at most one spare window
 
 Measured mechanically in `Audit.exe` (Multiple targets), where opening and
 closing documents and applications moves the count up and down and back to zero.

@@ -337,7 +337,7 @@ internal sealed class ViewportLocator
     /// window they refer to is destroyed. Re-deciding on every call would make the
     /// behavior non-deterministic with more than one InDesign open, because the
     /// tie-breakers -- working set, window area -- change while you work, and the
-    /// overlay would hop between instances on its own. Tray > Re-attach and
+    /// overlay would hop between instances on its own. The tray icon's Re-attach item and
     /// --pid= are the two ways to choose deliberately.
     /// </summary>
     public bool FindMain()
@@ -536,4 +536,3 @@ internal sealed class ViewportLocator
             TargetSpec, t.ToInt64(), t == IntPtr.Zero ? "-" : Native.ClassOf(t), Resolve());
     }
 }
-

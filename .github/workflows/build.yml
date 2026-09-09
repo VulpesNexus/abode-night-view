@@ -3,19 +3,19 @@
 # -----------------------------------------------------------------------------
 #  Windows only, and deliberately so: this project compiles with the csc.exe that
 #  ships with the .NET Framework, which is an OS component. There is nothing to
-#  restore, nothing to install and no container -- the runner already has the
+#  restore, nothing to install, and no container — the runner already has the
 #  whole toolchain, which is the same claim the README makes to anyone cloning it.
 #  If this workflow ever needs a setup step, that claim has stopped being true.
 #
 #  Windows PowerShell 5.1 (`shell: powershell`), not PowerShell 7 (`pwsh`). The
-#  scripts are written for, documented against and tested on 5.1; running CI on a
+#  scripts are written for, documented against, and tested on 5.1; running CI on a
 #  different host would test something nobody actually uses.
 #
 #  What runs here is everything that does NOT need a desk:
 #
 #    build.ps1              compiles all seven binaries from a clean checkout
-#    Audit.exe --selftest   310 assertions -- settings, migration, schedule,
-#                           hotkey parsing, tray and About wording
+#    Audit.exe --selftest   310 assertions — settings, migration, schedule,
+#                           hotkey parsing, tray, and About wording
 #    build-release.ps1      builds dist\AbodeNightView.exe and runs it: version
 #                           resource, --diagnostics, --probe, portable settings,
 #                           embedded icons, GPL notice, and the absence of every
@@ -23,7 +23,7 @@
 #
 #  What deliberately does NOT run here is `Audit.exe` with no arguments. That
 #  harness drives real windows and photographs them, and it refuses to measure a
-#  target something else is covering -- correctly, but a headless runner cannot
+#  target something else is covering — correctly, but a headless runner cannot
 #  promise it an unobstructed desktop. It is a local gate, not a CI one.
 # =============================================================================
 
@@ -60,7 +60,7 @@ jobs:
           Write-Host "csc      $((Get-Item -LiteralPath $csc).VersionInfo.ProductVersion)"
           Write-Host "host     $($PSVersionTable.PSVersion) / $($PSVersionTable.PSEdition)"
 
-      # Builds everything, and generates the icons from assets\*.png on the way --
+      # Builds everything, and generates the icons from assets\*.png on the way —
       # so this also proves a clean checkout carries enough to build itself.
       - name: Build
         shell: powershell

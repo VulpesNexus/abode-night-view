@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         `--probe` was written for exactly this. Per product it prints the window
-        structure it looks for, what it found instead, and which step failed - which
+        structure it looks for, what it found instead, and which step failed — which
         is usually the whole answer, including for an Adobe version newer than
         anything that has been tested.
 
@@ -26,9 +26,9 @@ body:
     attributes:
       label: The two things this usually turns out to be
       options:
-        - label: A document is open in the application. An application with no document open gets no overlay, by design - there is no viewport to dim.
+        - label: A document is open in the application. An application with no document open gets no overlay, by design — there is no viewport to dim.
           required: true
-        - label: The product is ticked in tray -> Targets. Photoshop ships switched off on purpose; the reason is in Design notes.
+        - label: The product is ticked through the tray icon, under *Targets*. Photoshop ships switched off on purpose; the reason is in Design notes.
           required: true
 
   - type: dropdown
