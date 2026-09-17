@@ -107,16 +107,31 @@ internal static class Diag
 
         Section(w, "Abode Night View");
         KV(w, "version", Version);
-        KV(w, "executable", SafeExePath());
+        // Every path, and every error message that may quote one, goes through
+        // Config.Redact: this report is what people attach to a public issue, and
+        // a path under the profile names the account.
+        KV(w, "executable", Config.Redact(SafeExePath()));
         KV(w, "build (file write time)", SafeExeStamp());
         KV(w, "process architecture", IntPtr.Size == 8 ? "x64 (64-bit)" : "x86 (32-bit)");
         KV(w, "CLR", Environment.Version + " (.NET Framework)");
         KV(w, "elevated", IsElevated());
-        KV(w, "settings file", Config.Path);
-        KV(w, "settings writable", Config.LastSaveOk ? "yes" : "NO – " + (Config.LastSaveError ?? "not tried yet"));
-        KV(w, "settings mode", Config.Portable ? "portable (beside the executable)" : "per-user (AppData)");
-        KV(w, "settings imported from", Config.MigratedFrom ?? "(nothing to import)");
-        KV(w, "working directory", SafeCwd());
+        KV(w, "settings file", Config.Redact(Config.Path));
+        KV(w, "settings writable", Config.Redact(
+                                   (Config.LastSaveOk ? "yes" : "NO – " + (Config.LastSaveError ?? "not tried yet")) +
+                                   (Config.LastWriteFallback == null ? "" :
+                                    " (last save " + Config.LastWriteFallback + ")")));
+        KV(w, "settings mode", Config.PortableOnly ? "portable only (--portable)" :
+                               Config.Portable ? "portable (beside the executable)" : "per-user (AppData)");
+        KV(w, "settings imported from", Config.Redact(Config.MigratedFrom) ?? "(nothing to import)");
+        KV(w, "per-user copy", Config.Redact(
+                               Config.UserPath == null ? "off (--portable)" :
+                               Config.UserCopy == null ? "is the settings file" :
+                               Config.UserCopy +
+                               (Config.LastUserCopyError == null ? "" : " – NOT WRITTEN: " + Config.LastUserCopyError) +
+                               (Config.LastUserCopyFallback == null ? "" :
+                                " (last write " + Config.LastUserCopyFallback + ")")));
+        KV(w, "carried over from", Config.SeededFrom == null ? "(nothing)" : Config.Redact(Config.SeededFrom));
+        KV(w, "working directory", Config.Redact(SafeCwd()));
         KV(w, "embedded icon", IconProbe());
 
         Section(w, "Windows");

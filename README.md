@@ -34,9 +34,7 @@ numbers for all five products are in
     tray icon's Enabled item    on / off
     tray icon's Schedule item   on and off by the clock, on a range you set
 
-One file, 387 KB — no installer, no admin rights, no runtime to download.
-Settings land beside the executable, so the folder is portable. It is unsigned,
-so SmartScreen will warn on first run: *More info* > *Run anyway*.
+One file, 393 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is
 taken from every program on the machine, not just from Adobe, and no combination
@@ -94,17 +92,14 @@ If you want to satisfy yourself before running it on a machine with unsaved work
   into any Adobe application.
 - **No hooks into input.** `RegisterHotKey` only; no `WH_KEYBOARD_LL`, no
   `SetWindowsHookEx` of any kind, no synthetic input.
-- **No persistence.** Nothing is written to the registry, no service, no
-  scheduled task, no startup entry. The only file it creates is its own *.ini*
-  and the reports you ask for.
+- **No persistence.** Nothing is written to the registry, no service, no scheduled task, no startup entry. The only files it creates are its own *.ini*, a copy of it in *%APPDATA%\AbodeNightView* that a new version starts from (none with *--portable*), and the reports you ask for.
 - **No network.** There is no socket, no HTTP client, no telemetry.
 - **No elevation.** No manifest requests it and nothing needs it.
 - **No writes to Adobe.** It calls window *query* APIs and positions its own
   windows. It never sends a message to an Adobe window, never posts input to
   one, never scripts one, and never opens a document.
 
-The whole Win32 surface is about 50 imports, all documented window, DPI, monitor,
-and DWM functions. *--diagnostics* lists which of them this machine actually has.
+The whole Win32 surface is about 50 imports, all documented functions: window, DPI, monitor, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
 
 You do not have to take any of that on trust either —
 [*--verify*](docs/development.md#verifying-it-yourself) measures it.

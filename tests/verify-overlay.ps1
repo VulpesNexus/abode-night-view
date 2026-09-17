@@ -137,6 +137,13 @@ Write-Host "`n[3] Overlay process" -ForegroundColor Cyan
 $psi = New-Object Diagnostics.ProcessStartInfo
 $psi.FileName = (Resolve-Path -LiteralPath $Exe).Path
 $psi.Arguments = $Args
+# The application itself runs --portable, so a test run neither starts from the
+# per-user settings copy nor writes its own settings into it. Matched by prefix,
+# because the release asset is named AbodeNightView-<version>.exe. ProtoC does
+# not know the switch, and is left alone.
+if ([IO.Path]::GetFileName($psi.FileName) -like 'AbodeNightView*.exe') {
+    $psi.Arguments = "$Args --portable"
+}
 $psi.UseShellExecute = $false
 $psi.WorkingDirectory = Split-Path -LiteralPath (Resolve-Path -LiteralPath $Exe).Path
 $p = [Diagnostics.Process]::Start($psi)

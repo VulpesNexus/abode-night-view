@@ -24,11 +24,39 @@ using System;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 internal static class SelfTest
 {
     static int _pass, _fail;
+
+    /// <summary>A folder no save can reach, for the tests of a save that fails.</summary>
+    const string Unreachable = @"Z:\nonexistent-drive-for-the-test";
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileInformation
+    {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+        public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file,
+                                                  out FileInformation info);
+
+    /// <summary>The file's identity on its volume, which a rename carries with the
+    /// file and a rewrite in place leaves where it was.</summary>
+    static ulong FileId(string path)
+    {
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            FileInformation info;
+            if (!GetFileInformationByHandle(fs.SafeFileHandle, out info)) return 0;
+            return ((ulong)info.IndexHigh << 32) | info.IndexLow;
+        }
+    }
 
     static void Check(bool ok, string what, string detail)
     {
@@ -48,6 +76,14 @@ internal static class SelfTest
         Registration();
         Console.WriteLine();
         Settings();
+        Console.WriteLine();
+        DurableSaves();
+        Console.WriteLine();
+        UserCopy();
+        Console.WriteLine();
+        PreviousVersion();
+        Console.WriteLine();
+        DeferredSaves();
         Console.WriteLine();
         Migration();
         Console.WriteLine();
@@ -733,7 +769,7 @@ internal static class SelfTest
                   "a missing settings file loads as defaults", null);
 
             // And a save into a directory that cannot exist must be reported.
-            Config.UseFile(Path.Combine(@"Z:\nonexistent-drive-for-the-test", "AbodeNightView.ini"));
+            Config.UseFile(Path.Combine(Unreachable, "AbodeNightView.ini"));
             Config.Save();
             Check(!Config.LastSaveOk && Config.LastSaveError != null,
                   "a failed save is recorded rather than thrown",
@@ -747,6 +783,591 @@ internal static class SelfTest
         }
     }
 
+
+    // ------------------------------------------------------- durable saves
+
+    /// <summary>
+    /// A save has to REPLACE the settings file, not rewrite it where it lies. A
+    /// rewrite in place truncates the file first, so a crash or a power cut in the
+    /// middle of one leaves a short or zero-filled file, which loads as defaults.
+    /// That is what 1.4.3 and earlier did, under a comment saying the opposite.
+    /// </summary>
+    static void DurableSaves()
+    {
+        Console.WriteLine("  Saves replace the settings file rather than rewriting it");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        string realPath = Config.Path;
+        string dir = Path.Combine(Path.GetTempPath(),
+            "abodenv-save-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(dir);
+        string ini = Path.Combine(dir, "AbodeNightView.ini");
+        string tmp = ini + ".tmp";
+        const string original = "schema=3\nstrength=35\n";
+        try
+        {
+            File.WriteAllText(ini, original);
+            Config.UseFile(ini);
+            Config.Load();
+
+            // With nothing else holding the file, the save renames a new file into
+            // place. The file's NTFS identity tells a new file from the old one
+            // rewritten: a copy over an existing file keeps the old identity.
+            ulong before = FileId(ini);
+            Config.Set("strength", 70);
+            Config.Save();
+            Check(Config.LastSaveOk && Config.LastWriteFallback == null,
+                  "the save renames its file into place", Config.LastSaveError ?? Config.LastWriteFallback);
+            Check(FileId(ini) != before,
+                  "the settings file is a new file, not the old one rewritten in place", null);
+            Check(File.ReadAllText(ini).Contains("strength=70") && !File.Exists(tmp),
+                  "it holds the change, and no temporary file is left behind", null);
+
+            // Another program reading the file, with delete sharing, as an indexer
+            // or a scanner does. The rename is refused, but the file must still be
+            // swapped rather than rewritten: that program's handle, opened before
+            // the save, goes on reading the old file whole, where a rewrite in
+            // place would show it the new text or a truncated file.
+            string seen, previous = File.ReadAllText(ini);
+            using (var held = new FileStream(ini, FileMode.Open, FileAccess.Read,
+                                             FileShare.ReadWrite | FileShare.Delete))
+            {
+                Config.Set("strength", 75);
+                Config.Save();
+                using (var reader = new StreamReader(held)) seen = reader.ReadToEnd();
+            }
+            Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=75") && !File.Exists(tmp),
+                  "a file another program has open with delete sharing still takes the change",
+                  Config.LastSaveError);
+            Check(seen == previous,
+                  "by a swap: the handle opened before the save still reads the old file, whole",
+                  seen.Replace("\r", "").Replace("\n", "|"));
+            // Which swap depends on the Windows build: this one refuses the rename
+            // and uses ReplaceFile, while one that renames over an open file with
+            // POSIX semantics needs no fallback at all. Rewriting in place is the
+            // one answer that is wrong everywhere.
+            Check(Config.LastWriteFallback == null || Config.LastWriteFallback.Contains("ReplaceFile"),
+                  "and if the rename was refused, --diagnostics is told it was swapped in by ReplaceFile",
+                  Config.LastWriteFallback ?? "renamed; this Windows allows it");
+
+            // Held open WITHOUT delete sharing, nothing can swap the file. The
+            // change must still land, by rewriting the file in place, and the save
+            // must say that it did.
+            using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                Config.Set("strength", 65);
+                Config.Save();
+            }
+            Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=65") && !File.Exists(tmp) &&
+                  Config.LastWriteFallback != null && Config.LastWriteFallback.Contains("in place"),
+                  "a file held open without delete sharing is rewritten in place, and that is recorded",
+                  Config.LastWriteFallback ?? Config.LastSaveError);
+            Config.Set("strength", 70);
+            Config.Save();
+            Check(Config.LastSaveOk && Config.LastWriteFallback == null,
+                  "and the next save that can rename clears the record", Config.LastWriteFallback);
+
+            // An interrupted save leaves its temporary file. It is never read, and
+            // the next save writes over it.
+            File.WriteAllText(tmp, "\0\0\0 half a file");
+            Config.Load();
+            Check(Config.Int("strength", 55, 0, 90) == 70,
+                  "a temporary file left by an interrupted save is not what loads", null);
+            Config.Set("strength", 40);
+            Config.Save();
+            Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=40") && !File.Exists(tmp),
+                  "and the next save writes over it", Config.LastSaveError);
+
+            // A save that cannot write its temporary file must not touch the real one.
+            byte[] kept = File.ReadAllBytes(ini);
+            Directory.CreateDirectory(tmp);
+            Config.Set("strength", 10);
+            Config.Save();
+            Check(!Config.LastSaveOk && Config.LastSaveError != null,
+                  "a save that cannot write its temporary file fails and says so", Config.LastSaveError);
+            Check(Convert.ToBase64String(File.ReadAllBytes(ini)) == Convert.ToBase64String(kept),
+                  "and leaves the settings file byte for byte as it was", null);
+            Directory.Delete(tmp);
+        }
+        finally
+        {
+            Config.UseFile(realPath);
+            Config.Load();
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    // ----------------------------------------------------- per-user copy
+
+    /// <summary>
+    /// An update is a new copy of the executable, and it is usually in a new
+    /// place: a release zip unzips into a folder named for its version. Settings
+    /// kept only beside the executable stay behind in the old folder, so the new
+    /// version would start from defaults. The per-user copy is what carries them.
+    /// This walks through that update with both files pointed into a scratch
+    /// folder, so the real per-user copy is never read or written.
+    /// </summary>
+    static void UserCopy()
+    {
+        Console.WriteLine("  The per-user copy an update starts from");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        string realPath = Config.Path;
+        string root = Path.Combine(Path.GetTempPath(),
+            "abodenv-user-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        string oldDir = Path.Combine(root, "Abode Night View 1.4.3");
+        string newDir = Path.Combine(root, "Abode Night View 1.4.4");
+        string oldIni = Path.Combine(oldDir, "AbodeNightView.ini");
+        string newIni = Path.Combine(newDir, "AbodeNightView.ini");
+        // Its folder is deliberately not created: the first write has to.
+        string user = Path.Combine(root, "AppData", "AbodeNightView", "AbodeNightView.ini");
+        Directory.CreateDirectory(oldDir);
+        Directory.CreateDirectory(newDir);
+        try
+        {
+            // Every other test points the settings at a file with UseFile. That
+            // must switch the per-user copy off, or those tests would write into
+            // the real one.
+            Config.UseFile(oldIni);
+            Check(Config.UserPath == null && Config.UserCopy == null,
+                  "a test pointed at a settings file has no per-user copy to reach", null);
+
+            // The copy being replaced: configured once, then only ever launched.
+            File.WriteAllText(oldIni, "schema=3\nstrength=20\nenabled=0\nregion.photoshop=document\n");
+            Config.UseFiles(oldIni, user);
+            Config.Load();
+            Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 20,
+                  "a copy with a settings file of its own loads that file", null);
+            Config.RefreshUserCopy();
+            Check(File.Exists(user) && Config.LastUserCopyError == null,
+                  "launching it writes the per-user copy, creating its folder", Config.LastUserCopyError);
+            Check(File.ReadAllText(user).StartsWith("# Abode Night View per-user settings."),
+                  "and the copy says what it is for", null);
+
+            DateTime stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(user, stamp);
+            Config.RefreshUserCopy();
+            Check(File.GetLastWriteTimeUtc(user) == stamp,
+                  "the next launch, with nothing changed, writes nothing", null);
+
+            // The new version, unzipped beside the old one.
+            Config.UseFiles(newIni, user);
+            Config.Load();
+            Check(Config.SeededFrom == user,
+                  "a copy with no settings file of its own starts from the per-user copy", Config.SeededFrom);
+            Check(Config.Int("strength", 55, 0, 90) == 20 && !Config.Bool("enabled", true) &&
+                  Config.Str("region.photoshop", "?") == "document",
+                  "its strength, its off state, and a region all carry over",
+                  "strength=" + Config.Int("strength", 55, 0, 90));
+            Config.Save();
+            Check(Config.LastSaveOk && File.ReadAllText(newIni).Contains("strength=20"),
+                  "its first save gives it a settings file of its own", Config.LastSaveError);
+            Check(File.ReadAllText(newIni).StartsWith(
+                      "# Abode Night View settings. To return to defaults, delete this file and " +
+                      "%APPDATA%\\AbodeNightView\\AbodeNightView.ini."),
+                  "which says that returning to defaults now means deleting both files", null);
+            Config.Load();
+            Check(Config.SeededFrom == null,
+                  "so it starts from the per-user copy once, not on every launch", null);
+
+            Config.Set("strength", 45);
+            Config.Save();
+            Check(File.ReadAllText(user).Contains("strength=45"),
+                  "a change is written to the per-user copy as well", null);
+
+            // A settings file beside the executable always wins.
+            Config.UseFiles(oldIni, user);
+            Config.Load();
+            Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 20,
+                  "a copy with its own settings file ignores a newer per-user copy", null);
+            Config.RefreshUserCopy();
+            Check(File.ReadAllText(user).Contains("strength=20"),
+                  "and launching it brings the per-user copy back to its own settings", null);
+
+            // A Night View 1.0 file beside the executable is a file beside the
+            // executable, and wins over the per-user copy like any other.
+            string third = Path.Combine(root, "third");
+            Directory.CreateDirectory(third);
+            File.WriteAllText(Path.Combine(third, "NightView.ini"), "strength=35\n");
+            Config.UseFiles(Path.Combine(third, "AbodeNightView.ini"), user);
+            Config.Load();
+            Check(Config.MigratedFrom != null && Config.SeededFrom == null &&
+                  Config.Int("strength", 55, 0, 90) == 35,
+                  "a Night View 1.0 file beside the executable is imported, not the per-user copy",
+                  "strength=" + Config.Int("strength", 55, 0, 90));
+
+            // --portable reads nothing outside the folder, a 1.0 file included.
+            bool wasPortableOnly = Config.PortableOnly;
+            try
+            {
+                Config.PortableOnly = true;
+                Check(Config.LegacyInAppData() == null,
+                      "--portable does not look for a Night View 1.0 file in AppData", Config.LegacyInAppData());
+            }
+            finally { Config.PortableOnly = wasPortableOnly; }
+
+            // A settings file that exists and cannot be read. What loads is
+            // defaults, and saving them anywhere would, sooner or later, replace
+            // the good settings: in the per-user copy directly, or beside the
+            // executable, where they would win on the next launch and be copied
+            // over the per-user copy from there.
+            Config.UseFiles(oldIni, user);
+            Config.Load();
+            Config.RefreshUserCopy();
+            string good = File.ReadAllText(user);
+            string goodBeside = File.ReadAllText(oldIni);
+            using (new FileStream(oldIni, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Config.Load();
+                Check(Config.LoadFailed && Config.Int("strength", 55, 0, 90) == 55,
+                      "an unreadable settings file is a failed load, and defaults are what loads", null);
+                Config.RefreshUserCopy();
+                Config.Set("strength", 80);
+                Config.Save();
+                Check(!Config.LastSaveOk && Config.LastSaveError != null,
+                      "a save after a failed load is refused, and says why", Config.LastSaveError);
+            }
+            Check(File.ReadAllText(user) == good && File.ReadAllText(oldIni) == goodBeside,
+                  "neither the per-user copy nor the file beside the executable was touched", null);
+            Check(Config.LastUserCopyError != null,
+                  "and --diagnostics is told why the copy was not written", Config.LastUserCopyError);
+            Config.Load();
+            Config.RefreshUserCopy();
+            Check(!Config.LoadFailed && File.ReadAllText(user) == good,
+                  "the next launch reads the good settings again, and the copy stays as it was", null);
+
+            // The same when the per-user copy is the file that cannot be read, in a
+            // folder with no settings file of its own. Saving defaults there would
+            // create a file that wins over the copy on every launch after.
+            string fourth = Path.Combine(root, "fourth");
+            string fourthIni = Path.Combine(fourth, "AbodeNightView.ini");
+            Directory.CreateDirectory(fourth);
+            using (new FileStream(user, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Config.UseFiles(fourthIni, user);
+                Config.Load();
+                Check(Config.LoadFailed && Config.SeededFrom == null,
+                      "an unreadable per-user copy is a failed load, not a carried-over start", Config.SeededFrom);
+            }
+            Config.Save();
+            Check(File.ReadAllText(user) == good && !File.Exists(fourthIni),
+                  "and the defaults that loaded instead are written nowhere", null);
+            Config.Load();
+            Check(!Config.LoadFailed && Config.SeededFrom == user,
+                  "so the next launch, with the copy readable again, starts from it", Config.SeededFrom);
+
+            // A per-user folder that is not there at all: a redirected AppData
+            // that is offline looks exactly like that.
+            string offline = Path.Combine(root, "offline-profile", "AbodeNightView", "AbodeNightView.ini");
+            string fifthIni = Path.Combine(Dir(Path.Combine(root, "fifth")), "AbodeNightView.ini");
+            Config.UseFiles(fifthIni, offline);
+            Config.Load();
+            Config.Save();
+            Check(Config.LoadFailed && !File.Exists(fifthIni),
+                  "a per-user folder that cannot be reached is a failed load too, and nothing is saved", null);
+            Dir(Path.Combine(root, "offline-profile"));
+            Config.Load();
+            Check(!Config.LoadFailed,
+                  "while one that has merely never been created, under a folder that is there, is a first run", null);
+
+            // A read-only executable folder: the settings file IS the per-user copy.
+            Config.UseFiles(user, user);
+            Config.Load();
+            Check(Config.UserCopy == null && Config.SeededFrom == null,
+                  "when the settings file is the per-user copy, there is no second file", null);
+            Config.Set("strength", 60);
+            Config.Save();
+            string alone = File.ReadAllText(user);
+            Check(Config.LastSaveOk && alone.Contains("strength=60") &&
+                  alone.StartsWith("# Abode Night View settings. Delete this file to return to defaults."),
+                  "and a save writes it once, as the settings file", Config.LastSaveError);
+
+            // Losing the per-user copy costs the next update, not this change.
+            Config.UseFiles(oldIni, Path.Combine(Unreachable, "AbodeNightView", "AbodeNightView.ini"));
+            Config.Load();
+            Config.Set("strength", 25);
+            Config.Save();
+            Check(Config.LastSaveOk && File.ReadAllText(oldIni).Contains("strength=25"),
+                  "a per-user copy that cannot be written does not fail the save", Config.LastSaveError);
+            Check(Config.LastUserCopyError != null,
+                  "but is reported", Config.LastUserCopyError);
+
+            string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string shown = Config.Redact(Path.Combine(appdata, "AbodeNightView", "AbodeNightView.ini"));
+            Check(shown == @"%APPDATA%\AbodeNightView\AbodeNightView.ini",
+                  "the per-user copy is reported without the account name in its path", shown);
+            string quoted = Config.Redact("Access to the path '" +
+                Path.Combine(appdata.ToUpperInvariant(), "AbodeNightView", "AbodeNightView.ini.tmp") + "' is denied.");
+            Check(quoted.IndexOf(appdata, StringComparison.OrdinalIgnoreCase) < 0 &&
+                  quoted.Contains(@"'%APPDATA%\AbodeNightView\AbodeNightView.ini.tmp'"),
+                  "and so is an error message that quotes it, in any letter case", quoted);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+            string longer = profile + "by\\Downloads\\AbodeNightView.exe";
+            Check(Config.Redact(longer) == longer &&
+                  Config.Redact(profile + "\\Downloads") == "%USERPROFILE%\\Downloads" &&
+                  Config.Redact(profile) == "%USERPROFILE%",
+                  "the profile is replaced only where its folder name ends, not inside a longer one",
+                  Config.Redact(longer));
+
+            // Every save now flushes two files. Measured, because it runs on the UI
+            // thread and a shortcut held down saves on every step.
+            Config.UseFiles(oldIni, user);
+            Config.Load();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) { Config.Set("strength", 30 + i); Config.Save(); }
+            sw.Stop();
+            Console.WriteLine("         10 saves, both files flushed: " + sw.ElapsedMilliseconds + " ms");
+        }
+        finally
+        {
+            Config.UseFile(realPath);
+            Config.Load();
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    // --------------------------------------------------- previous version
+
+    /// <summary>
+    /// 1.4.3 and earlier wrote no per-user copy, so the first update from one of
+    /// them has only the old version's own settings file to go on, wherever it
+    /// was unpacked. tests\fixtures\AbodeNightView-1.4.3.ini was written by the
+    /// 1.4.3 release binary itself (see tests\fixtures\README.md), and this lays
+    /// it out the two ways a release zip ends up on a disk, puts a new copy next
+    /// to it, and checks that every setting in it arrives.
+    /// </summary>
+    static void PreviousVersion()
+    {
+        Console.WriteLine("  Settings carried over from an earlier version next to this one");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        string fixture = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                                      "tests", "fixtures", "AbodeNightView-1.4.3.ini");
+        if (!File.Exists(fixture))
+        {
+            Check(false, "the 1.4.3 settings fixture is present", fixture);
+            return;
+        }
+        string old143 = File.ReadAllText(fixture);
+
+        string realPath = Config.Path;
+        string root = Path.Combine(Path.GetTempPath(),
+            "abodenv-prev-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        // Each layout gets a profile of its own. The profile folder exists, as
+        // AppData always does; the per-user copy's folder inside it does not,
+        // as on a machine that only ever ran 1.4.3.
+        int profiles = 0;
+        Func<string> freshCopy = () =>
+            Path.Combine(Dir(Path.Combine(root, "profile" + (++profiles))), "AbodeNightView", "AbodeNightView.ini");
+        Func<string, string> newCopyIn = folder => Path.Combine(Dir(folder), "AbodeNightView.ini");
+        try
+        {
+            // Both extracted with Explorer's Extract All, which wraps the zip's folder.
+            string oldIni = Put(Path.Combine(root, "extract-all", "AbodeNightView-1.4.3", "Abode Night View 1.4.3"), old143);
+            string newIni = newCopyIn(Path.Combine(root, "extract-all", "AbodeNightView-1.5.0", "Abode Night View 1.5.0"));
+            string user = freshCopy();
+            Config.UseFiles(newIni, user);
+            Config.Load();
+            Check(Config.SeededFrom == oldIni,
+                  "Extract All, both: a new copy finds the 1.4.3 settings", Config.SeededFrom);
+
+            int keys = 0, same = 0;
+            string differs = null;
+            foreach (string raw in old143.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                int eq = line.IndexOf('=');
+                keys++;
+                string want = line.Substring(eq + 1), got = Config.Str(line.Substring(0, eq), "(absent)");
+                if (got == want || (want.Length == 0 && got == "(absent)")) same++;
+                else if (differs == null) differs = line + " loaded as " + got;
+            }
+            Check(keys >= 20 && same == keys,
+                  "every setting the 1.4.3 file holds loads with its value", same + " of " + keys + (differs == null ? "" : ", " + differs));
+            Check(Config.Int("strength", 55, 0, 90) == 35 && !Config.Bool("enabled", true) &&
+                  NightSchedule.Load().Active && NightSchedule.Load().Range == "22:15 – 06:45",
+                  "including the strength, the off state, and the schedule", NightSchedule.Load().Range);
+
+            Config.Save();
+            Check(Config.LastSaveOk && File.Exists(newIni) && File.Exists(user) &&
+                  File.ReadAllText(newIni).Contains("strength=35") && File.ReadAllText(user).Contains("strength=35"),
+                  "the first save gives the new copy its own file and fills the per-user copy", Config.LastSaveError);
+            Check(File.ReadAllText(oldIni) == old143,
+                  "and the 1.4.3 file is left exactly as it was, so going back still works", null);
+            Config.Load();
+            Check(Config.SeededFrom == null, "after that, the new copy loads its own file", Config.SeededFrom);
+
+            // Returning to defaults: both files deleted, the per-user folder left.
+            File.Delete(newIni);
+            File.Delete(user);
+            Config.Load();
+            Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 55,
+                  "deleting both settings files returns to defaults, even with 1.4.3's folder next door",
+                  Config.SeededFrom);
+
+            // The zip's folder dragged out, or extracted "here": two siblings.
+            string dragged = Path.Combine(root, "dragged");
+            string draggedOld = Put(Path.Combine(dragged, "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(dragged, "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == draggedOld && Config.Int("strength", 55, 0, 90) == 35,
+                  "dragged out, both: the 1.4.3 folder beside it is found", Config.SeededFrom);
+
+            // The two shapes mixed, either way round.
+            string mixA = Path.Combine(root, "old-dragged-new-extracted");
+            string mixAOld = Put(Path.Combine(mixA, "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(mixA, "AbodeNightView-1.5.0", "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == mixAOld,
+                  "old dragged out, new extracted with Extract All: found", Config.SeededFrom);
+
+            string mixB = Path.Combine(root, "old-extracted-new-dragged");
+            string mixBOld = Put(Path.Combine(mixB, "AbodeNightView-1.4.3", "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(mixB, "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == mixBOld,
+                  "old extracted with Extract All, new dragged out: found", Config.SeededFrom);
+
+            // The new version unzipped inside the old one's folder.
+            string inside = Path.Combine(root, "inside");
+            string insideOld = Put(Path.Combine(inside, "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(inside, "Abode Night View 1.4.3", "AbodeNightView-1.5.0",
+                                                   "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == insideOld,
+                  "the new version unzipped inside the old one's folder: found", Config.SeededFrom);
+
+            // Two earlier versions: the more recently written file was the one in
+            // use -- here the one whose name sorts FIRST, so finding order cannot
+            // pass for the rule.
+            string newer = Put(Path.Combine(dragged, "Abode Night View 1.4.2"),
+                               old143.Replace("strength=35", "strength=10"));
+            File.SetLastWriteTimeUtc(draggedOld, File.GetLastWriteTimeUtc(newer).AddDays(-3));
+            Config.UseFiles(newCopyIn(Path.Combine(dragged, "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == newer && Config.Int("strength", 55, 0, 90) == 10,
+                  "with two earlier versions beside it, the most recently written file wins, whatever its name",
+                  Config.SeededFrom);
+
+            // A per-user copy, once one exists, is newer than anything found this way.
+            string withCopy = freshCopy();
+            Dir(Path.GetDirectoryName(withCopy));
+            File.WriteAllText(withCopy, "schema=3\nstrength=60\n");
+            Config.UseFiles(newCopyIn(Path.Combine(dragged, "Abode Night View 1.5.0")), withCopy);
+            Config.Load();
+            Check(Config.SeededFrom == withCopy && Config.Int("strength", 55, 0, 90) == 60,
+                  "a per-user copy wins over an earlier version found nearby", Config.SeededFrom);
+
+            // What is not read: folders not named like a release, and a file named
+            // like ours that Save did not write.
+            string decoys = Path.Combine(root, "decoys");
+            Put(Path.Combine(decoys, "Some Other Tool"), old143);
+            Put(Path.Combine(decoys, "Abode Night View notes"), "strength=90\n");
+            Config.UseFiles(newCopyIn(Path.Combine(decoys, "Abode Night View 1.5.0")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 55,
+                  "a folder not named like a release, and a file Save did not write, are both ignored",
+                  Config.SeededFrom);
+
+            // Only a copy inside a release-named wrapper looks a level further up.
+            string loose = Path.Combine(root, "loose");
+            Put(Path.Combine(loose, "AbodeNightView-1.4.3", "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(loose, "Tools", "Dimmer")), freshCopy());
+            Config.Load();
+            Check(Config.SeededFrom == null,
+                  "a copy in folders of the user's own naming does not search above them", Config.SeededFrom);
+
+            // Nothing outside the folder under --portable, or with the copy off.
+            string draggedNew = Path.Combine(dragged, "Abode Night View 1.5.0", "AbodeNightView.ini");
+            bool wasPortableOnly = Config.PortableOnly;
+            try
+            {
+                Config.PortableOnly = true;
+                Config.UseFiles(draggedNew, freshCopy());
+                Config.Load();
+                Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 55,
+                      "--portable does not look at earlier versions", Config.SeededFrom);
+            }
+            finally { Config.PortableOnly = wasPortableOnly; }
+            Config.UseFile(draggedNew);
+            Config.Load();
+            Check(Config.SeededFrom == null,
+                  "and neither does a copy with the per-user copy off", Config.SeededFrom);
+        }
+        finally
+        {
+            Config.UseFile(realPath);
+            Config.Load();
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    static string Dir(string path) { Directory.CreateDirectory(path); return path; }
+
+    static string Put(string folder, string text)
+    {
+        string file = Path.Combine(Dir(folder), "AbodeNightView.ini");
+        File.WriteAllText(file, text);
+        return file;
+    }
+
+    // --------------------------------------------------- deferred saves
+
+    /// <summary>
+    /// A strength shortcut held down repeats about 30 times a second, and every
+    /// save flushes two files. The steps have to be saved once, after they stop
+    /// -- and nothing may be lost to that, on exit or when another save comes
+    /// along first.
+    /// </summary>
+    static void DeferredSaves()
+    {
+        Console.WriteLine("  Saves from a held strength shortcut wait for it to stop");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        int saves = 0;
+        using (var save = new DeferredSave(() => saves++))
+        {
+            // Steps 150 ms apart for longer than the delay, as a held key or a few
+            // quick presses make them: a save that waited only for the FIRST step
+            // would land in the middle of these.
+            bool quiet = true;
+            for (int step = 0; step < 6; step++)
+            {
+                save.Soon();
+                PumpFor(150, () => false);
+                if (saves != 0) quiet = false;
+            }
+            Check(quiet && save.Pending && 6 * 150 > DeferredSave.Delay,
+                  "steps that keep coming for longer than the delay write nothing yet", saves + " saves");
+            PumpFor(DeferredSave.Delay * 3, () => saves > 0);
+            Check(saves == 1 && !save.Pending,
+                  "they are written once, after the steps stop", saves + " saves");
+
+            save.Soon();
+            save.Now();
+            Check(saves == 2 && !save.Pending,
+                  "a save made meanwhile, from a click, writes the pending change with it", saves + " saves");
+            PumpFor(DeferredSave.Delay * 2, () => saves > 2);
+            Check(saves == 2, "and it is not written a second time", saves + " saves");
+
+            save.Soon();
+            save.Flush();
+            Check(saves == 3 && !save.Pending, "exiting writes a pending save first", saves + " saves");
+            save.Flush();
+            Check(saves == 3, "and with nothing pending, exiting writes nothing", saves + " saves");
+        }
+    }
+
+    static void PumpFor(int ms, Func<bool> done)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms && !done())
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(10);
+        }
+    }
 
     // ----------------------------------------------------------- migration
 

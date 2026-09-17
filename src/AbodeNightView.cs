@@ -291,6 +291,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 {
     private readonly NotifyIcon _tray = new NotifyIcon();
     private readonly Timer _resync = new Timer();
+    private readonly DeferredSave _save;
     private readonly HotkeyManager _hotkeys;
 
     private readonly List<IntPtr> _hooks = new List<IntPtr>();
@@ -346,6 +347,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     public AbodeNvContext(string[] argv)
     {
+        _save = new DeferredSave(WriteConfig);
         _adapters.AddRange(TargetRegistry.All);
 
         Config.Load();
@@ -363,6 +365,13 @@ internal sealed class AbodeNvContext : ApplicationContext
         // they never change a setting.
         if (Config.MigratedFrom != null || Config.DroppedHotkeys > 0 ||
             !File.Exists(Config.Path)) SaveConfig();
+
+        // Then the per-user copy, which a later version started from another
+        // folder begins from. It is brought up to date on every launch, not only
+        // on a change, because settings nobody has touched since they were set
+        // would otherwise never reach it -- and also before the command line is
+        // applied. See Settings.cs.
+        Config.RefreshUserCopy();
 
         ParseArgs(argv);
 
@@ -383,6 +392,10 @@ internal sealed class AbodeNvContext : ApplicationContext
         // up and resynchronizing with a time server. Re-evaluate rather than
         // waiting for a boundary that has already silently gone past.
         Microsoft.Win32.SystemEvents.TimeChanged += OnTimeChanged;
+
+        // Signing out, restarting, or shutting down never goes through Quit, and a
+        // strength shortcut may have a save waiting. See DeferredSave.
+        Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
 
         _resync.Interval = 250;              // cheap safety net; hooks do the real work
         _resync.Tick += OnTimer;
@@ -415,12 +428,14 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     private static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-    private void Restyle()
+    /// <param name="saveSoon">A strength shortcut: the key may be held down, so
+    /// the save waits for the steps to stop. See DeferredSave.</param>
+    private void Restyle(bool saveSoon = false)
     {
         Color c = TintColor();
         foreach (var s in _slots) if (s.Alive) s.Window.ApplyLook(c, _strength);
         UpdateTrayText();
-        SaveConfig();
+        if (saveSoon) _save.Soon(); else SaveConfig();
     }
 
     // -------------------------------------------------------------- schedule
@@ -470,6 +485,8 @@ internal sealed class AbodeNvContext : ApplicationContext
     }
 
     private void OnTimeChanged(object sender, EventArgs e) { ApplySchedule(true); }
+
+    private void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs e) { _save.Flush(); }
 
     // -------------------------------------------------------------- products
 
@@ -1118,8 +1135,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         switch (id)
         {
             case HkToggle: ToggleEnabled(); break;
-            case HkBrighter: _strength = Clamp(_strength - 5, 0, 90); Restyle(); break;
-            case HkDarker: _strength = Clamp(_strength + 5, 0, 90); Restyle(); break;
+            case HkBrighter: _strength = Clamp(_strength - 5, 0, 90); Restyle(true); break;
+            case HkDarker: _strength = Clamp(_strength + 5, 0, 90); Restyle(true); break;
             case HkQuit: Quit(); break;
         }
     }
@@ -1779,6 +1796,10 @@ internal sealed class AbodeNvContext : ApplicationContext
                 msg.Append("\nScreen-capture exclusion needs Windows 10 2004 or newer");
             if (Config.MigratedFrom != null)
                 msg.Append("\nSettings imported from " + Config.MigratedFrom);
+            if (Config.SeededFrom != null)
+                msg.Append("\nSettings carried over from your previous copy");
+            if (Config.LoadFailed)
+                msg.Append("\nSettings could not be read, so changes will not be saved until a restart");
         }
 
         // The picture carries the state before the sentence under it has been
@@ -1874,7 +1895,10 @@ internal sealed class AbodeNvContext : ApplicationContext
         }
     }
 
-    private void SaveConfig()
+    /// <summary>Save now, and with it anything a strength shortcut left pending.</summary>
+    private void SaveConfig() { _save.Now(); }
+
+    private void WriteConfig()
     {
         Config.Set("strength", _strength);
         Config.Set("mode", _mode);
@@ -1902,11 +1926,15 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     private void Quit()
     {
+        // A strength shortcut pressed just before exiting has not been written yet.
+        _save.Flush();
+        _save.Dispose();
         _resync.Stop();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDesktopChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnDesktopChanged;
         Microsoft.Win32.SystemEvents.TimeChanged -= OnTimeChanged;
+        Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
         foreach (var h in _hooks) Native.UnhookWinEvent(h);
         foreach (var h in _procHooks.Values) Native.UnhookWinEvent(h);
         _hooks.Clear(); _procHooks.Clear();
@@ -2484,6 +2512,7 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
   AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
   AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
   AbodeNightView.exe --pid=1234          track one process only
+  AbodeNightView.exe --portable          settings beside the exe only; no per-user copy
 
 Regions:   canvas | document | client | window
 Products:  indesign, illustrator, incopy, photoshop, acrobat
@@ -2514,6 +2543,10 @@ Disable it for color-critical visual judgment.
         // is in real physical pixels regardless of display scaling. Older Windows
         // does not have the newest of the three APIs, hence the cascade.
         Native.ApplyBestDpiAwareness();
+
+        // Before anything asks Config where the settings are: the answer is
+        // decided once, on first use, and --portable changes it.
+        if (Has(argv, "--portable")) Config.PortableOnly = true;
 
         if (Has(argv, "--help") || Has(argv, "-h") || Has(argv, "/?"))
         { EnsureConsole(); Console.WriteLine(HelpText); return Leave(0); }

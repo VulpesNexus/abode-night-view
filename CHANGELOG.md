@@ -11,6 +11,28 @@ back out of the built binary's own version resource.
 
 ---
 
+## 1.5.0
+
+Settings survive an update, and a save can no longer damage them.
+
+### Added
+
+- **Updating keeps your settings.** Every save also writes a per-user copy to *%APPDATA%\AbodeNightView\AbodeNightView.ini*, and each launch brings that copy up to date. A copy with no *AbodeNightView.ini* beside it, such as a new version unzipped into a folder named for its version, starts from the per-user copy instead of from defaults, and its startup notification says so. A file beside the executable still wins, a Night View 1.0 file included. A launch that cannot read the settings it should start from, because a file is locked or a redirected *AppData* is offline, runs with defaults, says so, and saves nothing, so those defaults never replace the settings on disk.
+
+- **Coming from 1.4.3 or earlier, the old version's settings are found next to the new one.** Those versions wrote no per-user copy. On a machine that has never had one, the first launch looks in release-named folders next to its own folder, next to the *Extract All* wrapper around it, and one level inside either, so the old and new versions may have been unpacked in either shape or one inside the other. Only a file that Save wrote counts, the most recent one is carried over, and it is left untouched. Nothing else on the disk is read, and once the per-user folder exists the search never runs again, so deleting both settings files still returns to defaults. `Audit.exe --selftest` proves it against *tests\fixtures\AbodeNightView-1.4.3.ini*, a file written by the 1.4.3 release binary, in every one of those layouts.
+
+- **`--portable` keeps everything in the executable's folder.** Nothing is read from or written to *%APPDATA%*, no earlier version is looked for, and an unwritable folder reports failed saves instead of falling back. *Audit.exe* and *tests\verify-overlay.ps1* always pass it, so a test run cannot inherit or overwrite the settings of the person running it.
+
+- *--diagnostics* reports the per-user copy and where this launch's settings were carried over from. Every path in its settings rows, and every error message that may quote one, now writes *%APPDATA%* and *%USERPROFILE%* in place of the folders that name the account, since the report is what an issue asks for.
+
+### Fixed
+
+- **A save can no longer leave a damaged settings file.** Saves wrote a temporary file and then copied it over *AbodeNightView.ini*, under a comment saying that a power loss would leave the old file intact. The copy truncated the file and rewrote it in place, and nothing was flushed, so a crash or a power cut shortly after a change could leave a zero-filled file that loaded as defaults. A save now flushes the new file to the disk and renames it over the old one with `MoveFileEx`, a single journaled operation on NTFS; the self-test checks that the settings file is a new file afterward, not the old one rewritten. The rename is refused while another program has the file open. With delete sharing, the file is swapped in by `ReplaceFile` instead; without it, the file is rewritten in place and flushed. Either way *--diagnostics* says so.
+
+- **A held strength shortcut no longer saves on every step.** Each save flushes two files on the UI thread, about 15 ms a save on an NVMe drive and more on a USB stick, and a held key repeats about 30 times a second. The steps are now saved once, half a second after they stop. Exiting, signing out, restarting, and shutting down all write a pending save first, and clicks still save at once.
+
+---
+
 ## 1.4.3
 
 - **The tray wording now identifies items without implying a menu hierarchy.**

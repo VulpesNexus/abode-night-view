@@ -92,7 +92,7 @@ Development-tree tools:
 
 ```powershell
 .\Audit.exe               # 56 mechanical checks against windows it owns
-.\Audit.exe --selftest    # 310 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 377 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, the notification, restart state,
                           #   dialog layout, text measurement, text spacing,
                           #   and the license notice
@@ -137,9 +137,7 @@ binary does carry a full Win32 version block — product, description, version,
 copyright — because an unsigned binary that says who and what it is looks
 considerably less suspicious than one that says nothing.
 
-Settings land beside the exe, so the folder is portable: copy it to a USB stick
-and it keeps its configuration. Put it somewhere unwritable and it falls back to
-`%APPDATA%\AbodeNightView\` and says so in *--diagnostics*.
+Settings land beside the exe, so the folder is portable: copy it to a USB stick and it keeps its configuration. Put it somewhere unwritable and it falls back to *%APPDATA%\AbodeNightView\AbodeNightView.ini* and says so in *--diagnostics*. That same file is also kept as a per-user copy of the folder's settings, which is what a tester's next build starts from when it lands in a different folder. *--portable* switches the copy off, and *Audit.exe* and *tests\verify-overlay.ps1* always pass it, so a test run can neither inherit nor overwrite the settings of the person running it. See [Settings](usage.md#settings).
 
 ---
 
@@ -209,6 +207,8 @@ measurements/
   rulers.md               which products dim their rulers, and why
 
 tests/                    document-safety scripts
+tests/fixtures/           settings files written by released binaries, for the
+                          self-test; see tests/fixtures/README.md
 tools/make-icon.ps1       regenerates an .ico from a source PNG, at the sizes
                           asked for. Builds three: the application icon from
                           assets/source-icon.png, and the two notification icons

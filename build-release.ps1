@@ -169,7 +169,9 @@ if (-not $SkipTests) {
 
         $marker = 'smoke-' + [Guid]::NewGuid().ToString('N') + '.marker'
         New-Item -ItemType File -Path (Join-Path $tmp $marker) | Out-Null
-        $reportedDir = Split-Path -Parent $reported
+        # The report writes %USERPROFILE% and %APPDATA% in place of the account's
+        # folders, so expand them back before looking for the marker.
+        $reportedDir = Split-Path -Parent ([Environment]::ExpandEnvironmentVariables($reported))
         if (-not $reportedDir -or -not (Test-Path -LiteralPath (Join-Path $reportedDir $marker))) {
             # Quote both sides: an assertion that only says "it did not match"
             # cannot be diagnosed from a build log on a machine nobody can
@@ -182,6 +184,19 @@ if (-not $SkipTests) {
             throw "settings did not resolve as portable from a writable folder"
         }
         Write-Host "  settings resolve beside the executable (portable)" -ForegroundColor DarkGray
+
+        # The per-user copy an update starts from has to be named in the report
+        # without the account in its path, since the report is what people attach
+        # to a public issue; and --portable has to switch it off.
+        if ($diag -notmatch 'per-user copy\s+%APPDATA%\\AbodeNightView\\AbodeNightView\.ini') {
+            throw "--diagnostics does not name the per-user copy as %APPDATA%\AbodeNightView\AbodeNightView.ini"
+        }
+        $portable = Invoke-Artifact '--diagnostics --portable'
+        if ($portable -notmatch 'per-user copy\s+off \(--portable\)' -or
+            $portable -notmatch 'settings mode\s+portable only') {
+            throw "--portable did not switch the per-user copy off"
+        }
+        Write-Host "  the per-user copy is reported, and --portable switches it off" -ForegroundColor DarkGray
     }
     finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }

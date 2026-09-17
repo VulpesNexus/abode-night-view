@@ -215,6 +215,7 @@ AbodeNightView.exe --products=indesign,illustrator      only these, this run
 AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
 AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
 AbodeNightView.exe --pid=1234          track one process only
+AbodeNightView.exe --portable          settings beside the executable only; no per-user copy
 
 Diagnostics:
 AbodeNightView.exe --version           one line: version | arch | CLR | Windows
@@ -248,9 +249,15 @@ Start-Process .\AbodeNightView.exe --version -NoNewWindow -Wait -RedirectStandar
 
 ## Settings
 
-*AbodeNightView.ini*, next to the executable. If that folder is not writable —
-Program Files, a network share, a read-only download — it falls back to
-`%APPDATA%\AbodeNightView\` rather than silently losing every change.
+*AbodeNightView.ini*, next to the executable. If that folder is not writable — Program Files, a network share, a read-only download — the settings live in *%APPDATA%\AbodeNightView\AbodeNightView.ini* instead, rather than silently losing every change.
+
+**Updating keeps your settings.** Every change is also written to *%APPDATA%\AbodeNightView\AbodeNightView.ini*, and each launch brings that copy up to date. A copy of Abode Night View with no *AbodeNightView.ini* beside it — a new version unzipped into a folder of its own, or a download run from wherever the browser saved it — starts from that copy, says so in its startup notification, and keeps a file of its own from then on. A file beside the executable always wins over the copy.
+
+**Coming from 1.4.3 or earlier?** Those versions never wrote the per-user copy, so on a machine that has never had one, the first launch of a newer version looks for the old version's settings where a release lands. It looks only in folders named like a release (*Abode Night View 1.4.3*, *AbodeNightView-1.4.3*): next to its own folder, next to the wrapper Explorer's *Extract All* puts around it, and one level inside either, so it does not matter whether the old and the new version were dragged out of the zip, extracted with *Extract All*, or one unzipped inside the other. It starts from the most recently saved file it finds, says so in its startup notification, and leaves the old file untouched. Nothing else on the disk is read. If you kept the old version somewhere else, copy its *AbodeNightView.ini* next to the new executable before the first launch.
+
+**To return to defaults,** exit Abode Night View and delete both files: the *AbodeNightView.ini* beside the executable and the one in *%APPDATA%\AbodeNightView*. Leave that folder itself in place: while it exists, an earlier version's settings next door are never brought back.
+
+**To keep everything in the folder,** start it with *--portable*. Nothing is then read from or written to *%APPDATA%*, no earlier version is looked for, and a folder that is not writable fails to save, and says so in *--diagnostics*, instead of falling back. The switch applies to one launch, so put it in the shortcut you start Abode Night View from.
 
 ```ini
 schema=3
@@ -283,15 +290,9 @@ An empty `hotkey.` value means nothing is bound, which is what ships. See
 [Shortcuts](#shortcuts) for why, and for what an upgrade from 1.2 does to the
 four values that used to be there.
 
-Everything you change through the tray is written here immediately and is the
-default next time: enabled state, strength, mode, the schedule, per-product
-on/off, per-product region, and the shortcuts.
+Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
 
-**Coming from Night View 1.0?** A *NightView.ini* next to the executable (or in
-`%APPDATA%\NightView\`) is imported automatically on first run. One key changed
-meaning — `target=` named a *region* back when InDesign was the only product, so
-it becomes `region.indesign=`. Everything else keeps its name and its value. The
-old file is left where it is, so downgrading still works.
+**Coming from Night View 1.0?** A *NightView.ini* next to the executable is imported automatically on first run, and so is one in *%APPDATA%\NightView* when there is no per-user copy yet and *--portable* is not given. One key changed meaning — `target=` named a *region* back when InDesign was the only product, so it becomes `region.indesign=`. Everything else keeps its name and its value. The old file is left where it is, so downgrading still works.
 
 Unknown keys are preserved, not discarded: a settings file written by a newer
 version survives a round trip through an older one. Invalid values are clamped or

@@ -230,6 +230,14 @@ HOW TO USE IT
     portable. If that folder is not writable they go to
     %APPDATA%\AbodeNightView\ instead, rather than silently losing changes.
 
+    UPDATING: every change is also copied to
+    %APPDATA%\AbodeNightView\AbodeNightView.ini, and a new version with no
+    AbodeNightView.ini of its own starts from that copy. Unzipping a new
+    version into a folder of its own therefore keeps your settings. Coming
+    from 1.4.3 or earlier, which kept no copy, unzip the new version next to
+    the old one and it starts from the old folder's settings. Start it with
+    --portable to keep everything in this folder instead.
+
     The manual is docs\usage.md, and the release history is CHANGELOG.md.
 
 

@@ -73,9 +73,12 @@ internal static class Audit
     static int _strength = 55;
 
     /// <summary>Launch the private copy of the shipping binary with given arguments.</summary>
+    /// <remarks>Always --portable. A scratch folder with no settings file would
+    /// otherwise start from the per-user copy of the person running the audit,
+    /// and every change the audit made would be written back into it.</remarks>
     static Process Start(string args)
     {
-        return Process.Start(new ProcessStartInfo(_sandboxExe, args)
+        return Process.Start(new ProcessStartInfo(_sandboxExe, args + " --portable")
         { UseShellExecute = false, WorkingDirectory = _sandbox });
     }
 
