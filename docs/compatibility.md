@@ -59,6 +59,9 @@ five overlays live at the same time.
 | InCopy | 2026 (21.5.1) | Supported | **Tested** — verify 12/12, canvas 147.15 → 66.13, ratio **0.449**. Promoted from "structurally expected" only after a document was open and the viewport actually validated |
 | Photoshop | 2026 (27.9) | Supported, **off by default** | **Tested** — verify 13/13, canvas 141.02 → 63.53, ratio **0.450**. See [why the default is off](design-notes.md#why-photoshop-is-off-by-default) |
 | Acrobat | 26.1.21771.0 | Supported | **Tested** — verify 14/14, canvas 207.02 → 93.98, ratio **0.454** |
+| InDesign | 2027 (22.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. This is a human looking at the screen, not the verifier's measurement, and it is recorded as such |
+| Illustrator | 2027 (31.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. Not measured |
+| Photoshop | 2027 (28.0) | Supported, **off by default** | **Tested by hand** on 2026-12-12 — over an hour of use, the canvas dimmed as expected. Not measured |
 | InDesign / Illustrator / Photoshop / InCopy / Acrobat, other years | — | Expected | **Structurally expected** — there is no version whitelist; see [Future Adobe versions](#future-adobe-versions). Partly demonstrated: Illustrator **28.7.10** (2024, two majors older than the version above) resolved its viewport unchanged and the overlay landed exactly on the canvas rectangle — 7 structural checks, 0 failures. The photometric half was not taken, because Adobe's own "an older version is installed" dialog was sitting over the canvas and the verifier refuses to measure through an obstruction |
 | After Effects, Premiere Pro, Media Encoder | — | Unsupported | Deliberate. The viewport is video, usually dark, and color-critical. Dimming it is the wrong tool |
 | Audition | — | Unsupported | No page-like viewport |

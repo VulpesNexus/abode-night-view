@@ -109,7 +109,9 @@ You do not have to take any of that on trust either —
 ## Compatibility
 
 InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and
-measured** on Windows 11; the Windows floor is Windows 10 21H2. There is no
+measured** on Windows 11; the Windows floor is Windows 10 21H2. InDesign,
+Illustrator, and Photoshop **2027 were tested by hand**, without measurements,
+and behaved the same. There is no
 version whitelist anywhere in the source — a product is recognized by structure,
 so a future Adobe release attaches normally if it still looks the same, and
 *--probe* says exactly which step failed if it does not.
