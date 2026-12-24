@@ -91,7 +91,8 @@ four applications tracked: **0 transitions, 0 undimmed intervals.**
 Development-tree tools:
 
 ```powershell
-.\Audit.exe               # 56 mechanical checks against windows it owns
+.\Audit.exe               # mechanical checks against windows it owns: 59 on
+                          #   three monitors, fewer on one
 .\Audit.exe --selftest    # 377 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, the notification, restart state,
                           #   dialog layout, text measurement, text spacing,
@@ -131,7 +132,7 @@ ordinary layered windows and their cost is a blend DWM was already doing.
 
 *dist\AbodeNightView.exe* is the whole distribution. Hand a tester that one file.
 
-It is **unsigned**, so SmartScreen will warn on first run: *More info* → *Run
+It is **unsigned**, so SmartScreen will warn on first run: *More info* > *Run
 anyway*. There is no way around that short of a code-signing certificate. The
 binary does carry a full Win32 version block — product, description, version,
 copyright — because an unsigned binary that says who and what it is looks
@@ -184,7 +185,7 @@ src/
   Balloon.cs              the notification, and the artwork on it
   Hotkeys.cs              parser, manager, live-layout AltGr probe, editor dialog,
                           and RichLabel - a label that lays out its own words so
-                          a key name can be italicised inside a sentence
+                          a key name can be italicized inside a sentence
   Diagnostics.cs          the --diagnostics report
   Verify_Overlay.cs       --verify / --baseline / --watch / --shot
   VerifyMain.cs           entry point for the standalone Verify.exe; the verifier
@@ -206,7 +207,8 @@ measurements/
   performance.md          idle and active overhead
   rulers.md               which products dim their rulers, and why
 
-tests/                    document-safety scripts
+tests/                    document-safety scripts, an InDesign state probe, and
+                          an overlay check against InDesign
 tests/fixtures/           settings files written by released binaries, for the
                           self-test; see tests/fixtures/README.md
 tools/make-icon.ps1       regenerates an .ico from a source PNG, at the sizes

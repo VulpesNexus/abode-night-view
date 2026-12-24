@@ -131,6 +131,8 @@ picked up transient windows during editing and dragged the overlay onto the wron
 rectangle. Generalising meant *one lifecycle and one overlay engine plus small
 validated adapters*, not one clever guess.
 
+**x64 only.** The research prototype uses the Magnification API, which Microsoft documents as unsupported under WOW64, so everything here is built x64 and there is no x86 build.
+
 ---
 
 ## Z-order

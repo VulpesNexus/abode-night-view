@@ -234,7 +234,7 @@ foreach ($needed in 'No shortcut is bound out of the box', 'Abode Night View (Sc
 }
 Write-Host "  ships with no bound shortcut, and with the schedule" -ForegroundColor DarkGray
 
-# Wording the user reported as wrong, and its replacement. Both directions,
+# Wording reported as wrong, and its replacement. Both directions,
 # because "the new sentence is in there" says nothing about whether the old one
 # is still in there beside it, on a code path nobody looked at.
 # This script is deliberately pure ASCII. It has no byte-order mark, and
@@ -271,7 +271,7 @@ foreach ($gone in 'Strength  (', 'Schedule  (', 'Targets  (', '%   (k = ', 'Cust
 Write-Host "  no hand-padded separator survives in a label" -ForegroundColor DarkGray
 
 # The strength readout, and the hover text's reason for dimming nothing. Both
-# were reported by the user against a shipped binary, so both are asserted
+# were reported against a shipped binary, so both are asserted
 # against the artifact. 'white 255 becomes' is the superseded wording; it is
 # checked as plain ASCII because the string it came from carried en dashes and
 # the point here is to catch the phrase, not the punctuation around it.

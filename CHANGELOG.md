@@ -318,7 +318,8 @@ the time, so this is what can be established, not a complete record.
 
 - **Greyscale** and **Shader**, after measurement rather than opinion. Neither
   can be done without capturing the screen, and capture costs a frame of latency
-  by construction. See README, *Rejected rendering approaches*.
+  by construction. See
+  [Design notes](docs/design-notes.md#rendering-why-there-is-one-filter).
 - **Warm.** Cheap, deterministic, and it did the wrong thing to color.
 
 Neutral is what is left, and it is what the compositor can do for free: a black
@@ -331,7 +332,8 @@ user has to do about it.
 
 ### 1.1.0
 
-`greyscale` and `shader` were selectable modes in this release. Settings carry
+`greyscale` and `shader` were listed in the *Mode* menu in this release, grayed
+out with the reason; neither could be selected. Settings carry
 `schema=`, bumped whenever a key changes meaning rather than whenever a key is
 added, and unknown keys are preserved through a round trip.
 

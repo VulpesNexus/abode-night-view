@@ -16,10 +16,10 @@ What was tested, on what, how sure — and what is known not to work.
 
 ## The dimming is exact
 
-204 is not an approximation. The *Strength* window in the
-[front-page screenshot](../README.md) reads `20% (k = 0.80)` and
-`255 (pure white) now displays as 204.`, and sampling the page in both images
-gives 254.8 and 204.2 — a measured ratio of 0.802 against a stated 0.800. The
+204 is not an approximation. At 20 %, the *Strength* window reads
+`20% (k = 0.80)` and `255 (pure white) now displays as 204.`, and sampling the
+page in the two captures behind the [front-page screenshot](../README.md) gave
+254.8 and 204.2 — a measured ratio of 0.802 against a stated 0.800. The
 same measurement across all five products gives 0.802, 0.809, and 0.803 for
 InDesign, Acrobat, and InCopy; Illustrator reads lower only because the two
 captures are not scrolled to the same pixel.
@@ -32,16 +32,17 @@ captures are not scrolled to the same pixel.
 
 ## Evidence levels
 
-Four evidence levels, used strictly:
+Five evidence levels, used strictly:
 
 - **Tested** — run here, measured, numbers recorded in this repository.
+- **Tested by hand** — used on a real machine and looked at, with no numbers taken.
 - **Structurally expected** — the code path is version-independent and the
   structure it needs is documented, but this exact version has not been run.
 - **Experimental** — implemented but not trusted.
 - **Unsupported** — will not attach.
 
-"Supported" here means *tested and measured*, not "I see no reason it wouldn't
-work". The two are kept apart everywhere in this documentation.
+"Supported" here means *tested*, measured or by hand as the evidence column
+says, not "I see no reason it wouldn't work". The two are kept apart everywhere in this documentation.
 
 ---
 
@@ -49,7 +50,7 @@ work". The two are kept apart everywhere in this documentation.
 
 Every ratio below is `canvas luminance with the overlay on ÷ canvas luminance
 with it off`, at strength 55, where the alpha implies **k = 0.451**. All five
-were measured in one session against *dist\AbodeNightView.exe* 1.2.0, with all
+2026 versions were measured in one session against *dist\AbodeNightView.exe* 1.2.0, with all
 five overlays live at the same time.
 
 | product | version tested | status | evidence |
@@ -62,7 +63,7 @@ five overlays live at the same time.
 | InDesign | 2027 (22.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. This is a human looking at the screen, not the verifier's measurement, and it is recorded as such |
 | Illustrator | 2027 (31.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. Not measured |
 | Photoshop | 2027 (28.0) | Supported, **off by default** | **Tested by hand** on 2026-12-12 — over an hour of use, the canvas dimmed as expected. Not measured |
-| InDesign / Illustrator / Photoshop / InCopy / Acrobat, other years | — | Expected | **Structurally expected** — there is no version whitelist; see [Future Adobe versions](#future-adobe-versions). Partly demonstrated: Illustrator **28.7.10** (2024, two majors older than the version above) resolved its viewport unchanged and the overlay landed exactly on the canvas rectangle — 7 structural checks, 0 failures. The photometric half was not taken, because Adobe's own "an older version is installed" dialog was sitting over the canvas and the verifier refuses to measure through an obstruction |
+| InDesign / Illustrator / Photoshop / InCopy / Acrobat, other years | — | Expected | **Structurally expected** — there is no version whitelist; see [Future Adobe versions](#future-adobe-versions). Partly demonstrated: Illustrator **28.7.10** (2024, two majors older than the measured 30.7.0) resolved its viewport unchanged and the overlay landed exactly on the canvas rectangle — 7 structural checks, 0 failures. The photometric half was not taken, because Adobe's own "an older version is installed" dialog was sitting over the canvas and the verifier refuses to measure through an obstruction |
 | After Effects, Premiere Pro, Media Encoder | — | Unsupported | Deliberate. The viewport is video, usually dark, and color-critical. Dimming it is the wrong tool |
 | Audition | — | Unsupported | No page-like viewport |
 | Bridge | — | Unsupported | A thumbnail grid on a dark ground; nothing white to dim |
@@ -77,7 +78,7 @@ five overlays live at the same time.
 | 1920×1080, 2560×1440, 1440×2560 portrait, 1280×720 | **Tested** — 17/17 rectangles exact |
 | three monitors, negative desktop coordinates, monitor-edge straddling | **Tested** |
 | 100 % scaling | **Tested** — every measurement in this documentation |
-| **125 % scaling** | **Tested by hand** — run by the user on their own machine; no visible defects. This is a human looking at the screen, not an automated measurement, and it is recorded as such |
+| **125 % scaling** | **Tested by hand** — run on a real 125 % desktop; no visible defects. This is a human looking at the screen, not an automated measurement, and it is recorded as such |
 | other scaling factors, mixed-DPI setups, 4K, HDR, Remote Desktop | Not tested. The code holds no logical-pixel constants; see [Known limitations](#known-limitations) |
 
 ---
@@ -189,8 +190,8 @@ brightness.
 
 **Display scaling: 100 % is measured, 125 % has been checked by eye, the rest is
 untested.** All three monitors on the development machine are 96 DPI, so every
-number in this documentation is a 100 % number; 125 % was run by hand on the
-user's own machine with no visible defects, which is a person looking at a screen
+number in this documentation is a 100 % number; 125 % was run by hand on a
+real desktop with no visible defects, which is a person looking at a screen
 rather than a measurement. Nothing above that, and no mixed-DPI configuration,
 has been tried. What *is* established mechanically: there is not one hard-coded
 pixel coordinate in the source, every rectangle is a physical-pixel

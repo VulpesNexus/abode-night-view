@@ -15,7 +15,7 @@ How to drive Abode Night View. For *why* it behaves this way, see
 ## The tray menu
 
 ```
-Abode Night View 1.4.1            <- click for About
+Abode Night View 1.5.0            <- click for About
 ──────────────────────────
 ✓ Enabled                          <- reads "Disabled", unticked, when off
 ✓ Schedule (20:00 – 07:00)  >      <- reads "(off)" when there is no schedule
@@ -35,7 +35,7 @@ Targets (4 selected, 3 running)  >
 Region  >
       InDesign 2026  >   ✓ Canvas only / Document viewport / ...
 
-Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom...
+Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
 ──────────────────────────
 ✓ Include in screen captures
 ──────────────────────────
@@ -106,10 +106,12 @@ indistinguishable from broken:
 | running and readable, but minimized or off-screen | `nothing to dim`      |
 | running, and showing no document                  | *nothing*             |
 
-The notification is one line of the same state:
+The notification opens with the same state, on a line of its own:
 
     [ON] 55% (k = 0.45)
     [OFF]
+
+Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray
 item, a double-click on the icon, or a shortcut. The clock does not raise one: a
@@ -152,12 +154,12 @@ silently gone past. `SystemEvents.TimeChanged` re-evaluates rather than waiting
 for the next one.
 
 **What it is about to do is on the item, not under it.** The Schedule item
-reads `Schedule  (20:00 – 07:00)` or `Schedule  (off)` before the pointer ever
+reads `Schedule (20:00 – 07:00)` or `Schedule (off)` before the pointer ever
 reaches the drop-down, so the submenu carries the two choices
 and the range editor and nothing else. The editor's own sentence is the longer
 form:
 
-    Dimming is set to switch on at 20:00 and off at 07:00.  On now, until 07:00 tomorrow.
+    Dimming is set to switch on at 20:00 and off at 07:00. On now, until 07:00 tomorrow.
 
 The first half describes the range being edited and the second describes what
 the schedule is doing about it — which, with the schedule switched off, is
@@ -195,7 +197,7 @@ the case the first check cannot see.
 *Ctrl+Alt+Up*, *Ctrl+Alt+Down*, and *Ctrl+Alt+Q* are deleted from an existing
 settings file **only where they are still exactly what 1.2 wrote** — those were
 never a choice. A combination you set yourself is left alone, including *Ctrl+Alt+N* if you
-deliberately bind it back. The notification at launch says how many were
+deliberately bind it back. The notification at launch says that they were
 withdrawn, so a key that stops working is never a silent change.
 
 ---
@@ -233,7 +235,7 @@ Product ids: `indesign`, `illustrator`, `incopy`, `photoshop`, `acrobat`.
 pasted into a bug report, and it comes back through whatever codepage the
 reporter's console happens to be set to:
 
-    Abode Night View 1.4.1 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
+    Abode Night View 1.5.0 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
 
 **Output from the diagnostic subcommands can look empty from PowerShell.** This
 is a GUI-subsystem binary, so double-clicking it never flashes a console — and
@@ -331,8 +333,9 @@ saw instead:
    product name         Adobe InCopy 2026
    product version      21.5.1
    viewports found      0
-   VALIDATION           FAILED - the expected relationship was not found.
-                        Most likely: no document is open. Open one and re-run.
+   VALIDATION           NO DOCUMENT OPEN – the application's own window
+                        framework is there and there is no document view
+                        inside it. Open a document and re-run.
                           visible descendant classes, largest first:
                             OWL.Dock                    x4    largest 42,71 2518x1285
                             ...

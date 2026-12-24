@@ -20,8 +20,9 @@ application, and nothing it does can reach a saved file or an export.
 </p>
 
 The same InDesign document, a keystroke apart. The page goes from 255 to 204;
-the toolbar, the panels, the rulers, the pasteboard, and the rest of the desktop
-are pixel-identical. That is the whole product: the dimming is applied to the
+the toolbar, the panels, the rulers, and the rest of the desktop
+are pixel-identical. The pasteboard is part of the canvas, so it dims with the
+page. That is the whole product: the dimming is applied to the
 document viewport and to nothing else. The ratio is measured, not asserted — the
 numbers for all five products are in
 [Compatibility](docs/compatibility.md#the-dimming-is-exact).

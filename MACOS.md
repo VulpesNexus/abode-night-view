@@ -167,13 +167,13 @@ and the capture latency, not the maths.
 The measured reason: strip out the platform layer and what is left is the
 settings file format, the mode/strength model, the region vocabulary, the target
 identity list, and the state machine. That is a few hundred lines. The Windows
-implementation is ~2,900 lines of C#, and essentially all of the interesting part
+implementation was ~2,900 lines of C# when this was written, and essentially all of the interesting part
 is HWNDs, owner groups, WinEvent hooks, and DWM behavior — none of which
 survives translation.
 
 Wrapping a few hundred lines of shared logic in a cross-platform runtime, and
 paying for it with a heavier binary and a less predictable window system, is a
-bad trade for this particular program. The Windows binary is 293 KB and needs
+bad trade for this particular program. The Windows binary is about 400 KB and needs
 nothing installed. An Electron equivalent would be two orders of magnitude
 larger and would make z-order *less* controllable, which is the one thing this
 product cannot afford.
@@ -202,8 +202,8 @@ is close to free.
 |--------------------|-----------------------------------------------------------------------------|
 | local development  | runs from Xcode, no prompts beyond the permission the chosen mode needs      |
 | unsigned build     | Gatekeeper refuses on double-click; right-click > Open, or clear the quarantine attribute. Fine for a handful of testers, not for distribution |
-| signed (Developer ID) | opens normally on the machine that built it; other machines still get a first-run prompt until notarised |
-| signed + notarised | opens normally everywhere; this is the only honest public build              |
+| signed (Developer ID) | opens normally on the machine that built it; other machines still get a first-run prompt until notarized |
+| signed + notarized | opens normally everywhere; this is the only honest public build              |
 
 **Permissions, by mode:**
 

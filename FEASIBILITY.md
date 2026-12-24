@@ -599,7 +599,7 @@ irrelevant to us.
    overlay to the client rect so a stale canvas rect can never spill onto the
    desktop. Prototype B does both.
 2. Call `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` **before any HWND
-   exists**, or every rect you read is DPI-virtualised. All three prototypes do
+   exists**, or every rect you read is DPI-virtualized. All three prototypes do
    this as the first statement in `Main`.
 
 **Enumeration**
@@ -1357,8 +1357,7 @@ binary's own version resource.
 ### 14.8 What phase 4 did not settle
 
 Everything phase 3 left open except InCopy, which is now measured, and 125 %
-display scaling, which the user checked by hand and reported free of visible
-defects — recorded as manual visual validation, not as a measurement. Still
+display scaling, which was checked by hand and showed no visible defects — recorded as manual visual validation, not as a measurement. Still
 untested: 150 %, 4K, mixed-DPI, HDR, Remote Desktop, ARM64, Adobe versions other
 than the five measured, InDesign in CPU-rendering mode, macOS, and the
 interactive editing matrix.
