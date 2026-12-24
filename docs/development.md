@@ -23,36 +23,15 @@ cd abode-night-view
 .\tools\package.ps1      # wrap that same binary with LICENSE and the manual
 ```
 
-The compiler is *csc.exe* from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` —
-an OS component on every Windows 10 and 11 machine. Nothing to download, no SDK
-to version-match. It is a C# 5 compiler, so no string interpolation, no local
-functions, no null-conditional operators.
+The compiler is *csc.exe* from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` — an OS component on every Windows 10 and 11 machine. Nothing to download, no SDK to version-match. It is a C# 5 compiler, so no string interpolation, no local functions, no null-conditional operators.
 
-*build.cmd* and *build-release.cmd* are thin wrappers. Note that **cmd.exe cannot
-`cd` into a directory whose name contains non-ASCII characters** — it resolves
-paths in the OEM codepage — so on such a path, use the PowerShell scripts
-directly.
+*build.cmd* and *build-release.cmd* are thin wrappers. Note that **cmd.exe cannot `cd` into a directory whose name contains non-ASCII characters** — it resolves paths in the OEM codepage — so on such a path, use the PowerShell scripts directly.
 
-Not bit-for-bit reproducible: the compiler stamps an MVID and a timestamp into
-every assembly. Everything else is fixed by the script. The SHA-256 printed at
-the end identifies the binary that shipped.
+Not bit-for-bit reproducible: the compiler stamps an MVID and a timestamp into every assembly. Everything else is fixed by the script. The SHA-256 printed at the end identifies the binary that shipped.
 
-**A release carries two assets.** *AbodeNightView-<version>.exe* is the headline
-download and is still the whole distribution — it needs no other file.
-*AbodeNightView-<version>.zip* is that same binary with `LICENSE`, `CHANGELOG.md`
-and *docs\usage.md* beside it, for the reader who wants them: conveying object
-code under the GPL is supposed to carry a copy of the license with it, and the
-*About* box carrying the notice is not the same thing. *tools\package.ps1*
-builds it. It runs **after** *build-release.ps1*, whose first step empties
-`dist\`, and it never compiles: the zip has to hold the same bytes that ship on
-their own, not a rebuild of the same source. It refuses to package a binary
-whose version disagrees with *src\AssemblyInfo.cs*, copies only tracked files,
-and rewrites any link that leaves the package to this repository at the tag.
+**A release carries two assets.** *AbodeNightView-<version>.exe* is the headline download and is still the whole distribution — it needs no other file. *AbodeNightView-<version>.zip* is that same binary with `LICENSE`, `CHANGELOG.md` and *docs\usage.md* beside it, for the reader who wants them: conveying object code under the GPL is supposed to carry a copy of the license with it, and the *About* box carrying the notice is not the same thing. *tools\package.ps1* builds it. It runs **after** *build-release.ps1*, whose first step empties `dist\`, and it never compiles: the zip has to hold the same bytes that ship on their own, not a rebuild of the same source. It refuses to package a binary whose version disagrees with *src\AssemblyInfo.cs*, copies only tracked files, and rewrites any link that leaves the package to this repository at the tag.
 
-**A clean checkout builds.** No binary is tracked: the `.ico` files are generated
-from `assets\*.png` by *tools\make-icon.ps1* on the first build, and the *.exe*
-files, the reports, and the settings file are all ignored. Nothing in the
-repository is a build output except the words describing one.
+**A clean checkout builds.** No binary is tracked: the `.ico` files are generated from `assets\*.png` by *tools\make-icon.ps1* on the first build, and the *.exe* files, the reports, and the settings file are all ignored. Nothing in the repository is a build output except the words describing one.
 
 ---
 
@@ -71,22 +50,15 @@ Nothing here is on trust.
 .\AbodeNightView.exe --verify --focus --product=illustrator
 ```
 
-*--verify* checks the resolved rectangle, the extended styles, the layered alpha,
-that it is not topmost, that it is not the foreground window, that it is above
-the frame, that it is owned by the frame, that hit-testing falls through at nine
-points, that the application's own popups are above it, that the canvas dimmed to
-the predicted k, and that chrome outside the canvas did not change at all.
+*--verify* checks the resolved rectangle, the extended styles, the layered alpha, that it is not topmost, that it is not the foreground window, that it is above the frame, that it is owned by the frame, that hit-testing falls through at nine points, that the application's own popups are above it, that the canvas dimmed to the predicted k, and that chrome outside the canvas did not change at all.
 
-It **refuses to produce a result it cannot stand behind**: it aborts if you took
-the baseline with the overlay already on, and if something is covering the canvas.
+It **refuses to produce a result it cannot stand behind**: it aborts if you took the baseline with the overlay already on, and if something is covering the canvas.
 
 ```powershell
 .\AbodeNightView.exe --watch=25    # then click, drag, type for 25 seconds
 ```
 
-logs every transition with a duration, and reports count / median / p95 / p99 /
-max plus how many exceeded the frame budget at 30, 60, 120, and 144 Hz. Idle with
-four applications tracked: **0 transitions, 0 undimmed intervals.**
+logs every transition with a duration, and reports count / median / p95 / p99 / max plus how many exceeded the frame budget at 30, 60, 120, and 144 Hz. Idle with four applications tracked: **0 transitions, 0 undimmed intervals.**
 
 Development-tree tools:
 
@@ -101,30 +73,21 @@ Development-tree tools:
 .\Transfer.exe off.png on.png
 ```
 
-*Audit.exe* deliberately does not depend on Adobe. It builds its own windows —
-including synthetic frames with real `OWL.Document` hierarchies — so geometry,
-photometry, ownership, input transparency, lifecycle, and the whole multi-target
-state machine are measured on demand rather than when the canvas happens to be
-unobstructed.
+*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies — so geometry, photometry, ownership, input transparency, lifecycle, and the whole multi-target state machine are measured on demand rather than when the canvas happens to be unobstructed.
 
 ---
 
 ## Performance
 
-Idle, five Adobe applications tracked, five overlays live, measured over 60 s
-against the 1.2.0 release binary:
+Idle, five Adobe applications tracked, five overlays live, measured over 60 s against the 1.2.0 release binary:
 
-    0.91 % of one core     49.9 MB working set     288 handles     6 threads
+```text
+0.91 % of one core     49.9 MB working set     288 handles     6 threads
+```
 
-Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full
-table and methodology in
-[*measurements/performance.md*](../measurements/performance.md). Both figures
-were taken on a machine that was also running a game, so treat them as an upper
-bound rather than a floor.
+Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full table and methodology in [*measurements/performance.md*](../measurements/performance.md). Both figures were taken on a machine that was also running a game, so treat them as an upper bound rather than a floor.
 
-Tracking is event-driven; the 250 ms timer is a safety net, not the mechanism.
-There is no capture, no swap chain, and no per-frame work — the overlays are
-ordinary layered windows and their cost is a blend DWM was already doing.
+Tracking is event-driven; the 250 ms timer is a safety net, not the mechanism. There is no capture, no swap chain, and no per-frame work — the overlays are ordinary layered windows and their cost is a blend DWM was already doing.
 
 ---
 
@@ -132,11 +95,7 @@ ordinary layered windows and their cost is a blend DWM was already doing.
 
 *dist\AbodeNightView.exe* is the whole distribution. Hand a tester that one file.
 
-It is **unsigned**, so SmartScreen will warn on first run: *More info* > *Run
-anyway*. There is no way around that short of a code-signing certificate. The
-binary does carry a full Win32 version block — product, description, version,
-copyright — because an unsigned binary that says who and what it is looks
-considerably less suspicious than one that says nothing.
+It is **unsigned**, so SmartScreen will warn on first run: *More info* > *Run anyway*. There is no way around that short of a code-signing certificate. The binary does carry a full Win32 version block — product, description, version, copyright — because an unsigned binary that says who and what it is looks considerably less suspicious than one that says nothing.
 
 Settings land beside the exe, so the folder is portable: copy it to a USB stick and it keeps its configuration. Put it somewhere unwritable and it falls back to *%APPDATA%\AbodeNightView\AbodeNightView.ini* and says so in *--diagnostics*. That same file is also kept as a per-user copy of the folder's settings, which is what a tester's next build starts from when it lands in a different folder. *--portable* switches the copy off, and *Audit.exe* and *tests\verify-overlay.ps1* always pass it, so a test run can neither inherit nor overwrite the settings of the person running it. See [Settings](usage.md#settings).
 
@@ -146,27 +105,18 @@ Settings land beside the exe, so the folder is portable: copy it to a USB stick 
 
 Things that need a person at the keyboard, which no amount of harness replaces.
 
-Already done, and recorded as **manual visual validation** rather than as a
-measurement — a person looked at the screen and reported what they saw:
+Already done, and recorded as **manual visual validation** rather than as a measurement — a person looked at the screen and reported what they saw:
 
-- multi-Adobe targeting behaves as expected across the four applications open at
-  once;
+- multi-Adobe targeting behaves as expected across the four applications open at once;
 - the tray state and menu behavior were inspected;
 - **125 % display scaling showed no visible defect.**
 
 Still outstanding:
 
-- **A real editing session under `--watch=25`.** Click, drag frames, edit text,
-  open menus and dialogs, float and dock panels, switch documents, and move the
-  window between monitors. Anything that flashes leaves a timed line. Idle is
-  clean; a working session is the test that matters.
-- **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent
-  by construction; 100 % is measured and 125 % has been eyeballed.
-- Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas
-  *discovery* in CPU mode is the one thing the renderer-independence measurement
-  does not cover.
-- *tests\verify-document-safety.ps1* before and after a session, plus the control
-  run, to confirm from outside that nothing touched the file.
+- **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
+- **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent by construction; 100 % is measured and 125 % has been eyeballed.
+- Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas *discovery* in CPU mode is the one thing the renderer-independence measurement does not cover.
+- *tests\verify-document-safety.ps1* before and after a session, plus the control run, to confirm from outside that nothing touched the file.
 
 ---
 
@@ -219,6 +169,4 @@ tools/package.ps1         assembles the release .zip from tracked files
 docs/                     this documentation and the screenshots it shows
 ```
 
-*FEASIBILITY.md* is the engineering log — what was tried and what it measured.
-*MACOS.md* is a shelved macOS feasibility study. Neither is required reading to
-work on the utility; both are the record of why it looks like this.
+*FEASIBILITY.md* is the engineering log — what was tried and what it measured. *MACOS.md* is a shelved macOS feasibility study. Neither is required reading to work on the utility; both are the record of why it looks like this.

@@ -2,54 +2,39 @@
 
 [![build](https://github.com/VulpesNexus/abode-night-view/actions/workflows/build.yml/badge.svg)](https://github.com/VulpesNexus/abode-night-view/actions/workflows/build.yml)
 
-A display-only dimmer for Adobe document viewports for those late-night
-crunching sessions.
+A display-only dimmer for Adobe document viewports for those late-night crunching sessions.
 
 *Please remember to turn it off when doing print preparation or color proofing.*
 
-**Abode Night View** parks a black, click-through, layered window over each Adobe
-document canvas and lets the Windows compositor multiply it down. The panels,
-the menus, the toolbar, and everything else on your desktop are untouched.
+**Abode Night View** parks a black, click-through, layered window over each Adobe document canvas and lets the Windows compositor multiply it down. The panels, the menus, the toolbar, and everything else on your desktop are untouched.
 
-**It never modifies a document.** It reads window geometry and paints its own
-windows. It does not open, script, message, hook, or inject into any Adobe
-application, and nothing it does can reach a saved file or an export.
+**It never modifies a document.** It reads window geometry and paints its own windows. It does not open, script, message, hook, or inject into any Adobe application, and nothing it does can reach a saved file or an export.
 
 <p align="center">
   <img src="docs/dimming.png" alt="InDesign with the same document twice: on the left the page is white, on the right it is gray, with the toolbars, panels, and rulers identical in both" width="900">
 </p>
 
-The same InDesign document, a keystroke apart. The page goes from 255 to 204;
-the toolbar, the panels, the rulers, and the rest of the desktop
-are pixel-identical. The pasteboard is part of the canvas, so it dims with the
-page. That is the whole product: the dimming is applied to the
-document viewport and to nothing else. The ratio is measured, not asserted — the
-numbers for all five products are in
-[Compatibility](docs/compatibility.md#the-dimming-is-exact).
+The same InDesign document, a keystroke apart. The page goes from 255 to 204; the toolbar, the panels, the rulers, and the rest of the desktop are pixel-identical. The pasteboard is part of the canvas, so it dims with the page. That is the whole product: the dimming is applied to the document viewport and to nothing else. The ratio is measured, not asserted — the numbers for all five products are in [Compatibility](docs/compatibility.md#the-dimming-is-exact).
 
 ---
 
 ## Start it
 
-    AbodeNightView.exe          start it; a certain fish appears in the tray
-    tray icon's Enabled item    on / off
-    tray icon's Schedule item   on and off by the clock, on a range you set
+```text
+AbodeNightView.exe          start it; a certain fish appears in the tray
+tray icon's Enabled item    on / off
+tray icon's Schedule item   on and off by the clock, on a range you set
+```
 
 One file, 393 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
-**No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is
-taken from every program on the machine, not just from Adobe, and no combination
-is free of AltGr, free inside Adobe, and present on every keyboard at once. Set
-your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you
-on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
+**No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is taken from every program on the machine, not just from Adobe, and no combination is free of AltGr, free inside Adobe, and present on every keyboard at once. Set your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 
 ---
 
 ## What gets dimmed
 
-One overlay per **visible document viewport** — not per application. Two
-documents tiled side by side get two overlays; four applications get four; an
-application with no document open gets none.
+One overlay per **visible document viewport** — not per application. Two documents tiled side by side get two overlays; four applications get four; an application with no document open gets none.
 
 | product | what the overlay covers by default | rulers dimmed | on by default |
 |---|---|---|---|
@@ -59,14 +44,9 @@ application with no document open gets none.
 | Photoshop | the whole document viewport, image and pasteboard | yes, if shown | **no** |
 | Acrobat | the page area, inside the scrollbar | n/a | yes |
 
-You can change the region per product through the tray icon, under *Region*: *Canvas only*,
-*Document viewport* (adds rulers and scrollbars), *Application client area*,
-or *Whole window*.
+You can change the region per product through the tray icon, under *Region*: *Canvas only*, *Document viewport* (adds rulers and scrollbars), *Application client area*, or *Whole window*.
 
-Photoshop starts switched off deliberately, and the ruler column is a consequence
-of how each application lays its windows out rather than a policy — both are
-explained in [Design notes](docs/design-notes.md#why-photoshop-is-off-by-default)
-and [Compatibility](docs/compatibility.md#rulers).
+Photoshop starts switched off deliberately, and the ruler column is a consequence of how each application lays its windows out rather than a policy — both are explained in [Design notes](docs/design-notes.md#why-photoshop-is-off-by-default) and [Compatibility](docs/compatibility.md#rulers).
 
 ---
 
@@ -74,13 +54,9 @@ and [Compatibility](docs/compatibility.md#rulers).
 
 **Disable Abode Night View for color-critical visual judgment.**
 
-It changes nothing in your document and nothing in an export. It does change what
-you see: a neutral multiply of every pixel inside the viewport. Tone, contrast,
-and apparent saturation are all affected. Switch it off through the tray icon, under *Enabled*, or with a
-shortcut of your own — before you judge a color, a proof, or a black point.
+It changes nothing in your document and nothing in an export. It does change what you see: a neutral multiply of every pixel inside the viewport. Tone, contrast, and apparent saturation are all affected. Switch it off through the tray icon, under *Enabled*, or with a shortcut of your own — before you judge a color, a proof, or a black point.
 
-It is a comfort filter, not a color-management tool, and it does not pretend to
-be one.
+It is a comfort filter, not a color-management tool, and it does not pretend to be one.
 
 ---
 
@@ -88,37 +64,24 @@ be one.
 
 If you want to satisfy yourself before running it on a machine with unsaved work:
 
-- **No injection.** `SetWinEventHook` is called with `WINEVENT_OUTOFCONTEXT` and
-  a null module handle — the callback runs in *this* process. No DLL is loaded
-  into any Adobe application.
-- **No hooks into input.** `RegisterHotKey` only; no `WH_KEYBOARD_LL`, no
-  `SetWindowsHookEx` of any kind, no synthetic input.
+- **No injection.** `SetWinEventHook` is called with `WINEVENT_OUTOFCONTEXT` and a null module handle — the callback runs in *this* process. No DLL is loaded into any Adobe application.
+- **No hooks into input.** `RegisterHotKey` only; no `WH_KEYBOARD_LL`, no `SetWindowsHookEx` of any kind, no synthetic input.
 - **No persistence.** Nothing is written to the registry, no service, no scheduled task, no startup entry. The only files it creates are its own *.ini*, a copy of it in *%APPDATA%\AbodeNightView* that a new version starts from (none with *--portable*), and the reports you ask for.
 - **No network.** There is no socket, no HTTP client, no telemetry.
 - **No elevation.** No manifest requests it and nothing needs it.
-- **No writes to Adobe.** It calls window *query* APIs and positions its own
-  windows. It never sends a message to an Adobe window, never posts input to
-  one, never scripts one, and never opens a document.
+- **No writes to Adobe.** It calls window *query* APIs and positions its own windows. It never sends a message to an Adobe window, never posts input to one, never scripts one, and never opens a document.
 
 The whole Win32 surface is about 50 imports, all documented functions: window, DPI, monitor, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
 
-You do not have to take any of that on trust either —
-[*--verify*](docs/development.md#verifying-it-yourself) measures it.
+You do not have to take any of that on trust either — [*--verify*](docs/development.md#verifying-it-yourself) measures it.
 
 ---
 
 ## Compatibility
 
-InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and
-measured** on Windows 11; the Windows floor is Windows 10 21H2. InDesign,
-Illustrator, and Photoshop **2027 were tested by hand**, without measurements,
-and behaved the same. There is no
-version whitelist anywhere in the source — a product is recognized by structure,
-so a future Adobe release attaches normally if it still looks the same, and
-*--probe* says exactly which step failed if it does not.
+InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and measured** on Windows 11; the Windows floor is Windows 10 21H2. InDesign, Illustrator, and Photoshop **2027 were tested by hand**, without measurements, and behaved the same. There is no version whitelist anywhere in the source — a product is recognized by structure, so a future Adobe release attaches normally if it still looks the same, and *--probe* says exactly which step failed if it does not.
 
-Full matrices, evidence levels, and known limitations:
-[docs/compatibility.md](docs/compatibility.md).
+Full matrices, evidence levels, and known limitations: [docs/compatibility.md](docs/compatibility.md).
 
 ---
 
@@ -132,27 +95,16 @@ Full matrices, evidence levels, and known limitations:
 | [Internals](docs/internals.md) | The compositor math, the adapters, z-order, input, and tracking |
 | [Development](docs/development.md) | Building, verifying it yourself, performance, and the repository layout |
 
-Further reading: [FEASIBILITY.md](FEASIBILITY.md) is the engineering log — what
-was tried and what it measured. [MACOS.md](MACOS.md) is a shelved macOS
-feasibility study. [CHANGELOG.md](CHANGELOG.md) is the release history.
+Further reading: [FEASIBILITY.md](FEASIBILITY.md) is the engineering log — what was tried and what it measured. [MACOS.md](MACOS.md) is a shelved macOS feasibility study. [CHANGELOG.md](CHANGELOG.md) is the release history.
 
 ---
 
 ## License
 
-**GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). The full
-text is in [LICENSE](LICENSE); every source file carries an SPDX header; the
-*About* box shows the notice with the license linked, which is the form the GPL
-itself asks for.
+**GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). The full text is in [LICENSE](LICENSE); every source file carries an SPDX header; the *About* box shows the notice with the license linked, which is the form the GPL itself asks for.
 
-In short, and without replacing the text: you may use it, read it, change it, and
-pass it on, and anything you pass on carries the same freedoms and the same
-source. It comes with **no warranty**, which is not boilerplate here — this is a
-utility that draws over other programs' windows, and the
-[Safety check](#safety-check) above is what is offered instead of a promise.
+In short, and without replacing the text: you may use it, read it, change it, and pass it on, and anything you pass on carries the same freedoms and the same source. It comes with **no warranty**, which is not boilerplate here — this is a utility that draws over other programs' windows, and the [Safety check](#safety-check) above is what is offered instead of a promise.
 
 Copyright © 2026 Vixen420.
 
-Bugs and Adobe versions that will not attach:
-[Issues](https://github.com/VulpesNexus/abode-night-view/issues) — attach the
-output of *--diagnostics* and, if a product refused to attach, *--probe*.
+Bugs and Adobe versions that will not attach: [Issues](https://github.com/VulpesNexus/abode-night-view/issues) — attach the output of *--diagnostics* and, if a product refused to attach, *--probe*.
