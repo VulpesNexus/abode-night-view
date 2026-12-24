@@ -195,7 +195,7 @@ internal static class Diag
             foreach (var d in detected) if (d.Adapter == t) mine.Add(d);
 
             w.WriteLine("  {0,-13} {1}", t.Id,
-                mine.Count == 0 ? "not running" : mine.Count + " window(s)");
+                mine.Count == 0 ? "not running" : Wording.Count(mine.Count, "window", "windows"));
             if (mine.Count == 0) continue;
 
             foreach (var d in mine)

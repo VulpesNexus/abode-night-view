@@ -468,7 +468,7 @@ internal static class Audit
         // is not in the foreground cannot take the top of the z-order, so a window
         // it shows lands below whatever is already there, including our overlay.
         Say("");
-        Say("    Case B - the owning application is in the BACKGROUND (characterised, not asserted)");
+        Say("    Case B - the owning application is in the BACKGROUND (characterized, not asserted)");
         IntPtr con = GetConsoleWindow();
         if (con != IntPtr.Zero) SetForegroundWindow(con);
         Pump(500);
@@ -782,14 +782,14 @@ internal static class Audit
             a = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1);
             Pump(400);
             Check(a.Documents.Count == 1, "synthetic frame built an OWL.Document",
-                  a.Documents.Count + " document(s), class " +
+                  Wording.Count(a.Documents.Count, "document", "documents") + ", class " +
                   (a.Documents.Count > 0 ? Native.ClassOf(a.Documents[0]) : "-"));
 
             _nv = Start(harness);
 
             bool one = Await(delegate(List<IntPtr> o) { return o.Count == 1; }, 15000);
             Check(one, "one synthetic Adobe frame produces exactly one overlay",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
             if (!one) return;
 
             Native.RECT want = a.CanvasRect(0);
@@ -803,7 +803,7 @@ internal static class Audit
             Pump(200);
             bool two = Await(delegate(List<IntPtr> o) { return o.Count == 2; }, 6000);
             Check(two, "a second document in the same frame gets its own overlay",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
             Check(two && Covers(a.CanvasRect(0)) && Covers(a.CanvasRect(1)),
                   "both tiled documents are covered exactly",
                   a.CanvasRect(0) + " and " + a.CanvasRect(1));
@@ -813,7 +813,7 @@ internal static class Audit
             Pump(300);
             bool three = Await(delegate(List<IntPtr> o) { return o.Count == 3; }, 8000);
             Check(three, "a second application window is discovered and tracked",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
             Check(three && Covers(b.CanvasRect(0)),
                   "the second application's canvas is covered exactly", b.CanvasRect(0).ToString());
 
@@ -874,13 +874,13 @@ internal static class Audit
             a.Minimize();
             bool onlyB = Await(delegate(List<IntPtr> o) { return o.Count == 1; }, 5000);
             Check(onlyB, "minimizing one application hides only its overlays",
-                  Overlays().Count + " overlay(s) left");
+                  OverlayCount() + " left");
             Check(onlyB && Covers(b.CanvasRect(0)),
                   "the application still on screen keeps its overlay", null);
             a.Restore();
             Pump(200);
             Check(Await(delegate(List<IntPtr> o) { return o.Count == 3; }, 6000),
-                  "restoring it brings its overlays back", Overlays().Count + " overlay(s)");
+                  "restoring it brings its overlays back", OverlayCount());
 
             // --- destroying a frame ----------------------------------------
             //     Windows destroys a window's OWNED windows with it, and our
@@ -890,7 +890,7 @@ internal static class Audit
             Pump(200);
             Check(Await(delegate(List<IntPtr> o) { return o.Count == 2; }, 8000),
                   "closing an application removes exactly its overlays",
-                  Overlays().Count + " overlay(s) left");
+                  OverlayCount() + " left");
             Check(Covers(a.CanvasRect(0)) && Covers(a.CanvasRect(1)),
                   "the surviving application is still covered exactly", null);
 
@@ -900,14 +900,14 @@ internal static class Audit
             Check(Await(delegate(List<IntPtr> o)
             { return o.Count == 3 && Covers(b.CanvasRect(0)); }, 8000),
                   "a new application window afterwards is tracked normally",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
 
             // --- closing a document, not the application ---------------------
             a.SetViewportCount(1);
             Pump(200);
             Check(Await(delegate(List<IntPtr> o) { return o.Count == 2; }, 6000),
                   "closing one document of two drops one overlay",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
         }
         finally
         {
@@ -917,7 +917,7 @@ internal static class Audit
 
         Pump(300);
         Check(Await(delegate(List<IntPtr> o) { return o.Count == 0; }, 8000),
-              "every target closing leaves no overlay behind", Overlays().Count + " overlay(s)");
+              "every target closing leaves no overlay behind", OverlayCount());
         bool alive = false;
         try { alive = _nv != null && !_nv.HasExited; } catch { }
         Check(alive, "the utility survives every target disappearing", null);
@@ -932,11 +932,14 @@ internal static class Audit
             _nv = Start(harness.Replace("--on ", "--off "));
             Pump(3000);
             Check(Overlays().Count == 0, "global OFF creates no overlay for any target",
-                  Overlays().Count + " overlay(s)");
+                  OverlayCount());
         }
         finally { if (c != null) c.Dispose(); }
         StopNv();
     }
+
+    static string OverlayCount()
+    { return Wording.Count(Overlays().Count, "overlay", "overlays"); }
 
     static string First()
     {

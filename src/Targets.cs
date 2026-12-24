@@ -873,7 +873,7 @@ internal static class TargetRegistry
         }
     }
 
-    private static List<string> TopLevelClasses(AdobeTarget t)
+    internal static List<string> TopLevelClasses(AdobeTarget t)
     {
         var seen = new List<string>();
         Native.EnumWindows((h, lp) =>
@@ -881,7 +881,9 @@ internal static class TargetRegistry
             if (!Native.IsWindowVisible(h)) return true;
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
             if (!t.OwnsProcess(NameOf(pid))) return true;
-            string line = Native.ClassOf(h) + " " + Native.RectOf(h) + " '" + Native.TitleOf(h) + "'";
+            // No title: an Adobe window's title carries the document's name, and
+            // this report is what people attach to a public issue.
+            string line = Native.ClassOf(h) + " " + Native.RectOf(h);
             if (!seen.Contains(line)) seen.Add(line);
             return true;
         }, IntPtr.Zero);

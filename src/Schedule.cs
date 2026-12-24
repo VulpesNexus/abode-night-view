@@ -153,6 +153,18 @@ internal sealed class NightSchedule
         return f < t ? (n >= f && n < t) : (n >= f || n < t);
     }
 
+    /// <summary>
+    /// Has the answer changed since the schedule last gave one? This is the edge
+    /// in "edge triggered": the same answer again is not an instruction, so it
+    /// leaves whatever was switched by hand alone.
+    /// </summary>
+    /// <param name="said">What Covers last answered, or null if it has not been
+    /// asked yet.</param>
+    public static bool Crossed(bool? said, bool want)
+    {
+        return !said.HasValue || said.Value != want;
+    }
+
     /// <summary>The next boundary strictly after <paramref name="now"/>.</summary>
     public DateTime NextChange(DateTime now)
     {
@@ -237,5 +249,18 @@ internal sealed class NightSchedule
         if (!ClockTime.TryParse(spec.Substring(0, cut), out f)) return null;
         if (!ClockTime.TryParse(spec.Substring(cut + 1), out t)) return null;
         return new NightSchedule { Active = true, From = f, To = t };
+    }
+
+    /// <summary>
+    /// The schedule that a --schedule= value makes of this one. "off" says
+    /// nothing about the range, so the stored one stays for the next time it is
+    /// switched on, and a value that does not parse changes nothing.
+    /// </summary>
+    public NightSchedule Apply(string spec)
+    {
+        NightSchedule s = Parse(spec);
+        if (s == null) return this;
+        if (!s.Active) { s.From = From; s.To = To; }
+        return s;
     }
 }

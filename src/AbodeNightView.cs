@@ -353,7 +353,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         Config.Load();
         LoadConfig();
 
-        // Materialise the settings file on first run, and immediately after any
+        // Materialize the settings file on first run, and immediately after any
         // migration, so the migration is not re-done on every launch and so the
         // file the user is told about actually exists. Written BEFORE the
         // command line is applied, so --strength=90 for one session does not
@@ -465,7 +465,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         }
         else
         {
-            if (_scheduleSaid.HasValue && _scheduleSaid.Value == want) return;
+            if (!NightSchedule.Crossed(_scheduleSaid, want)) return;
             _scheduleSaid = want;
         }
 
@@ -484,7 +484,9 @@ internal sealed class AbodeNvContext : ApplicationContext
         UpdateTrayText();
     }
 
-    private void OnTimeChanged(object sender, EventArgs e) { ApplySchedule(true); }
+    // Not a reseed: a correction that crosses no boundary must leave a manual
+    // override standing, and one that crosses a boundary changes the answer.
+    private void OnTimeChanged(object sender, EventArgs e) { ApplySchedule(false); }
 
     private void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs e) { _save.Flush(); }
 
@@ -1231,8 +1233,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         // There is no Mode submenu. This build renders one filter, and a submenu
         // offering a single choice is a control that cannot be used for anything.
-        // The tooltip still names the filter, which is where the name was actually
-        // being read from anyway.
+        // The filter is named in --diagnostics.
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -1613,7 +1614,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         }
 
         if (here == 0) return "No supported Adobe application is running.";
-        sb.Append(_liveOverlays + " overlay(s) active");
+        sb.Append(TrayState.OverlaysActive(_liveOverlays));
         return sb.ToString();
     }
 
@@ -1788,10 +1789,10 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var b in _hotkeys.Bindings) if (b.Failed) failed++;
         if (startup)
         {
-            if (failed > 0) msg.Append("\n" + failed + " shortcut(s) unavailable – see the tray icon's Shortcuts item");
+            if (failed > 0) msg.Append("\n" + TrayState.ShortcutsUnavailable(failed));
             if (Config.DroppedHotkeys > 0)
                 msg.Append("\nThe old Ctrl+Alt shortcuts were withdrawn (they are AltGr on many " +
-                           "keyboards). Set your own through the tray icon's Shortcuts item.");
+                           "keyboards). Set your own through the tray icon's \"Shortcuts\" item.");
             if (_captureAffinityFailed)
                 msg.Append("\nScreen-capture exclusion needs Windows 10 2004 or newer");
             if (Config.MigratedFrom != null)
@@ -1830,8 +1831,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 {
                     // A malformed range keeps the stored schedule rather than
                     // inventing a different one out of half a parse.
-                    NightSchedule sch = NightSchedule.Parse(a.Substring(11));
-                    if (sch != null) _schedule = sch;
+                    _schedule = _schedule.Apply(a.Substring(11));
                 }
                 else if (a.StartsWith("--pid=")) _pinnedPid = uint.Parse(a.Substring(6));
                 else if (a.StartsWith("--region."))
@@ -2503,6 +2503,7 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
 
   AbodeNightView.exe                     start, using AbodeNightView.ini
   AbodeNightView.exe --on                start switched on regardless of settings
+  AbodeNightView.exe --off               start switched off regardless of settings
   AbodeNightView.exe --schedule=20:00-07:00   on and off by the clock
   AbodeNightView.exe --schedule=off      no schedule; switch it by hand
   AbodeNightView.exe --strength=55       dim to 55% (k = 0.45)
@@ -2527,7 +2528,7 @@ Diagnostics:
   AbodeNightView.exe --watch=25          log every overlay transition for 25 seconds
 
 No shortcut is bound out of the box: a global hotkey is taken from every
-program on the machine, and no combination is free of AltGr, free inside Adobe
+program on the machine, and no combination is free of AltGr, free inside Adobe,
 and present on every keyboard at once. Set your own in tray icon > Shortcuts,
 or as hotkey.* in the .ini.
 

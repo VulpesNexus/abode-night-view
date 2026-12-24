@@ -236,7 +236,8 @@ static class Verify
         }
 
         Console.WriteLine();
-        Console.WriteLine("  " + events + " transitions, " + gaps.Count + " undimmed intervals.");
+        Console.WriteLine("  " + Wording.Count(events, "transition", "transitions") + ", " +
+                          Wording.Count(gaps.Count, "undimmed interval", "undimmed intervals") + ".");
 
         if (gaps.Count == 0)
         {
@@ -823,7 +824,7 @@ static class Verify
             return;
         }
         Check(dimmed == 0, "rulers and scrollbars outside the canvas are not dimmed",
-              checkedCount + " strip(s)" +
+              Wording.Count(checkedCount, "strip", "strips") +
               (jittery > 0 ? "; " + jittery + " changed content between captures" : ""));
     }
 

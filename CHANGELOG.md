@@ -6,6 +6,22 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ---
 
+## Unreleased
+
+### Changed
+
+- Counts agree with their number: the notification says "1 overlay is active" where it said "1 overlay(s) active", *--diagnostics* says "2 windows" where it said "2 window(s)", and *--verify* does the same for its own counts. The notification and *--diagnostics* put "Shortcuts" in quotation marks, and *--help* lists *--off*.
+
+### Fixed
+
+- **`--probe` no longer writes window titles.** For a running product with no window of the expected class, it listed every visible window of that process with its title, and an Adobe window's title can carry the name of the open document, in a report the issue form asks people to attach. The list now gives the class and the rectangle only.
+
+- **`--schedule=off` keeps the stored range.** It switched the schedule off and also put its range back to 20:00 – 07:00, which the next save wrote to the settings file.
+
+- **Setting the clock no longer undoes a manual override.** Any change of the system time, even a correction by a second, put the dimming back to what the schedule said. It now acts only when the new time is on the other side of a boundary, as it does the rest of the time.
+
+---
+
 ## 1.5.0
 
 Settings survive an update, and a save can no longer damage them.

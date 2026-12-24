@@ -145,7 +145,7 @@ internal struct HotkeySpec
         if (mods == 0)
         {
             // A bare key would swallow that key everywhere in Windows.
-            error = "needs at least one modifier (Ctrl, Alt, Shift or Win)";
+            error = "needs at least one modifier (Ctrl, Alt, Shift, or Win)";
             return false;
         }
         spec = Make(mods, vk);
@@ -508,7 +508,7 @@ internal sealed class HotkeyManager : NativeWindow, IDisposable
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "    {0,-22} {1,-18} {2}",
                 b.Label, b.Spec,
                 b.Registered ? "registered"
-                             : b.Unset ? "not set (no default; set one through the tray icon's Shortcuts item)"
+                             : b.Unset ? "not set (no default; set one through the tray icon's \"Shortcuts\" item)"
                                        : "NOT REGISTERED – " + b.Error));
         return sb.ToString().TrimEnd();
     }
@@ -879,7 +879,7 @@ internal sealed class HotkeyEditor : Form
         // second sentence here. MaximumSize gives the wrap point and lets the
         // label grow downwards instead.
         //
-        // The key names are italicised because "Esc cancels that row" otherwise
+        // The key names are italicized because "Esc cancels that row" otherwise
         // reads as a sentence about escaping, and "Backspace clears it" as one
         // about going back.
         var intro = new RichLabel
@@ -963,7 +963,7 @@ internal sealed class HotkeyEditor : Form
                 notes.Add(box.Pending + " is AltGr+" + HotkeySpec.KeyName(box.Pending.Vk) +
                           " on this keyboard, which " +
                           (typed == null ? "starts an accent (a dead key)."
-                                         : "types \u201C" + typed + "\u201D.") +
+                                         : "types \"" + typed + "\".") +
                           " Taking it stops that being typable in any program while " +
                           "Abode Night View runs.");
             }
@@ -971,7 +971,7 @@ internal sealed class HotkeyEditor : Form
             {
                 notes.Add(box.Pending + " is free on this keyboard, and is AltGr+" +
                           HotkeySpec.KeyName(box.Pending.Vk) +
-                          " on layouts that have AltGr (German, French, Polish, Nordic and " +
+                          " on layouts that have AltGr (German, French, Polish, Nordic, and " +
                           "others). It would cost that character to anyone you pass this on to.");
             }
         }

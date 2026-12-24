@@ -23,6 +23,15 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
+/// <summary>A number and the noun it counts, agreeing: "1 window", "2 windows".
+/// It is here because the application, Verify.exe, and Audit.exe all compile this
+/// file.</summary>
+internal static class Wording
+{
+    public static string Count(int n, string one, string many)
+    { return n.ToString(CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many); }
+}
+
 internal static class Native
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -337,8 +346,8 @@ internal sealed class ViewportLocator
     /// window they refer to is destroyed. Re-deciding on every call would make the
     /// behavior non-deterministic with more than one InDesign open, because the
     /// tie-breakers -- working set, window area -- change while you work, and the
-    /// overlay would hop between instances on its own. The tray icon's Re-attach item and
-    /// --pid= are the two ways to choose deliberately.
+    /// overlay would hop between instances on its own. Reattach() and --pid= are
+    /// the two ways to choose deliberately.
     /// </summary>
     public bool FindMain()
     {

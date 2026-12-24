@@ -85,9 +85,7 @@ internal static class Modes
     /// The display name of a mode. Nothing in the user interface calls this any
     /// more -- with exactly one mode left, naming it in the tooltip and in the
     /// startup balloon was a word that never changed and therefore carried no
-    /// information. It is kept because it is what the diagnostics report and
-    /// the migration tests print, where "which filter did this build actually
-    /// render?" is a real question.
+    /// information. It is kept for the self-test.
     /// </summary>
     public static string Pretty(string m)
     {
@@ -197,7 +195,7 @@ internal static class TrayState
     ///
     /// One function because it was six ad-hoc concatenations, and every one of
     /// them padded the separator by hand -- which is where the run of spaces
-    /// the user reported in the tray menu and in the notification came from.
+    /// reported in the tray menu and in the notification came from.
     /// Nothing here pads anything: the note is either there, after exactly one
     /// space, or the name stands alone.
     /// </summary>
@@ -293,6 +291,21 @@ internal static class TrayState
         if (!enabled) return "[OFF]";
         return string.Format(CultureInfo.InvariantCulture, "[ON] {0}% (k = {1:0.00})",
             strength, 1.0 - strength / 100.0);
+    }
+
+    /// <summary>The notification's last line of state. Whole sentences rather
+    /// than a noun with a number in front, because the verb agrees too.</summary>
+    public static string OverlaysActive(int n)
+    {
+        return n == 0 ? "No overlay is active"
+             : Wording.Count(n, "overlay is active", "overlays are active");
+    }
+
+    /// <summary>The notification's line about shortcuts Windows refused.</summary>
+    public static string ShortcutsUnavailable(int n)
+    {
+        return Wording.Count(n, "shortcut is unavailable", "shortcuts are unavailable") +
+               " – see the tray icon's \"Shortcuts\" item";
     }
 }
 

@@ -380,7 +380,7 @@ internal static class SelfTest
         HotkeySpec letter; HotkeySpec.TryParse("Ctrl+Alt+N", out letter, out err);
         letter.AltGrIsUsedHere(out typed);          // must not throw whatever it answers
         Check(true, "and it answers for Ctrl+Alt+<letter> without throwing",
-              typed == null ? "this layout types nothing there" : "this layout types \u201C" + typed + "\u201D");
+              typed == null ? "this layout types nothing there" : "this layout types \"" + typed + "\"");
     }
 
     // ------------------------------------------------------------ schedule
@@ -477,6 +477,27 @@ internal static class SelfTest
               "--schedule=off parses", null);
         Check(NightSchedule.Parse("nonsense") == null && NightSchedule.Parse("20:00-") == null,
               "a malformed range is refused rather than half-applied", null);
+
+        // And what each of them does to a stored range that is not the default.
+        var stored = new NightSchedule { Active = true, From = ClockTime.Of(22, 15), To = ClockTime.Of(6, 45) };
+        cli = stored.Apply("off");
+        Check(!cli.Active && cli.Range == "22:15 – 06:45",
+              "--schedule=off switches the schedule off and keeps its range", cli.Range);
+        cli = stored.Apply("21:00-05:30");
+        Check(cli.Active && cli.Range == "21:00 – 05:30",
+              "a range on the command line replaces the stored one", cli.Range);
+        cli = stored.Apply("nonsense");
+        Check(cli.Active && cli.Range == "22:15 – 06:45",
+              "and a malformed one leaves it as it was", cli.Range);
+
+        // What leaves a manual override standing, a clock correction included:
+        // the same answer again is not a reason to act.
+        Check(!NightSchedule.Crossed(true, true) && !NightSchedule.Crossed(false, false),
+              "the same answer again crosses no boundary, so an override stands", null);
+        Check(NightSchedule.Crossed(true, false) && NightSchedule.Crossed(false, true),
+              "a changed answer is a boundary, in both directions", null);
+        Check(NightSchedule.Crossed(null, true) && NightSchedule.Crossed(null, false),
+              "and so is the first answer of all", null);
 
         // Through the real settings file.
         string realPath = Config.Path;
@@ -746,7 +767,7 @@ internal static class SelfTest
                   "a non-boolean value falls back to the default rather than to false",
                   "banana -> " + Config.Bool("enabled", true));
             Check(Config.Bool("enabled", false) == false,
-                  "...and the default is honoured in both directions", null);
+                  "...and the default is honored in both directions", null);
             Check(Config.Str("mode", "neutral") == "neutral",
                   "an empty value falls back to the default", null);
             Check(Config.Str("this line has no equals sign", "?") == "?",
@@ -1339,23 +1360,23 @@ internal static class SelfTest
                 if (saves != 0) quiet = false;
             }
             Check(quiet && save.Pending && 6 * 150 > DeferredSave.Delay,
-                  "steps that keep coming for longer than the delay write nothing yet", saves + " saves");
+                  "steps that keep coming for longer than the delay write nothing yet", Wording.Count(saves, "save", "saves"));
             PumpFor(DeferredSave.Delay * 3, () => saves > 0);
             Check(saves == 1 && !save.Pending,
-                  "they are written once, after the steps stop", saves + " saves");
+                  "they are written once, after the steps stop", Wording.Count(saves, "save", "saves"));
 
             save.Soon();
             save.Now();
             Check(saves == 2 && !save.Pending,
-                  "a save made meanwhile, from a click, writes the pending change with it", saves + " saves");
+                  "a save made meanwhile, from a click, writes the pending change with it", Wording.Count(saves, "save", "saves"));
             PumpFor(DeferredSave.Delay * 2, () => saves > 2);
-            Check(saves == 2, "and it is not written a second time", saves + " saves");
+            Check(saves == 2, "and it is not written a second time", Wording.Count(saves, "save", "saves"));
 
             save.Soon();
             save.Flush();
-            Check(saves == 3 && !save.Pending, "exiting writes a pending save first", saves + " saves");
+            Check(saves == 3 && !save.Pending, "exiting writes a pending save first", Wording.Count(saves, "save", "saves"));
             save.Flush();
-            Check(saves == 3, "and with nothing pending, exiting writes nothing", saves + " saves");
+            Check(saves == 3, "and with nothing pending, exiting writes nothing", Wording.Count(saves, "save", "saves"));
         }
     }
 
@@ -1418,7 +1439,7 @@ internal static class SelfTest
             Check(Config.Bool("enabled", true) == false, "the off state survives migration", null);
             Check(Config.Str("zmode", "owned") == "above", "the z-order mode survives migration", null);
             Check(Config.Str("hotkey.toggle", "?") == "Ctrl+Alt+J",
-                  "a customised shortcut survives migration", null);
+                  "a customized shortcut survives migration", null);
 
             // The one key that changed meaning: "target" named a region, and there
             // was only one product it could apply to.
@@ -1485,7 +1506,7 @@ internal static class SelfTest
                   "an untouched 1.2 file loses the four Ctrl+Alt defaults it never chose",
                   "dropped " + Config.DroppedHotkeys);
             Check(Config.DroppedHotkeys == 4,
-                  "and the user is told how many, rather than finding out by pressing one",
+                  "and the withdrawal is counted, so the startup notification can report it",
                   Config.DroppedHotkeys.ToString());
             Check(Config.Int("strength", 0, 0, 90) == 55,
                   "everything else in the file is untouched", null);
@@ -1556,6 +1577,19 @@ internal static class SelfTest
               "an unknown region is rejected rather than guessed at", null);
         Check(Region.Normalize(null) == null && Region.Normalize("") == null,
               "an absent region is reported as absent, not silently defaulted", null);
+
+        // --probe goes to a public issue, and an Adobe window's title carries the
+        // name of the document in it.
+        using (var f = new Form { Text = "secret-document-name.indd", ShowInTaskbar = false })
+        {
+            f.Show();
+            string me;
+            using (var p = System.Diagnostics.Process.GetCurrentProcess()) me = p.ProcessName;
+            var lines = TargetRegistry.TopLevelClasses(new GenericTarget("x", "X", me, "*"));
+            bool clean = lines.Count > 0 && lines[0] != "(none visible)";
+            foreach (string line in lines) if (line.Contains("secret-document-name")) clean = false;
+            Check(clean, "--probe lists a product's windows without their titles", lines[0]);
+        }
 
         // The runtime adapter the audit harness uses.
         AdobeTarget g = GenericTarget.Parse("id:Family:proc:Cls");
@@ -1641,7 +1675,7 @@ internal static class SelfTest
                             " with its frame, " + TargetRegistry.Explain(withNone[t.Id]) + " without";
         Check(disagreed == null,
               "the survey says the same thing whether a product is being tracked or not",
-              disagreed ?? (frames.Count + " frame(s) on this desktop"));
+              disagreed ?? (Wording.Count(frames.Count, "frame", "frames") + " on this desktop"));
 
         // And the other half of the same fault: whatever the survey says about a
         // running product, --probe has to agree, because they are the two places
@@ -1765,8 +1799,8 @@ internal static class SelfTest
                 "region.indesign=hologram\n" +
                 "brandnewkey=whatever\n");
             Config.Load();
-            Check(Config.Int("strength", 45, 0, 90) == 45,
-                  "future file: keys this version understands are still honoured", null);
+            Check(Config.Int("strength", 55, 0, 90) == 45,
+                  "future file: keys this version understands are still honored", null);
             Check(Region.Normalize(Config.Str("region.indesign", "")) == null,
                   "future file: an unknown region is rejected, not guessed at", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas,
@@ -1997,6 +2031,19 @@ internal static class SelfTest
                   "the notification says only that it is off", TrayState.StatusLine(false, v));
         Check(TrayState.StatusLine(false, 55).IndexOf("k =", StringComparison.Ordinal) < 0,
               "no coefficient is quoted for a multiply that is not being done", null);
+
+        // The counts under it agree with what they count, the verb included.
+        Check(TrayState.OverlaysActive(0) == "No overlay is active" &&
+              TrayState.OverlaysActive(1) == "1 overlay is active" &&
+              TrayState.OverlaysActive(2) == "2 overlays are active",
+              "the overlay count agrees at zero, one, and two", TrayState.OverlaysActive(1));
+        Check(TrayState.ShortcutsUnavailable(1).StartsWith("1 shortcut is unavailable – ") &&
+              TrayState.ShortcutsUnavailable(2).StartsWith("2 shortcuts are unavailable – "),
+              "and so does the number of shortcuts Windows refused", TrayState.ShortcutsUnavailable(1));
+        Check(Wording.Count(0, "window", "windows") == "0 windows" &&
+              Wording.Count(1, "window", "windows") == "1 window" &&
+              Wording.Count(2, "window", "windows") == "2 windows",
+              "as does a bare count in a report", Wording.Count(1, "window", "windows"));
     }
 
     // ------------------------------------------------------- retired modes
@@ -2030,7 +2077,7 @@ internal static class SelfTest
         Check(Modes.Supported.Length == 1 && Modes.Supported[0] == Modes.Neutral,
               "exactly one mode ships, which is why there is no Mode submenu", null);
         Check(Modes.Pretty("greyscale") == "Neutral",
-              "the tooltip names the mode that is actually rendering", null);
+              "a retired mode's display name is that of the mode actually rendering", null);
 
         // End to end, through the real settings loader.
         string realPath = Config.Path;
@@ -2154,7 +2201,7 @@ internal static class SelfTest
         Check(worst == null, "no run of spaces inside any line the user reads",
               worst ?? (checkedLines + " lines checked"));
 
-        // And the shape the user asked for, stated as itself rather than only
+        // And the shape asked for, stated as itself rather than only
         // as the absence of a fault.
         Check(TrayState.Labeled("Photoshop 2026", "no document open") ==
               "Photoshop 2026 (no document open)",
@@ -2263,7 +2310,7 @@ internal static class SelfTest
         Check(AboutInfo.LicenseId == "GPL-3.0-or-later",
               "the license is stated as an SPDX identifier", AboutInfo.LicenseId);
         Check(AboutInfo.License.Length == 3,
-              "the notice is the GPL's own three paragraphs", AboutInfo.License.Length + " paragraph(s)");
+              "the notice is the GPL's own three paragraphs", Wording.Count(AboutInfo.License.Length, "paragraph", "paragraphs"));
         Check(AboutInfo.License[0].Contains("free software") &&
               AboutInfo.License[0].Contains("GNU General Public License") &&
               AboutInfo.License[0].Contains("version 3 of the License") &&
