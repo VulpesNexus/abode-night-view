@@ -19,7 +19,7 @@
 #  stretched, so the artwork keeps its proportions at every size.
 #
 #      .\tools\make-icon.ps1
-#      .\tools\make-icon.ps1 -Source C:\path\to\other.png
+#      .\tools\make-icon.ps1 -Source other.png
 #      .\tools\make-icon.ps1 -Source x.png -Out y.ico -Sizes 16,24,32,48,64,96
 #
 #  -Sizes exists because not every icon needs every size. The application icon

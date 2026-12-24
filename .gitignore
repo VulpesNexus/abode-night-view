@@ -32,6 +32,10 @@ AbodeNightView-probe.txt
 AbodeNightView-verify.txt
 audit-report.txt
 audit-*.png
+# The document-safety scripts and the window inspector name real documents.
+tests/docsafety-*.json
+tests/nightview-state-log.txt
+NightView-ProtoA-*.txt
 
 # --- editors and the shell ---------------------------------------------------
 .vs/

@@ -1,0 +1,5 @@
+# GitHub's hosted-runner profile, quoted as evidence, and a test path that must not exist.
+
+file:CHANGELOG.md :: C:\Users\RUNNER~1
+file:build-release.ps1 :: C:\Users\RUNNER~1
+file:src/SelfTest.cs :: Z:\nonexistent-drive-for-the-test

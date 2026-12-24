@@ -16,16 +16,16 @@
 #  itself perturb the thing it is measuring. It hashes files on disk.
 #
 #  Protocol
-#    .\verify-document-safety.ps1 -Indd "C:\work\job.indd" -Mode Baseline
+#    .\verify-document-safety.ps1 -Indd ".\job.indd" -Mode Baseline
 #         -> InDesign must be CLOSED. Records SHA-256 + size + timestamps.
 #
 #    ... now open the document, run Abode Night View, work/save/export for a while,
 #        turn Abode Night View off, quit InDesign ...
 #
-#    .\verify-document-safety.ps1 -Indd "C:\work\job.indd" -Mode Compare
+#    .\verify-document-safety.ps1 -Indd ".\job.indd" -Mode Compare
 #         -> InDesign must be CLOSED. Re-hashes and reports.
 #
-#  Add -Pdf "C:\work\job.pdf" to also compare an exported PDF byte for byte.
+#  Add -Pdf ".\job.pdf" to also compare an exported PDF byte for byte.
 #
 #  Interpreting the result
 #    Abode Night View is an external, display-only process. It never opens the file,
