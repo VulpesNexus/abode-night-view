@@ -438,9 +438,24 @@ internal sealed class HotkeyManager : NativeWindow, IDisposable
     public HotkeyBinding Find(string key)
     { return _bindings.Find(b => b.Key == key); }
 
+    /// <summary>True while the Shortcuts window is open: nothing is held, and
+    /// that is not a failure.</summary>
+    public bool Suspended { get; private set; }
+
+    /// <summary>Release everything until RegisterAll takes it back.</summary>
+    public void Suspend()
+    {
+        foreach (var b in _bindings) Unregister(b);
+        Suspended = true;
+    }
+
     /// <summary>(Re)register everything. Returns the number that failed.</summary>
     public int RegisterAll()
     {
+        Suspended = false;
+        // Disposed: the program was exited from the tray while the Shortcuts
+        // window was open. A null window would register for the whole thread.
+        if (Handle == IntPtr.Zero) return 0;
         int failed = 0;
         foreach (var b in _bindings)
         {
@@ -477,27 +492,31 @@ internal sealed class HotkeyManager : NativeWindow, IDisposable
     }
 
     /// <summary>
-    /// Change one binding. On failure the previous combination is put back, so a
-    /// rejected edit can never leave the user with no working shortcut at all.
+    /// Change any number of bindings together, all or none. Everything is
+    /// released first, so two actions can exchange their combinations: asking
+    /// for one while the other still holds it is refused, by this program's own
+    /// registration. Returns a reason for each change Windows refused; if there
+    /// is one, every binding is back to what it was. A binding that is not being
+    /// changed is never a reason to refuse the ones that are.
     /// </summary>
-    public bool Rebind(HotkeyBinding b, HotkeySpec want, out string error)
+    public List<string> RebindAll(IDictionary<HotkeyBinding, HotkeySpec> want)
     {
-        HotkeySpec old = b.Spec;
-        bool wasRegistered = b.Registered;
+        bool suspended = Suspended;
+        var old = new Dictionary<HotkeyBinding, HotkeySpec>();
+        Suspend();
+        foreach (var kv in want) { old[kv.Key] = kv.Key.Spec; kv.Key.Spec = kv.Value; }
+        RegisterAll();
 
-        Unregister(b);
-        b.Spec = want;
-        // Clearing a binding always succeeds: there is nothing to ask Windows
-        // for. Without this the empty spec fell through to Register, came back
-        // false, and the old combination was silently restored -- so a cleared
-        // shortcut could not be cleared.
-        if (want.IsEmpty) { b.Registered = false; b.Error = null; error = null; return true; }
-        if (Register(b)) { error = null; return true; }
+        var refused = new List<string>();
+        foreach (var b in _bindings)
+            if (want.ContainsKey(b) && b.Failed)
+                refused.Add(b.Label + " (" + b.Spec + "): " + b.Error);
+        if (refused.Count == 0) return refused;
 
-        error = b.Error;
-        b.Spec = old;
-        if (wasRegistered) Register(b);
-        return false;
+        Suspend();
+        foreach (var kv in old) kv.Key.Spec = kv.Value;
+        if (!suspended) RegisterAll();
+        return refused;
     }
 
     /// <summary>Human-readable summary for the tray tooltip and diagnostics.</summary>
@@ -508,6 +527,7 @@ internal sealed class HotkeyManager : NativeWindow, IDisposable
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "    {0,-22} {1,-18} {2}",
                 b.Label, b.Spec,
                 b.Registered ? "registered"
+                             : Suspended && !b.Unset ? "released while the \"Shortcuts\" window is open"
                              : b.Unset ? "not set (no default; set one through the tray icon's \"Shortcuts\" item)"
                                        : "NOT REGISTERED – " + b.Error));
         return sb.ToString().TrimEnd();
@@ -797,7 +817,12 @@ internal sealed class HotkeyEditor : Form
             TextAlign = HorizontalAlignment.Center;
         }
 
-        protected override bool IsInputKey(Keys keyData) { return true; }
+        // Everything, or the arrow keys and Enter would never arrive here. Not
+        // Tab and Shift+Tab: they move to the next box and back, and as a
+        // shortcut Shift+Tab would be taken from every program on the machine.
+        // Ctrl+Tab and the rest can still be chosen.
+        protected override bool IsInputKey(Keys keyData)
+        { return (keyData & ~Keys.Shift) != Keys.Tab; }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -855,11 +880,11 @@ internal sealed class HotkeyEditor : Form
     public HotkeyEditor(HotkeyManager mgr)
     {
         _mgr = mgr;
+        DialogScale.Begin(this);
         Text = "Abode Night View (Shortcuts)";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(IntroWidth + 40, 60);
         Padding = new Padding(12);
 
@@ -937,11 +962,12 @@ internal sealed class HotkeyEditor : Form
         Controls.Add(layout);
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        DialogScale.End(this);
         Revalidate();
     }
 
-    /// <summary>Warn about everything that can be known before trying to register.</summary>
-    private void Revalidate()
+    /// <summary>One line for every combination that two rows ask for.</summary>
+    private List<string> Shared()
     {
         var notes = new List<string>();
         for (int i = 0; i < _boxes.Count; i++)
@@ -950,6 +976,13 @@ internal sealed class HotkeyEditor : Form
                     _boxes[i].Pending.Mods == _boxes[j].Pending.Mods &&
                     _boxes[i].Pending.Vk == _boxes[j].Pending.Vk)
                     notes.Add("Two actions share " + _boxes[i].Pending + ".");
+        return notes;
+    }
+
+    /// <summary>Warn about everything that can be known before trying to register.</summary>
+    private void Revalidate()
+    {
+        var notes = Shared();
 
         foreach (var box in _boxes)
         {
@@ -986,27 +1019,27 @@ internal sealed class HotkeyEditor : Form
     }
 
     /// <summary>
-    /// Try every changed binding. Anything Windows refuses is reported by name and
-    /// reverted by HotkeyManager, so the dialog can stay open on partial failure.
+    /// Take every change, or none: if one combination cannot be had, no shortcut
+    /// changes, the window stays open with what was typed still in the boxes, and
+    /// Cancel means what it says.
     /// </summary>
     private void Apply()
     {
-        var failures = new List<string>();
-        foreach (var box in _boxes)
+        var refused = Shared();
+        if (refused.Count == 0)
         {
-            if (box.Pending.Mods == box.Binding.Spec.Mods &&
-                box.Pending.Vk == box.Binding.Spec.Vk && box.Binding.Registered) continue;
-            string err;
-            if (!_mgr.Rebind(box.Binding, box.Pending, out err))
-                failures.Add(box.Binding.Label + " (" + box.Pending + "): " + err);
+            var want = new Dictionary<HotkeyBinding, HotkeySpec>();
+            foreach (var box in _boxes)
+                if (box.Pending.Mods != box.Binding.Spec.Mods || box.Pending.Vk != box.Binding.Spec.Vk)
+                    want[box.Binding] = box.Pending;
+            refused = _mgr.RebindAll(want);
         }
 
-        if (failures.Count > 0)
+        if (refused.Count > 0)
         {
             DialogResult = DialogResult.None;
             _status.ForeColor = Color.FromArgb(180, 0, 0);
-            _status.Text = "Kept the previous shortcut for:\n" + string.Join("\n", failures.ToArray());
-            foreach (var box in _boxes) { box.Pending = box.Binding.Spec; box.Text = box.Pending.ToString(); }
+            _status.Text = "No shortcut was changed.\n" + string.Join("\n", refused.ToArray());
             return;
         }
         DialogResult = DialogResult.OK;

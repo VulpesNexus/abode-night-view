@@ -68,7 +68,7 @@ Every ratio below is `canvas luminance with the overlay on ÷ canvas luminance w
 | three monitors, negative desktop coordinates, monitor-edge straddling | **Tested** |
 | 100 % scaling | **Tested** — every measurement in this documentation |
 | **125 % scaling** | **Tested by hand** — run on a real 125 % desktop; no visible defects. This is a human looking at the screen, not an automated measurement, and it is recorded as such |
-| other scaling factors, mixed-DPI setups, 4K, HDR, Remote Desktop | Not tested. The code holds no logical-pixel constants; see [Known limitations](#known-limitations) |
+| other scaling factors, mixed-DPI setups, 4K, HDR, Remote Desktop | Not tested. The overlay code holds no logical-pixel constants, and the text of the program's own windows is checked at 100 to 200 % in the self-test; see [Known limitations](#known-limitations) |
 
 ---
 
@@ -139,7 +139,7 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 **Illustrator, Photoshop, and InCopy dim their rulers along with the canvas.** Their canvas child window starts at the document origin and the rulers are painted inside it, so there is no rectangle to exclude — see [Rulers](#rulers) for the measurements and for why a fixed inset was rejected. InDesign is unaffected: its rulers sit outside the canvas window and stay at full brightness.
 
-**Display scaling: 100 % is measured, 125 % has been checked by eye, the rest is untested.** All three monitors on the development machine are 96 DPI, so every number in this documentation is a 100 % number; 125 % was run by hand on a real desktop with no visible defects, which is a person looking at a screen rather than a measurement. Nothing above that, and no mixed-DPI configuration, has been tried. What *is* established mechanically: there is not one hard-coded pixel coordinate in the source, every rectangle is a physical-pixel `GetWindowRect` fed straight to `SetWindowPos`, and the process is made PerMonitorV2-aware before any window exists.
+**Display scaling: 100 % is measured, 125 % has been checked by eye, the rest is untested.** All three monitors on the development machine are 96 DPI, so every number in this documentation is a 100 % number; 125 % was run by hand on a real desktop with no visible defects, which is a person looking at a screen rather than a measurement. Nothing above that, and no mixed-DPI configuration, has been tried. What *is* established mechanically: there is not one hard-coded pixel coordinate in the overlay path, every rectangle is a physical-pixel `GetWindowRect` fed straight to `SetWindowPos`, and the process is made PerMonitorV2-aware before any window exists.
 
 **Global shortcuts beat the application's own** — which is why none is bound out of the box. `RegisterHotKey` is a system-wide grab dispatched before the focused application sees the key, so anything you bind is taken from every program on the machine. Collisions with another application are detected and reported rather than silently swallowed, and the editor warns before you take a key your own keyboard layout needs. See [Shortcuts](usage.md#shortcuts).
 

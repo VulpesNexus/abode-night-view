@@ -65,7 +65,7 @@ Development-tree tools:
 ```powershell
 .\Audit.exe               # mechanical checks against windows it owns: 59 on
                           #   three monitors, fewer on one
-.\Audit.exe --selftest    # 387 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 400 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, the notification, restart state,
                           #   dialog layout, text measurement, text spacing,
                           #   and the license notice
@@ -133,6 +133,7 @@ src/
                           notice - pure functions
   Schedule.cs             wall-clock range arithmetic - pure functions
   Balloon.cs              the notification, and the artwork on it
+  Dialogs.cs              the Schedule and Strength windows, and display scaling
   Hotkeys.cs              parser, manager, live-layout AltGr probe, editor dialog,
                           and RichLabel - a label that lays out its own words so
                           a key name can be italicized inside a sentence

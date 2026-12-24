@@ -132,7 +132,7 @@ The first half describes the range being edited and the second describes what th
 
 **Nothing is bound out of the box**, on purpose — see [Why nothing is bound](design-notes.md#why-no-shortcut-is-bound-out-of-the-box).
 
-Set your own through the tray icon, under *Shortcuts*. *Esc* cancels a row and *Backspace* clears it, both of which the dialog says. Nothing pre-announces that a combination might be refused; Apply reports the ones Windows actually refuses, at the moment it refuses them.
+Set your own through the tray icon, under *Shortcuts*. *Esc* cancels a row and *Backspace* clears it, both of which the dialog says. *Tab* and *Shift+Tab* move between the boxes. While the window is open your shortcuts are released, so a combination you already use can be pressed into another box, and two actions can exchange theirs. Nothing pre-announces that a combination might be refused; *Apply* reports the ones Windows actually refuses, at the moment it refuses them, and then changes none of your shortcuts.
 
 <p align="center">
   <img src="shortcuts.png" alt="The Shortcuts window: four rows to click and press a combination into, all unbound out of the box" width="455">

@@ -14,6 +14,10 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ### Fixed
 
+- **The windows fit their text above 100 % display scaling.** The *Schedule* and *Strength* windows kept their size while their text grew: at 125 % the second line of both sentences under *Schedule* was cut off, and at 200 % the button labels were too. All four windows now grow with the display; at 100 % they look as before.
+
+- **The *Shortcuts* window receives a combination that is already in use.** Your shortcuts stayed active while it was open, so pressing the one for *Quit* closed the program, and a combination could not be moved from one row to another. They are now released until the window closes. *Apply* changes everything or nothing, says so when two rows share a combination, and *Tab* and *Shift+Tab* move between the boxes instead of being captured.
+
 - **`--probe` no longer writes window titles.** For a running product with no window of the expected class, it listed every visible window of that process with its title, and an Adobe window's title can carry the name of the open document, in a report the issue form asks people to attach. The list now gives the class and the rectangle only.
 
 - **`--schedule=off` keeps the stored range.** It switched the schedule off and also put its range back to 20:00 – 07:00, which the next save wrote to the settings file.

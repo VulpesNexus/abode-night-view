@@ -132,6 +132,7 @@ $appSources = @('src\AssemblyInfo.cs') + $common + @(
     'src\UiState.cs',
     'src\Schedule.cs',
     'src\Balloon.cs',
+    'src\Dialogs.cs',
     'src\Hotkeys.cs',
     'src\Diagnostics.cs',
     'src\Verify_Overlay.cs',
@@ -151,7 +152,7 @@ Build 'ProtoC.exe'     'exe' ($common + @('experiments\ProtoC_MagnifierOverlay.c
 Build 'Verify.exe'     'exe' ($common + @('src\Verify_Overlay.cs','src\VerifyMain.cs')) $true $true $root $null
 Build 'Transfer.exe'   'exe' @('src\Transfer_Curve.cs')                          $true  $true  $root $null
 Build 'TestTarget.exe' 'exe' ($common + @('src\TestTarget.cs'))                  $true  $false $root $null
-Build 'Audit.exe'      'exe' ($common + @('src\Settings.cs','src\ProductPrefs.cs','src\UiState.cs','src\Schedule.cs','src\Balloon.cs','src\Hotkeys.cs','src\Harness.cs','src\SelfTest.cs','src\Audit.cs')) $true $false $root $resources
+Build 'Audit.exe'      'exe' ($common + @('src\Settings.cs','src\ProductPrefs.cs','src\UiState.cs','src\Schedule.cs','src\Balloon.cs','src\Dialogs.cs','src\Hotkeys.cs','src\Harness.cs','src\SelfTest.cs','src\Audit.cs')) $true $false $root $resources
 
 Write-Host @"
 

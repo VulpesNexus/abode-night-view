@@ -21,6 +21,7 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -74,6 +75,8 @@ internal static class SelfTest
         Parsing();
         Console.WriteLine();
         Registration();
+        Console.WriteLine();
+        Scaling();
         Console.WriteLine();
         Settings();
         Console.WriteLine();
@@ -184,6 +187,15 @@ internal static class SelfTest
 
     // -------------------------------------------------------- registration
 
+    /// <summary>Change one binding; null, or the reason it was refused.</summary>
+    static string Rebind(HotkeyManager mgr, HotkeyBinding b, HotkeySpec to)
+    {
+        var want = new Dictionary<HotkeyBinding, HotkeySpec>();
+        want[b] = to;
+        var refused = mgr.RebindAll(want);
+        return refused.Count == 0 ? null : refused[0];
+    }
+
     static void Registration()
     {
         Console.WriteLine("  Hotkey registration (against the real Win32 API)");
@@ -216,9 +228,8 @@ internal static class SelfTest
         mgr2.Add(c);
         mgr2.RegisterAll();
         bool cWas = c.Registered;
-        string rerr;
-        bool moved = mgr2.Rebind(c, sp, out rerr);       // onto the taken one
-        Check(!moved && c.Spec.ToString() == "Ctrl+Alt+Shift+F10" && c.Registered,
+        string rerr = Rebind(mgr2, c, sp);               // onto the taken one
+        Check(rerr != null && c.Spec.ToString() == "Ctrl+Alt+Shift+F10" && c.Registered,
               "a rejected rebind reverts and keeps the previous shortcut working",
               (cWas ? "" : "(was not registered to begin with) ") +
               "spec=" + c.Spec + " registered=" + c.Registered + " err=" + rerr);
@@ -226,7 +237,8 @@ internal static class SelfTest
         // A successful rebind must release the old combination, or Abode Night View
         // would leak registrations and eventually hold keys nobody asked for.
         HotkeySpec spd; HotkeySpec.TryParse("Ctrl+Alt+Shift+F11", out spd, out err);
-        bool ok2 = mgr2.Rebind(c, spd, out rerr);
+        rerr = Rebind(mgr2, c, spd);
+        bool ok2 = rerr == null;
         var probe = new HotkeyManager(id => { });
         var p = new HotkeyBinding(104, "test.p", "Probe", "Ctrl+Alt+Shift+F10", true);
         p.Spec = spc;
@@ -247,6 +259,8 @@ internal static class SelfTest
         Check(q.Registered, "Dispose releases every registration",
               q.Registered ? null : q.Error);
         after.Dispose();
+
+        Together();
 
         // The editor is only ever reached by clicking a tray menu item, so a
         // constructor or layout fault in it would never show up in any other test.
@@ -321,6 +335,30 @@ internal static class SelfTest
                                                  StringComparison.Ordinal) >= 0) preannounced = true;
                 Check(!preannounced, "and nothing warns about failures that have not happened", null);
 
+                // All four rows ask for one combination here. That used to be
+                // reported as taken by another application.
+                string said = "";
+                foreach (Control ctl in Walk(dlg))
+                { var apply = ctl as Button; if (apply != null && apply.Text == "Apply") apply.PerformClick(); }
+                foreach (Control ctl in Walk(dlg))
+                    if ((ctl.Text ?? "").StartsWith("No shortcut was changed.")) said = ctl.Text;
+                Check(dlg.DialogResult == DialogResult.None && said.Contains("Two actions share Ctrl+Alt+N.") &&
+                      !said.Contains("another application"),
+                      "two rows asking for one combination are told so, and nothing is registered",
+                      said.Replace("\n", " "));
+
+                // Tab is how a window is used without a mouse. IsInputKey is
+                // what decides whether a key reaches the box or moves the focus.
+                Control keys = null;
+                foreach (Control ctl in Walk(dlg)) if (ctl is TextBox) { keys = ctl; break; }
+                var takes = keys.GetType().GetMethod("IsInputKey", System.Reflection.BindingFlags.Instance |
+                                                                   System.Reflection.BindingFlags.NonPublic);
+                Func<Keys, bool> box = k => (bool)takes.Invoke(keys, new object[] { k });
+                Check(!box(Keys.Tab) && !box(Keys.Shift | Keys.Tab),
+                      "Tab and Shift+Tab move between the boxes instead of being captured", null);
+                Check(box(Keys.Control | Keys.Tab) && box(Keys.Left) && box(Keys.Return) && box(Keys.Escape),
+                      "and every other key still reaches the box", null);
+
                 dlg.Close();
             }
             mgr3.Dispose();
@@ -358,8 +396,7 @@ internal static class SelfTest
         var live = new HotkeyManager(id => { });
         live.Add(v);
         live.RegisterAll();
-        string cleared;
-        bool clearedOk = live.Rebind(v, new HotkeySpec(), out cleared);
+        bool clearedOk = Rebind(live, v, new HotkeySpec()) == null;
         Check(clearedOk && v.Unset && !v.Registered,
               "clearing a bound shortcut clears it rather than restoring the old one",
               v.Spec.ToString());
@@ -381,6 +418,123 @@ internal static class SelfTest
         letter.AltGrIsUsedHere(out typed);          // must not throw whatever it answers
         Check(true, "and it answers for Ctrl+Alt+<letter> without throwing",
               typed == null ? "this layout types nothing there" : "this layout types \"" + typed + "\"");
+    }
+
+    /// <summary>
+    /// What the Shortcuts window asks of the manager: let go of everything while
+    /// it is open, then take a set of changes together or not at all.
+    /// </summary>
+    static void Together()
+    {
+        string err;
+        HotkeySpec k1, k2, k3;
+        HotkeySpec.TryParse("Ctrl+Alt+Shift+F15", out k1, out err);
+        HotkeySpec.TryParse("Ctrl+Alt+Shift+F16", out k2, out err);
+        HotkeySpec.TryParse("Ctrl+Alt+Shift+F17", out k3, out err);
+
+        var other = new HotkeyManager(id => { });
+        var held = new HotkeyBinding(120, "test.held", "Held", "", true) { Spec = k3 };
+        other.Add(held);
+        other.RegisterAll();
+
+        var mgr = new HotkeyManager(id => { });
+        var one = new HotkeyBinding(121, "test.one", "One", "", true) { Spec = k1 };
+        var two = new HotkeyBinding(122, "test.two", "Two", "", true) { Spec = k2 };
+        mgr.Add(one); mgr.Add(two);
+        mgr.RegisterAll();
+
+        mgr.Suspend();
+        var visitor = new HotkeyManager(id => { });
+        var v = new HotkeyBinding(123, "test.visitor", "Visitor", "", true) { Spec = k1 };
+        visitor.Add(v);
+        visitor.RegisterAll();
+        Check(v.Registered && !one.Registered && !two.Registered,
+              "Suspend lets go of every shortcut, so the window can receive the keys", v.Error);
+        Check(!mgr.Summary().Contains("NOT REGISTERED"),
+              "and the diagnostics report does not call that a failure", mgr.Summary().Trim());
+        visitor.Dispose();
+        mgr.RegisterAll();
+        Check(one.Registered && two.Registered && !mgr.Suspended,
+              "RegisterAll takes them back when it closes", one.Error ?? two.Error);
+
+        var want = new Dictionary<HotkeyBinding, HotkeySpec>();
+        want[one] = k2; want[two] = k1;
+        var refused = mgr.RebindAll(want);
+        Check(refused.Count == 0 && one.Registered && two.Registered &&
+              one.Spec.ToString() == k2.ToString() && two.Spec.ToString() == k1.ToString(),
+              "two actions can exchange their shortcuts", string.Join(" ", refused.ToArray()));
+
+        // One of the two changes is possible and the other is not.
+        HotkeySpec free; HotkeySpec.TryParse("Ctrl+Alt+Shift+F18", out free, out err);
+        want.Clear(); want[one] = free; want[two] = k3;
+        refused = mgr.RebindAll(want);
+        Check(refused.Count == 1 && refused[0].StartsWith("Two (Ctrl+Alt+Shift+F17)") &&
+              one.Registered && two.Registered &&
+              one.Spec.ToString() == k2.ToString() && two.Spec.ToString() == k1.ToString(),
+              "one refused change leaves every shortcut as it was", string.Join(" ", refused.ToArray()));
+
+        // A shortcut that was already unavailable is not part of the question.
+        var stuck = new HotkeyBinding(124, "test.stuck", "Stuck", "", true) { Spec = k3 };
+        mgr.Add(stuck);
+        want.Clear(); want[one] = free;
+        refused = mgr.RebindAll(want);
+        Check(refused.Count == 0 && one.Registered && one.Spec.ToString() == free.ToString() && stuck.Failed,
+              "and one that was unavailable before does not block the others", string.Join(" ", refused.ToArray()));
+
+        mgr.Dispose(); other.Dispose();
+        Check(mgr.RegisterAll() == 0 && !one.Registered,
+              "nothing is registered again once the program is exiting", null);
+    }
+
+    /// <summary>
+    /// Every window at every scaling. A machine at 150% differs from this one in
+    /// two ways: its default font is larger, and WinForms multiplies the sizes of
+    /// a form that declares what they were written for. Both are done by hand
+    /// here, the second only where the form declares it, because the build server
+    /// runs at 100%, where a window that never scales looks perfect.
+    /// </summary>
+    static void Scaling()
+    {
+        Console.WriteLine("  The windows at 100% to 200% scaling");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        var mgr = new HotkeyManager(id => { });
+        mgr.Add(new HotkeyBinding(130, "hotkey.toggle", "Toggle", "", true));
+        mgr.Add(new HotkeyBinding(131, "hotkey.brighter", "Brighter (-5%)", "", false));
+        var windows = new Dictionary<string, Func<Form>>
+        {
+            { "Schedule", () => new ScheduleDialog(new NightSchedule()) },
+            { "Strength", () => new StrengthDialog(55) },
+            { "Shortcuts", () => new HotkeyEditor(mgr) },
+        };
+        foreach (var w in windows)
+        {
+            string cut = null;
+            foreach (float k in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+                using (Form f = w.Value())
+                {
+                    Font plain = f.Font;
+                    f.Font = new Font(plain.FontFamily, plain.SizeInPoints * k, plain.Style);
+                    if (f.AutoScaleMode == AutoScaleMode.Dpi) f.Scale(new SizeF(k, k));
+                    f.PerformLayout();
+                    foreach (Control ctl in Walk(f))
+                    {
+                        var lbl = ctl as Label;
+                        if (lbl == null || cut != null) continue;
+                        Size need = lbl.AutoSize ? lbl.PreferredSize
+                            : TextRenderer.MeasureText(lbl.Text, lbl.Font, new Size(lbl.Width, int.MaxValue),
+                                                       TextFormatFlags.WordBreak);
+                        bool covered = false;
+                        foreach (Control o in lbl.Parent.Controls)
+                            if (o != lbl && o.Bounds.IntersectsWith(lbl.Bounds)) covered = true;
+                        if (need.Width <= lbl.Width && need.Height <= lbl.Height && !covered) continue;
+                        cut = (int)(k * 100) + "%: \"" + lbl.Text + "\" needs " + need.Width + "x" + need.Height +
+                              ", has " + lbl.Width + "x" + lbl.Height + (covered ? ", and is covered" : "");
+                    }
+                }
+            Check(cut == null, "no text in the " + w.Key + " window is cut off or covered", cut);
+        }
+        mgr.Dispose();
     }
 
     // ------------------------------------------------------------ schedule
