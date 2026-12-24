@@ -4,7 +4,7 @@
 
 Phase 1 established the concept against InDesign. Phase 2 (section 12) tried to break it. Phase 3 (section 13) generalized it to five Adobe products and renamed the product **Abode Night View**. Phase 4 (section 14) is the release pass for 1.2.0: what was removed, what the rulers turned out to be, and what shipped.
 
-Sections 0–12 are phases 1 and 2 and are left as written, which is why they call the product "Night View" — that was its name at the time, and rewriting an engineering log to match a later decision makes it useless as a record. Where a name, a number, or a conclusion has changed since, the current one is in section 13 or 14.
+Sections 0–12 are phases 1 and 2 and are left as written, which is why they call the product "Night View" — that was its name at the time, and rewriting an engineering log to match a later decision makes it useless as a record. Only the form of address was made impersonal later; no number, name, or conclusion changed. Where a name, a number, or a conclusion has changed since, the current one is in section 13 or 14.
 
 ---
 
@@ -16,9 +16,9 @@ Seven things are now settled, most of them by measurement rather than by reading
 
 2. **`MAGCOLOREFFECT` cannot do a non-linear curve.** This is not a suspicion — Microsoft's own GDI+ page defines the 5×5 color matrix as *"a linear transformation followed by a translation … called an **affine** transformation."* Affine means `out = a·in + b` and nothing else.
 
-3. **A plain click-through layered window already computes the exact transform you asked to prototype first.** DWM's alpha compositing of a black window is `out = dst·(1−α)`, which *is* `R' = R·k, G' = G·k, B' = B·k` with `k = 1−α`. It does it in the compositor, per pixel, with no screen capture, no duplicated rendering, and no added frame of latency. For **Neutral Dim, the Magnification API buys literally nothing over the trivial overlay** — it produces the same pixels, more expensively.
+3. **A plain click-through layered window already computes the exact transform planned as the first prototype.** DWM's alpha compositing of a black window is `out = dst·(1−α)`, which *is* `R' = R·k, G' = G·k, B' = B·k` with `k = 1−α`. It does it in the compositor, per pixel, with no screen capture, no duplicated rendering, and no added frame of latency. For **Neutral Dim, the Magnification API buys literally nothing over the trivial overlay** — it produces the same pixels, more expensively.
 
-4. **Your target tone curve is a Reinhard shoulder, and I solved it.** The six anchor points you wrote out are fitted to within 0.6/255 by `y = 1.093·x/(x + 1.144)`. That is a two-line pixel shader. See §5.
+4. **The target tone curve is a Reinhard shoulder, and it is solved.** The six anchor points are fitted to within 0.6/255 by `y = 1.093·x/(x + 1.144)`. That is a two-line pixel shader. See §5.
 
 5. **Point 3 is now confirmed on the screen, not just on paper.** The measured transfer function over 7.6 million pixel pairs is `out = in × 0.4510` against a requested `k` of 0.4500, with a mean error of **0.21 levels** — and 31.28 levels against a linear-light model, so **DWM composites layered windows in sRGB-encoded values**. The canvas dims by exactly `k`; a region a few pixels outside it is unchanged to two decimal places. See §3.2 and §3.3.
 
@@ -230,7 +230,7 @@ out = dst · (1−α)          →   k = 1 − α
 | **55 %** | **0.55** | **0.45** | **115** | **58** | **0** |
 | 75 % | 0.75 | 0.25 | 64 | 32 | 0 |
 
-This is your requested first transform, exactly, with black staying black.
+This is the planned first transform, exactly, with black staying black.
 
 **The one thing it cannot do is per-channel gain.** With a non-black tint color `c` the result is `out = dst·(1−α) + c·α` — an affine map with a *positive* offset. You can *add* to a channel, never *subtract* from it. So "Warm Dim" via a tint overlay is uniform dimming plus a warm **lift** (blacks glow faintly warm), not a blue **cut**. At `c = (60,24,0)`, `α = 0.5`: white → `(158,139,128)`, black → `(30,12,0)`. Perfectly usable, but it is not the same operation as reducing blue. Prototype C does it properly.
 
@@ -282,7 +282,7 @@ All four are implemented in `Mag.MAGCOLOREFFECT` in `ProtoC_MagnifierOverlay.cs`
 
 ### 4.3 Why the matrix cannot do highlight compression — proof
 
-Affine means `out = a·in + b`. Your target table:
+Affine means `out = a·in + b`. The target table:
 
 | in | wanted | affine with `b = 0`<br>(black stays black) | affine fitted to the midtones<br>`a = 0.354, b = 40` |
 |---:|---:|---:|---:|
@@ -293,23 +293,23 @@ Affine means `out = a·in + b`. Your target table:
 | 192 | 110 | 98 ❌ | 108 ✅ |
 | 255 | 130 | 130 ✅ | 130 ✅ |
 
-Anchoring black at black forces `b = 0`, and then white forces `a = 130/255 = 0.51`, which undershoots every midtone by 12–20 levels. Matching the midtones instead lifts black to 40/255 — exactly the failure mode you ruled out ("black text remains dark and legible").
+Anchoring black at black forces `b = 0`, and then white forces `a = 130/255 = 0.51`, which undershoots every midtone by 12–20 levels. Matching the midtones instead lifts black to 40/255 — exactly the failure mode ruled out at the start ("black text remains dark and legible").
 
-**A 5×5 color matrix cannot express your curve. Stated clearly, as requested.**
+**A 5×5 color matrix cannot express the target curve.**
 
 ---
 
 ## 5. Non-linear options
 
-### 5.1 Your curve, solved
+### 5.1 The target curve, solved
 
-Your six anchors are not arbitrary — they are a Reinhard shoulder:
+The six anchors are not arbitrary — they are a Reinhard shoulder:
 
 ```
 y = c · x / (x + a)        with  a = 1.144,  c = 1.093     (x, y in 0…1)
 ```
 
-| in | you wanted | this curve | error |
+| in | wanted | this curve | error |
 |---:|---:|---:|---:|
 | 0 | 0 | 0.0 | 0.0 |
 | 32 | 28 | 27.6 | −0.4 |
@@ -328,7 +328,7 @@ c = w(1 + a)
 | Preset | white → | mid → | a | c |
 |---|---:|---:|---:|---:|
 | gentle | 166 | 107 | 1.211 | 1.437 |
-| **default (yours)** | **130** | **85** | **1.145** | **1.094** |
+| **default (the target)** | **130** | **85** | **1.145** | **1.094** |
 | deep | 102 | 66 | 1.167 | 0.867 |
 
 Shader, luminance-preserving so hues do not shift:
@@ -342,7 +342,7 @@ float3 NightView(float3 rgb, float a, float c)
 }
 ```
 
-Keep the whole thing in sRGB-encoded values — that is the space your table is written in, and the space DWM hands you.
+Keep the whole thing in sRGB-encoded values — that is the space the target table is written in, and the space DWM hands you.
 
 ### 5.2 Desktop Duplication + shader — the recommended heavy path
 
@@ -370,9 +370,9 @@ A plain unpackaged `NightView.exe` has no package manifest. Without it, enabling
 
 ### 5.4 The option worth taking seriously first: a per-output gamma LUT
 
-You have three displays: `\\.\DISPLAY1` 2560×1440 (primary, where InDesign is maximized), `\\.\DISPLAY2` 1440×2560 portrait, `\\.\DISPLAY3` 1920×1080.
+The test machine has three displays: `\\.\DISPLAY1` 2560×1440 (primary, where InDesign is maximized), `\\.\DISPLAY2` 1440×2560 portrait, `\\.\DISPLAY3` 1920×1080.
 
-If InDesign lives on one display, `SetDeviceGammaRamp` / `IDXGIOutput::SetGammaControl` gives you an **arbitrary per-channel 256-entry LUT** on that output — your exact shoulder curve, in hardware, at zero runtime cost, zero latency, zero capture, and zero recursion. This is how f.lux and Night Light work.
+If InDesign lives on one display, `SetDeviceGammaRamp` / `IDXGIOutput::SetGammaControl` gives you an **arbitrary per-channel 256-entry LUT** on that output — the exact shoulder curve, in hardware, at zero runtime cost, zero latency, zero capture, and zero recursion. This is how f.lux and Night Light work.
 
 The trade is that it applies to the **entire monitor**: InDesign's own panels dim too, as does anything else you put on that screen. Whether that is a bug or a feature at 2 AM is your call — but it is by far the cheapest route to true non-linear tone mapping and it deserves a try before anyone writes a shader.
 
@@ -488,7 +488,7 @@ The `[Paper]` fallback is **not implemented** and there is no setting to enable 
 | OBS / Teams / Discord **window** capture of InDesign | **No** — the overlay is a separate HWND |
 | Anything, with `WDA_EXCLUDEFROMCAPTURE` set | **No, everywhere** |
 
-So the *"Include Night View in captures: Yes / No"* switch you asked for is a one-line call, and it is already wired to a tray checkbox in Prototype B. `WDA_EXCLUDEFROMCAPTURE` needs Windows 10 2004+; this machine is 26200.
+So the *"Include Night View in captures: Yes / No"* switch that was planned is a one-line call, and it is already wired to a tray checkbox in Prototype B. `WDA_EXCLUDEFROMCAPTURE` needs Windows 10 2004+; this machine is 26200.
 
 Note the useful asymmetry: even with the overlay left visible, a *window* capture of InDesign is undimmed, so screen-sharing InDesign to a client shows them the real document.
 
@@ -541,7 +541,7 @@ If the shader path is ever built, that stage is better in C++/WinRT (D3D11 + Des
 2. Run `ProtoA.exe watch` and exercise tabs, floating windows, panel collapse, maximize/restore, and the portrait monitor. Confirm the canvas rect tracks.
 3. Run `NightView.exe --target=canvas --strength=55` and **just work in it for an evening.** This is the real experiment. Adjust with *Ctrl+Alt+↑/↓*, and run `NightView.exe --watch=25` while you do it to get numbers rather than impressions. See §12 for the audit that followed this step.
 4. Run `ProtoC.exe --diag=700` to see the magnifier pipeline side by side, then `ProtoC.exe --mode=warm` and `--mode=gray` to judge whether true per-channel gain is worth a second engine.
-5. Only then decide whether linear dimming is actually insufficient. My prediction is that at `k ≈ 0.45` with a dark pasteboard it is not — the painful thing is a 2000×1300 rectangle of 255-white, and multiplying it by 0.45 fixes exactly that.
+5. Only then decide whether linear dimming is actually insufficient. The prediction is that at `k ≈ 0.45` with a dark pasteboard it is not — the painful thing is a 2000×1300 rectangle of 255-white, and multiplying it by 0.45 fixes exactly that.
 
 If it *is* insufficient, §5.4 (per-output LUT) before §5.2 (shader).
 
