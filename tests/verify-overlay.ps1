@@ -34,7 +34,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Exe,
     [int]$Strength = 55,
-    [string]$Args = '--target=canvas --strength=55 --mode=neutral',
+    [string]$Args = "--on --target=canvas --strength=$Strength --mode=neutral",
     [switch]$KeepRunning
 )
 
@@ -207,5 +207,5 @@ if (-not $KeepRunning -and $p -and -not $p.HasExited) { $p.Kill(); [void]$p.Wait
 
 Write-Host ""
 Write-Host ("RESULT: {0} passed, {1} failed" -f $pass, $fail) -ForegroundColor $(if ($fail -eq 0) {'Green'} else {'Red'})
-if ($KeepRunning) { Write-Host "overlay left running (pid $($p.Id)); Ctrl+Alt+Q or Stop-Process to quit" -ForegroundColor Cyan }
+if ($KeepRunning) { Write-Host "overlay left running (pid $($p.Id)); to quit: Stop-Process -Id $($p.Id)" -ForegroundColor Cyan }
 exit $fail
