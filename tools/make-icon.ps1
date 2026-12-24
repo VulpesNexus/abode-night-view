@@ -43,6 +43,10 @@ $root = Split-Path -LiteralPath (Split-Path -LiteralPath $MyInvocation.MyCommand
 # every icon with no argument and nothing from outside the tree.
 if (-not $Source) { $Source = Join-Path $root 'assets\source-icon.png' }
 if (-not $Out) { $Out = Join-Path $root 'assets\AbodeNightView.ico' }
+# .NET resolves a relative path against the process's directory, which cd does
+# not change, so both paths are made absolute from the shell's own location.
+$Source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Source)
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $outDir = Split-Path -LiteralPath $Out
 if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 

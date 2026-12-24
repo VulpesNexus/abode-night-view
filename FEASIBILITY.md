@@ -113,9 +113,7 @@ Measured with `Verify.exe` against the live InDesign. Read §3.1 before trusting
 
 That last row is the click-through test, and it passes. The system's own hit testing routes the point straight past the overlay into InDesign, which is exactly what `WS_EX_TRANSPARENT` is documented to do:
 
-> *"if the layered window has the **WS_EX_TRANSPARENT** extended window style,
-> the shape of the layered window will be ignored and the mouse events will be
-> passed to other windows underneath the layered window."*
+> *"if the layered window has the **WS_EX_TRANSPARENT** extended window style, the shape of the layered window will be ignored and the mouse events will be passed to other windows underneath the layered window."*
 > — [Window Features > Layered Windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)
 
 ### 3.1 The invisible-overlay bug, and what it says about verification
@@ -364,12 +362,7 @@ Costs and risks: 1–2 frames of latency on canvas content, visible as smear dur
 
 WGC would be the obvious modern choice, and it has a specific, documented blocker. To suppress the yellow "this window is being captured" border you must set `GraphicsCaptureSession.IsBorderRequired = false`, and [the documentation](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired) says:
 
-> *"your app must get consent from the user by calling
-> `GraphicsCaptureAccess.RequestAccessAsync`, passing in the value
-> `GraphicsCaptureAccessKind.Borderless` … To call `RequestAccessAsync` with
-> `GraphicsCaptureAccessKind.Borderless`, you must declare the
-> **`graphicsCaptureWithoutBorder`** capability in your **app's package
-> manifest**."*
+> *"your app must get consent from the user by calling `GraphicsCaptureAccess.RequestAccessAsync`, passing in the value `GraphicsCaptureAccessKind.Borderless` … To call `RequestAccessAsync` with `GraphicsCaptureAccessKind.Borderless`, you must declare the **`graphicsCaptureWithoutBorder`** capability in your **app's package manifest**."*
 
 A plain unpackaged `NightView.exe` has no package manifest. Without it, enabling Night View draws a permanent yellow rectangle around InDesign — unacceptable for a comfort tool. Shipping an MSIX/sparse package plus a consent prompt to get *less* capability than Desktop Duplication already offers is the wrong trade.
 

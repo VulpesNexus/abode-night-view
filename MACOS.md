@@ -2,15 +2,11 @@
 
 > ## SHELVED
 >
-> **Research only. No implementation, no build, no support claim, until there is
-> Apple hardware to test on.**
+> **Research only. No implementation, no build, no support claim, until there is Apple hardware to test on.**
 >
-> Shipping a macOS build that nobody can validate would create a code path this
-> project has no way to stand behind, which is the one thing it has consistently
-> refused to do. The production scope is **Windows 10 21H2+ / Windows 11, x64**.
+> Shipping a macOS build that nobody can validate would create a code path this project has no way to stand behind, which is the one thing it has consistently refused to do. The production scope is **Windows 10 21H2+ / Windows 11, x64**.
 >
-> Nothing here is abandoned and nothing here is inaccurate; it is simply not
-> started. If a Mac becomes available, this document is where the work resumes.
+> Nothing here is abandoned and nothing here is inaccurate; it is simply not started. If a Mac becomes available, this document is where the work resumes.
 
 **Status: research, not tested.** No macOS machine was available while this was written. Everything below is drawn from Apple's documentation and from what the Windows implementation had to do; nothing in it has been run. Where a claim is about behavior rather than about an API's existence, it says so.
 
