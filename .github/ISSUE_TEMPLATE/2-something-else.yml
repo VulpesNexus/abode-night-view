@@ -54,7 +54,7 @@ body:
     attributes:
       label: Abode Night View version
       description: The *About* item under the tray icon, or the Details tab of the executable's properties.
-      placeholder: "1.5.0"
+      placeholder: "1.5.1"
     validations:
       required: true
 

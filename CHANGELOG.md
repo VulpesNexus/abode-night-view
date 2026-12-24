@@ -6,7 +6,9 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ---
 
-## Unreleased
+## 1.5.1
+
+A report made to be attached to a public issue no longer carries window titles, and the schedule respects what was set by hand.
 
 ### Changed
 

@@ -26,7 +26,7 @@ tray icon's Enabled item    on / off
 tray icon's Schedule item   on and off by the clock, on a range you set
 ```
 
-One file, 393 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
+One file, 397 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is taken from every program on the machine, not just from Adobe, and no combination is free of AltGr, free inside Adobe, and present on every keyboard at once. Set your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 

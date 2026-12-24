@@ -14,7 +14,7 @@ How to drive Abode Night View. For *why* it behaves this way, see [Design notes]
 ## The tray menu
 
 ```
-Abode Night View 1.5.0            <- click for About
+Abode Night View 1.5.1            <- click for About
 ──────────────────────────
 ✓ Enabled                          <- reads "Disabled", unticked, when off
 ✓ Schedule (20:00 – 07:00)  >      <- reads "(off)" when there is no schedule
@@ -185,7 +185,7 @@ What you give on the command line holds for that launch and is not saved; a chan
 *--version* is one line of pure ASCII, on purpose. It is the line that gets pasted into a bug report, and it comes back through whatever codepage the reporter's console happens to be set to:
 
 ```text
-Abode Night View 1.5.0 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
+Abode Night View 1.5.1 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
 ```
 
 **Output from the diagnostic subcommands can look empty from PowerShell.** This is a GUI-subsystem binary, so double-clicking it never flashes a console — and the cost of that is that a shell does not *wait* for it. Pipe or redirect and the shell waits:
