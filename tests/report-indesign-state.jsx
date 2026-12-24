@@ -77,9 +77,9 @@
 
         // [Paper] is the swatch a document-mutating fallback would have changed.
         // Recording its color value here makes any such change impossible to miss.
-        add("[Paper] model",   safe(function () { return String(doc.swatches.item("Paper").model); }, "?"));
-        add("[Paper] space",   safe(function () { return String(doc.swatches.item("Paper").space); }, "?"));
-        add("[Paper] value",   safe(function () { return doc.swatches.item("Paper").colorValue.join(", "); }, "?"));
+        add("[Paper] model",   safe(function () { return String(doc.colors.item("Paper").model); }, "?"));
+        add("[Paper] space",   safe(function () { return String(doc.colors.item("Paper").space); }, "?"));
+        add("[Paper] value",   safe(function () { return doc.colors.item("Paper").colorValue.join(", "); }, "?"));
 
         lines.push("");
         lines.push("--- VIEW (display-only state, not stored in the INDD) ---");
@@ -90,11 +90,12 @@
 
         lines.push("");
         lines.push("--- COLOR MANAGEMENT / PROOFING (must never change) ---");
-        add("cms active",      safe(function () { return String(app.colorSettings.cmsSettingsEnabled); }, "?"));
+        add("cms active",      safe(function () { return String(app.colorSettings.enableColorManagement); }, "?"));
         add("rgb policy",      safe(function () { return String(app.colorSettings.rgbPolicy); }, "?"));
         add("cmyk policy",     safe(function () { return String(app.colorSettings.cmykPolicy); }, "?"));
-        add("doc rgb profile", safe(function () { return String(doc.viewPreferences.parent.name); }, "?"));
-        add("proofing on",     safe(function () { return String(app.activeWindow.proofColors); }, "n/a"));
+        add("doc rgb profile", safe(function () { return String(doc.rgbProfile); }, "?"));
+        add("doc cmyk profile", safe(function () { return String(doc.cmykProfile); }, "?"));
+        add("proofing",        safe(function () { return String(app.activeWindow.proofingType); }, "n/a"));
         add("overprint prev",  safe(function () { return String(app.activeWindow.overprintPreview); }, "n/a"));
     }
 
