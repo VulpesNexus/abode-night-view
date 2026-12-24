@@ -88,6 +88,8 @@ internal static class SelfTest
         Console.WriteLine();
         DeferredSaves();
         Console.WriteLine();
+        OneLaunch();
+        Console.WriteLine();
         Migration();
         Console.WriteLine();
         Adapters();
@@ -666,7 +668,7 @@ internal static class SelfTest
             Check(!NightSchedule.Load().Active,
                   "a clean first boot has no schedule: nothing switches itself on unasked", null);
 
-            night.Save();
+            foreach (var kv in night.Values()) Config.Set(kv.Key, kv.Value);
             Config.Save();
             Config.Load();
             NightSchedule back = NightSchedule.Load();
@@ -1488,6 +1490,43 @@ internal static class SelfTest
     }
 
     // --------------------------------------------------- deferred saves
+
+    static void OneLaunch()
+    {
+        Console.WriteLine("  Values given on the command line");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        // Started with --strength=90 --products=indesign --schedule=off.
+        var stored = new System.Collections.Generic.Dictionary<string, string>
+        { { "strength", "20" }, { "target.indesign", "1" }, { "target.acrobat", "1" }, { "enabled", "1" } };
+        foreach (var kv in new NightSchedule { Active = true, From = ClockTime.Of(21, 0), To = ClockTime.Of(6, 0) }.Values())
+            stored[kv.Key] = kv.Value;
+        var live = new System.Collections.Generic.Dictionary<string, string>(stored);
+        live["strength"] = "90"; live["target.acrobat"] = "0"; live["schedule"] = "0";
+
+        var launch = new LaunchValues();
+        launch.Note(stored, live);
+        string wrong = null;
+        foreach (var kv in live)
+            if (launch.ToSave(kv.Key, kv.Value) != stored[kv.Key]) wrong = kv.Key;
+        Check(wrong == null, "a save keeps the stored value of everything the command line changed", wrong);
+        Check(launch.ToSave("enabled", "0") == "0", "and still saves what was changed by hand", null);
+        Check(launch.ToSave("strength", "85") == "85" && launch.ToSave("strength", "90") == "90",
+              "a setting the command line gave is saved again once it is changed by hand", null);
+        Check(launch.ToSave("target.acrobat", "0") == "1",
+              "without affecting the others", null);
+
+        // --schedule=22:00-05:00, then the range is set to 23:00-05:00 in the tray.
+        launch = new LaunchValues();
+        launch.Note(new System.Collections.Generic.Dictionary<string, string>
+                    { { NightSchedule.KeyFrom, "21:00" }, { NightSchedule.KeyTo, "06:00" } },
+                    new System.Collections.Generic.Dictionary<string, string>
+                    { { NightSchedule.KeyFrom, "22:00" }, { NightSchedule.KeyTo, "05:00" } });
+        launch.Forget(NightSchedule.KeyFrom); launch.Forget(NightSchedule.KeyTo);
+        Check(launch.ToSave(NightSchedule.KeyFrom, "23:00") == "23:00" &&
+              launch.ToSave(NightSchedule.KeyTo, "05:00") == "05:00",
+              "a range set by hand is saved whole, not half from the settings file", null);
+    }
 
     /// <summary>
     /// A strength shortcut held down repeats about 30 times a second, and every

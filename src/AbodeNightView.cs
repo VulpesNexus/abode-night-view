@@ -373,7 +373,11 @@ internal sealed class AbodeNvContext : ApplicationContext
         // applied. See Settings.cs.
         Config.RefreshUserCopy();
 
+        // Writing the file first is not enough: every later save writes the live
+        // values, and the command line has just changed those.
+        var stored = LiveValues();
         ParseArgs(argv);
+        _launch.Note(stored, LiveValues());
 
         _hotkeys = BuildHotkeys();
         BuildTray();
@@ -476,6 +480,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     private void SetSchedule(bool active, ClockTime from, ClockTime to)
     {
+        // Chosen here, so it is saved as it reads. Without this a range with one
+        // end from --schedule= and one set by hand would be saved half and half.
+        _launch.Forget(NightSchedule.KeyActive);
+        if (active) { _launch.Forget(NightSchedule.KeyFrom); _launch.Forget(NightSchedule.KeyTo); }
         _schedule.Active = active;
         _schedule.From = from;
         _schedule.To = to;
@@ -1912,29 +1920,40 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// <summary>Save now, and with it anything a strength shortcut left pending.</summary>
     private void SaveConfig() { _save.Now(); }
 
-    private void WriteConfig()
+    /// <summary>What the command line changed for this launch only.</summary>
+    private readonly LaunchValues _launch = new LaunchValues();
+
+    /// <summary>Every setting the command line can change, as it stands now.</summary>
+    private Dictionary<string, string> LiveValues()
     {
-        Config.Set("strength", _strength);
-        Config.Set("mode", _mode);
-        Config.SetBool("enabled", _enabled);
-        Config.SetBool("captures", _visibleInCaptures);
-        Config.Set("zmode", _wantZmode);
+        var live = new Dictionary<string, string>();
+        live["strength"] = _strength.ToString(CultureInfo.InvariantCulture);
+        live["mode"] = _mode;
+        live["enabled"] = _enabled ? "1" : "0";
+        live["captures"] = _visibleInCaptures ? "1" : "0";
+        live["zmode"] = _wantZmode;
         foreach (var t in _adapters)
         {
             // Runtime-only adapters (--adapter=, used by the audit harness) must
             // never reach the settings file: they would be read back on the next
             // ordinary launch as products that do not exist.
             if (TargetRegistry.ById(t.Id) != t) continue;
-            Config.SetBool("target." + t.Id, ProductOn(t));
-            Config.Set("region." + t.Id, RegionFor(t));
+            live["target." + t.Id] = ProductOn(t) ? "1" : "0";
+            live["region." + t.Id] = RegionFor(t);
         }
+        foreach (var kv in _schedule.Values()) live[kv.Key] = kv.Value;
+        return live;
+    }
+
+    private void WriteConfig()
+    {
+        foreach (var kv in LiveValues()) Config.Set(kv.Key, _launch.ToSave(kv.Key, kv.Value));
         if (_hotkeys != null)
             // An empty value, not "(none)": what is written here has to parse
             // back to the same thing on the next launch, and "(none)" is a
             // label for a human, not a value.
             foreach (var b in _hotkeys.Bindings)
                 Config.Set(b.Key, b.Spec.IsEmpty ? "" : b.Spec.ToString());
-        _schedule.Save();
         Config.Save();
     }
 
@@ -2366,6 +2385,8 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
   AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
   AbodeNightView.exe --pid=1234          track one process only
   AbodeNightView.exe --portable          settings beside the exe only; no per-user copy
+
+These hold for one launch. The settings file keeps what was set through the tray.
 
 Regions:   canvas | document | client | window
 Products:  indesign, illustrator, incopy, photoshop, acrobat

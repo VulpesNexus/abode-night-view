@@ -180,6 +180,8 @@ AbodeNightView.exe --watch=25          log every overlay transition for 25 secon
 
 Product ids: `indesign`, `illustrator`, `incopy`, `photoshop`, `acrobat`.
 
+What you give on the command line holds for that launch and is not saved; a change you make afterward through the tray or a shortcut is. To keep a value, set it through the tray, or put the switch in the shortcut you start Abode Night View from.
+
 *--version* is one line of pure ASCII, on purpose. It is the line that gets pasted into a bug report, and it comes back through whatever codepage the reporter's console happens to be set to:
 
 ```text

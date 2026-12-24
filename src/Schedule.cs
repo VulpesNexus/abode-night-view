@@ -40,6 +40,7 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 // ---------------------------------------------------------------------------
@@ -220,11 +221,14 @@ internal sealed class NightSchedule
         return s;
     }
 
-    public void Save()
+    /// <summary>The three lines it has in the settings file.</summary>
+    public Dictionary<string, string> Values()
     {
-        Config.SetBool(KeyActive, Active);
-        Config.Set(KeyFrom, From.ToString());
-        Config.Set(KeyTo, To.ToString());
+        var v = new Dictionary<string, string>();
+        v[KeyActive] = Active ? "1" : "0";
+        v[KeyFrom] = From.ToString();
+        v[KeyTo] = To.ToString();
+        return v;
     }
 
     /// <summary>

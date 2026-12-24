@@ -24,6 +24,8 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 - **Setting the clock no longer undoes a manual override.** Any change of the system time, even a correction by a second, put the dimming back to what the schedule said. It now acts only when the new time is on the other side of a boundary, as it does the rest of the time.
 
+- **Values given on the command line are no longer saved.** They were meant for one launch, but the next save, a click on *Enabled* for example, wrote them all to the settings file: after a start with *--products=indesign*, the other products stayed switched off. This covers *--on*, *--off*, and *--schedule=* too.
+
 ---
 
 ## 1.5.0

@@ -797,3 +797,47 @@ internal static class Config
         try { File.Delete(tmp); } catch { }
     }
 }
+
+// ---------------------------------------------------------------------------
+//  The command line
+// ---------------------------------------------------------------------------
+/// <summary>
+/// A value given on the command line holds for that launch, and the settings
+/// file keeps the stored one. A save writes every setting, so without this the
+/// first click in the tray after a start with --products=indesign switched the
+/// other products off for good.
+///
+/// A value changed afterward, by hand or by the clock, is an ordinary change and
+/// is saved from then on. Setting by hand exactly what the command line gave is
+/// the one change this cannot see; the stored value stays, unless the caller
+/// says so with Forget, as the Schedule menu does.
+/// </summary>
+internal sealed class LaunchValues
+{
+    private readonly Dictionary<string, string[]> _given = new Dictionary<string, string[]>();
+
+    /// <summary>The settings before and after the command line was read.</summary>
+    public void Note(IDictionary<string, string> stored, IDictionary<string, string> live)
+    {
+        foreach (var kv in live)
+        {
+            string was;
+            if (stored.TryGetValue(kv.Key, out was) && was != kv.Value)
+                _given[kv.Key] = new[] { was, kv.Value };
+        }
+    }
+
+    /// <summary>This setting was just chosen by hand: save it whatever it is.</summary>
+    public void Forget(string key) { _given.Remove(key); }
+
+    /// <summary>What the settings file gets for a setting that is now
+    /// <paramref name="live"/>.</summary>
+    public string ToSave(string key, string live)
+    {
+        string[] g;
+        if (!_given.TryGetValue(key, out g)) return live;
+        if (live == g[1]) return g[0];
+        _given.Remove(key);
+        return live;
+    }
+}
