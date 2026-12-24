@@ -23,8 +23,8 @@ using System.Windows.Forms;
 /// Every size in the program's windows is written for 100% scaling. WinForms
 /// multiplies them by the real scaling, but only for a form that says which
 /// scaling they were written for, and says it before its controls are added.
-/// Without that the text grows and the boxes around it do not: at 125% the
-/// second line of both sentences in the Schedule window was already gone.
+/// Without that the text grows and the boxes around it do not: at 150% the
+/// second line of both sentences in the Schedule window was gone.
 /// </summary>
 internal static class DialogScale
 {
