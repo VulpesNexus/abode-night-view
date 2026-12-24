@@ -863,6 +863,32 @@ internal static class SelfTest
                   "a paragraph break leaves an empty line between the paragraphs",
                   single + " / " + two + " / " + three);
         }
+
+        // PreferredSize is the label's own answer, so asking whether the label
+        // is that big cannot show that the answer is too small. This draws it
+        // with room to spare below and looks for ink there. In pixels, because
+        // that is what a display scaling changes: 11 is 100% and 22 is 200%.
+        string cut = null;
+        for (int px = 11; px <= 22; px++)
+            using (var font = new Font("Microsoft Sans Serif", px, GraphicsUnit.Pixel))
+            using (var rl = new RichLabel { AutoSize = false, Font = font, Text = "gjpqy <i>gjpqy</i>",
+                                            BackColor = Color.White, ForeColor = Color.Black })
+            {
+                Size need = rl.PreferredSize;
+                rl.Size = new Size(need.Width, need.Height * 2);
+                using (var bmp = new Bitmap(rl.Width, rl.Height))
+                {
+                    rl.DrawToBitmap(bmp, new Rectangle(Point.Empty, rl.Size));
+                    int last = -1;
+                    for (int y = 0; y < bmp.Height; y++)
+                        for (int x = 0; x < bmp.Width; x++)
+                            if (bmp.GetPixel(x, y).R < 128) last = y;
+                    if (last >= 0 && last < need.Height) continue;
+                    cut = (cut == null ? "" : cut + "; ") + px + " px: " + need.Height +
+                          " rows, last ink in row " + (last + 1);
+                }
+            }
+        Check(cut == null, "and the last line keeps the tails of its letters at every text size", cut);
     }
 
     /// <summary>Every control in a form, however deeply nested.</summary>

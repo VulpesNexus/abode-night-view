@@ -16,7 +16,7 @@ A report made to be attached to a public issue no longer carries window titles, 
 
 ### Fixed
 
-- **The windows fit their text above 100 % display scaling.** The *Schedule* and *Strength* windows kept their size while their text grew: at 125 % the second line of both sentences under *Schedule* was cut off, and at 200 % the button labels were too. All four windows now grow with the display; at 100 % they look as before.
+- **The windows fit their text above 100 % display scaling.** The *Schedule* and *Strength* windows kept their size while their text grew: at 125 % the second line of both sentences under *Schedule* was cut off, and at 200 % the button labels were too. In the *Shortcuts* window, the last line of the introduction lost the tails of its letters at most scalings. All four windows now grow with the display; at 100 % they look as before.
 
 - **The *Shortcuts* window receives a combination that is already in use.** Your shortcuts stayed active while it was open, so pressing the one for *Quit* closed the program, and a combination could not be moved from one row to another. They are now released until the window closes. *Apply* changes everything or nothing, says so when two rows share a combination, and *Tab* and *Shift+Tab* move between the boxes instead of being captured.
 

@@ -723,7 +723,11 @@ internal sealed class RichLabel : Label
         _laidOutFor = maxWidth;
         _pieces.Clear();
 
-        int lineHeight = Math.Max(Font.Height, ItalicFont.Height);
+        // Not Font.Height: that is computed from the font's design, while Windows
+        // draws with heights fitted to the pixel size, a row or two taller at
+        // most sizes above 100%. The last line lost the tails of its letters.
+        int lineHeight = Math.Max(TextRenderer.MeasureText("X", Font, Unbounded, Draw).Height,
+                                  TextRenderer.MeasureText("X", ItalicFont, Unbounded, Draw).Height);
         int slack = Slack;
         // Break one overhang short of the limit, so the slack added to the
         // extent below cannot push the reported width past MaximumSize -- which

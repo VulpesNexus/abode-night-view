@@ -65,7 +65,7 @@ Development-tree tools:
 ```powershell
 .\Audit.exe               # mechanical checks against windows it owns: 59 on
                           #   three monitors, fewer on one
-.\Audit.exe --selftest    # 405 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 406 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, the notification, restart state,
                           #   dialog layout, text measurement, text spacing,
                           #   and the license notice
