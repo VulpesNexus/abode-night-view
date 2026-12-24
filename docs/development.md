@@ -109,7 +109,7 @@ Already done, and recorded as **manual visual validation** rather than as a meas
 
 - multi-Adobe targeting behaves as expected across the four applications open at once;
 - the tray state and menu behavior were inspected;
-- **125 % display scaling showed no visible defect.**
+- **125 % display scaling showed no visible defect in the dimming.**
 
 Still outstanding:
 
