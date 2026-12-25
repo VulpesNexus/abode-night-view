@@ -12,7 +12,8 @@
 // ----------------------------------------------------------------------------
 //  Everything in here is read-only with respect to the target application:
 //  enumeration and geometry queries. Nothing sends a message to InDesign,
-//  posts input to it, or scripts it.
+//  posts input to it, or scripts it. The one look at pixels that the running
+//  program takes is in DialogPicture.cs.
 // ============================================================================
 
 using System;
@@ -65,6 +66,15 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint which);
+
+    /// <summary>Has the window's program not taken a message for five seconds?
+    /// Windows' own bookkeeping; nothing is sent to find out.</summary>
+    [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
+
+    /// <summary>Is there something in the window that its program has yet to paint?
+    /// The same; only with <paramref name="erase"/> would a message be sent.</summary>
+    [DllImport("user32.dll")] public static extern bool GetUpdateRect(IntPtr h, IntPtr none, bool erase);
     [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtrW(IntPtr h, int i);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
@@ -160,7 +170,9 @@ internal static class Native
     public const int GWLP_HWNDPARENT = -8;
 
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
-    public const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3, GW_OWNER = 4;
+    public const uint WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000;
+    public const uint GA_ROOT = 2;
+    public const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3, GW_OWNER = 4, GW_CHILD = 5;
     public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004,
                       SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040, SWP_HIDEWINDOW = 0x0080,
                       SWP_NOOWNERZORDER = 0x0200, SWP_NOSENDCHANGING = 0x0400;
@@ -245,6 +257,24 @@ internal static class Native
         catch (DllNotFoundException) { }
         try { return GetDpiForSystem(); } catch (EntryPointNotFoundException) { }
         return 96;
+    }
+
+    /// <summary>
+    /// Is Windows stretching this window, because its program was not made for the
+    /// scaling of the monitor it is on? Its own picture then has another size than
+    /// its rectangle on the screen.
+    /// </summary>
+    public static bool IsStretched(IntPtr h)
+    {
+        try
+        {
+            uint own = GetDpiForWindow(h), x, y;
+            return own != 0 && GetDpiForMonitor(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST),
+                                                MDT_EFFECTIVE_DPI, out x, out y) == 0 && x != own;
+        }
+        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException) { }
+        return false;
     }
 
     /// <summary>Real OS version. Environment.OSVersion lies without a manifest.</summary>

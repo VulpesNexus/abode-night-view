@@ -1830,6 +1830,8 @@ internal static class SelfTest
             Check(Config.Int("strength", 55, 0, 90) == 35 && !Config.Bool("enabled", true) &&
                   NightSchedule.Load().Active && NightSchedule.Load().Range == "22:15 – 06:45",
                   "including the strength, the off state, and the schedule", NightSchedule.Load().Range);
+            Check(!Config.Has(ProductPrefs.PreviewsKey) && ProductPrefs.DimPreviews,
+                  "a setting that version did not have starts at its default: previews are dimmed", null);
 
             Config.Save();
             Check(Config.LastSaveOk && File.Exists(newIni) && File.Exists(user) &&
@@ -1961,13 +1963,15 @@ internal static class SelfTest
         Console.WriteLine("  Values given on the command line");
         Console.WriteLine("  ------------------------------------------------------------------");
 
-        // Started with --strength=90 --products=indesign --schedule=off.
+        // Started with --strength=90 --products=indesign --schedule=off --previews=off.
         var stored = new System.Collections.Generic.Dictionary<string, string>
-        { { "strength", "20" }, { "target.indesign", "1" }, { "target.acrobat", "1" }, { "enabled", "1" } };
+        { { "strength", "20" }, { "target.indesign", "1" }, { "target.acrobat", "1" }, { "enabled", "1" },
+          { ProductPrefs.PreviewsKey, "1" } };
         foreach (var kv in new NightSchedule { Active = true, From = ClockTime.Of(21, 0), To = ClockTime.Of(6, 0) }.Values())
             stored[kv.Key] = kv.Value;
         var live = new System.Collections.Generic.Dictionary<string, string>(stored);
         live["strength"] = "90"; live["target.acrobat"] = "0"; live["schedule"] = "0";
+        live[ProductPrefs.PreviewsKey] = "0";
 
         var launch = new LaunchValues();
         launch.Note(stored, live);
@@ -2255,6 +2259,9 @@ internal static class SelfTest
               "--adapter= parses a four-field descriptor", null);
         AdobeTarget owl = GenericTarget.Parse("h:H:p:C:owl");
         Check(owl is OwlTarget, "--adapter=...:owl builds a real OWL adapter, not a stand-in", null);
+        AdobeTarget shop = GenericTarget.Parse("h:H:p:C:photoshop");
+        Check(shop is PhotoshopTarget && shop.Id == "h" && shop.OwnsProcess("p") && shop.OwnsFrameClass("C") && !shop.OwnsProcess("Photoshop"),
+              "and --adapter=...:photoshop a real Photoshop adapter for another window", null);
         Check(GenericTarget.Parse("too:few") == null &&
               GenericTarget.Parse("") == null &&
               GenericTarget.Parse("a::c:d") == null,
@@ -2273,6 +2280,15 @@ internal static class SelfTest
         Check(ps != null && ps.DefaultRegion == Region.Document,
               "Photoshop's default region is the whole document viewport",
               ps == null ? null : ps.DefaultRegion);
+
+        // Which windows are looked into. The styles are those recorded in Photoshop:
+        // Image Size, a dialog without a size grip, and a picker for gradients.
+        Check(ps.DialogClass == "PSFloatC" && ps.IsDialog(0x94CC0031, 0x101) && ps.IsDialog(0x94C80031, 0x101),
+              "Photoshop's windows with a title bar are dialogs", ps.DialogClass);
+        Check(!ps.IsDialog(0x94000040, 0x80), "and its small pickers without one are not", null);
+        string others = null;
+        foreach (var t in TargetRegistry.All) if (t != ps && t.DialogClass != null) others = t.Id;
+        Check(others == null, "no dialog of any other product is looked into", others);
 
         // The tray menu lists products by the short name. "Adobe" in front of
         // every line sorts nothing and tells the reader nothing.
@@ -2398,6 +2414,7 @@ internal static class SelfTest
                   Config.Str("mode", "neutral") == "neutral" &&
                   Config.Bool("enabled", true),
                   "clean first boot: the documented defaults are what loads", null);
+            Check(ProductPrefs.DimPreviews, "clean first boot: the previews in dialogs are dimmed", null);
             Check(ProductPrefs.Enabled(indesign) && !ProductPrefs.Enabled(photoshop),
                   "clean first boot: per-product defaults are the adapters' own", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas &&
@@ -2412,6 +2429,7 @@ internal static class SelfTest
                 "strength=35\n" +
                 "mode=warm\n" +
                 "enabled=0\n" +
+                "previews=0\n" +
                 "target.indesign=0\n" +
                 "target.photoshop=1\n" +
                 "region.indesign=window\n" +
@@ -2421,6 +2439,7 @@ internal static class SelfTest
                   "35 -> " + Config.Int("strength", 55, 0, 90));
             Check(Config.Str("mode", "neutral") == "warm", "restart: mode is the last chosen value", null);
             Check(Config.Bool("enabled", true) == false, "restart: the off state is remembered", null);
+            Check(!ProductPrefs.DimPreviews, "restart: so are previews that are left alone", null);
             Check(!ProductPrefs.Enabled(indesign) && ProductPrefs.Enabled(photoshop),
                   "restart: per-product choices survive, including turning a default around", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Window &&
@@ -2434,6 +2453,7 @@ internal static class SelfTest
                 "strength=not-a-number\n" +
                 "mode=\n" +
                 "enabled=perhaps\n" +
+                "previews=sometimes\n" +
                 "target.indesign=maybe\n" +
                 "region.indesign=sideways\n");
             Config.Load();
@@ -2441,6 +2461,7 @@ internal static class SelfTest
                   "corrupt: a non-numeric strength falls back to the default", null);
             Check(Config.Bool("enabled", true) == true,
                   "corrupt: a non-boolean enabled falls back to the default, not to off", null);
+            Check(ProductPrefs.DimPreviews, "corrupt: and so does a non-boolean previews", null);
             Check(ProductPrefs.Enabled(indesign) == indesign.DefaultEnabled,
                   "corrupt: a non-boolean product toggle falls back to its default", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas,
@@ -2808,6 +2829,11 @@ internal static class SelfTest
         }
         for (int sel = 0; sel <= 5; sel++)
             lines.Add(TrayState.TargetsItem(sel, sel == 0 ? 0 : 1));
+        foreach (string products in new[] { "", "Photoshop", "InDesign, Photoshop" })
+        {
+            lines.Add(TrayState.PreviewsItem(products, true));
+            lines.Add(TrayState.PreviewsItem(products, false));
+        }
 
         // Product rows, built the way the menu and the notification build them,
         // from a name with the ragged whitespace Adobe's own version resource
@@ -2876,6 +2902,10 @@ internal static class SelfTest
               TrayState.ScheduleItem(false, "20:00 – 07:00") == "Schedule (off)",
               "the Schedule item carries the state, so the submenu does not have to",
               TrayState.ScheduleItem(false, "20:00 – 07:00"));
+        Check(TrayState.PreviewsItem("Photoshop", true) == "Dim previews in dialogs (Photoshop)",
+              "the item for the previews names the products it works in", TrayState.PreviewsItem("Photoshop", true));
+        Check(TrayState.PreviewsItem("Photoshop", false) == "Dim previews in dialogs (Photoshop, not selected)",
+              "and says so when its tick has no effect", TrayState.PreviewsItem("Photoshop", false));
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
               TrayState.StatusLine(true, 55) == "[ON] 55% (k = 0.45)",
               "and there is no space between the number and the per-cent sign",

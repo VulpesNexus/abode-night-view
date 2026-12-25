@@ -15,6 +15,7 @@
 //  renders as checkmarks after a restart -- so it is kept as ordinary static
 //  functions that a self-test can drive against a real settings file, rather
 //  than living inside a Form where the only way to check it is to look at it.
+//  The switch for the previews in dialogs is here for the same reason.
 // ============================================================================
 
 /// <summary>
@@ -49,4 +50,13 @@ internal static class ProductPrefs
         string v = Region.Normalize(Config.Str(key, ""));
         return v ?? t.DefaultRegion;
     }
+
+    public const string PreviewsKey = "previews";
+
+    /// <summary>
+    /// Whether the previews in dialogs are dimmed. On, unless the settings say
+    /// otherwise: whoever dims a document at night does not want its preview to
+    /// glare, and it only concerns products that are ticked.
+    /// </summary>
+    public static bool DimPreviews { get { return Config.Bool(PreviewsKey, true); } }
 }

@@ -12,7 +12,8 @@
 // ----------------------------------------------------------------------------
 //  What this is
 //      One borderless, click-through, layered window per tracked Adobe document
-//      viewport, filled with a solid color and blended by DWM.
+//      viewport, and per preview picture in a dialog, filled with a solid color
+//      and blended by DWM.
 //
 //      With a BLACK fill this computes, per pixel, in the compositor:
 //
@@ -36,7 +37,9 @@
 //
 //  Document safety
 //      This process never opens, scripts, or messages an Adobe application. It
-//      calls window-query APIs to read geometry, and positions its own windows.
+//      calls window-query APIs to read geometry, and positions its own windows. To
+//      find the preview in an open dialog, it also looks at that dialog's picture,
+//      in memory and for a moment: DialogPicture.cs says exactly what it reads.
 //
 //  Usage
 //      AbodeNightView.exe [options]
@@ -47,6 +50,7 @@
 //        --region=canvas|document|client|window        applies to every product
 //        --region.photoshop=document                   applies to one product
 //        --products=indesign,illustrator               only these, this run
+//        --previews=on|off            dim the previews in dialogs, or look at none
 //        --zmode=owned|above|topmost
 //        --capture=exclude            keep the overlays out of screenshots
 //        --pid=1234                   restrict to one process
@@ -209,7 +213,9 @@ internal sealed class OverlaySlot
     /// Windows destroys a window's OWNED windows when the owner is destroyed, and
     /// our overlays are deliberately owned by an Adobe frame. So quitting Adobe can
     /// take an overlay with it. Detected rather than assumed: if the handle we were
-    /// given no longer exists, the slot is rebuilt.
+    /// given no longer exists, the slot is rebuilt. (Measured on Windows 10 and 11
+    /// since: where the owner is in another process, the overlay stays, visible and
+    /// without an owner. Then only this program can take it away.)
     /// </summary>
     public bool Alive { get { return Hwnd != IntPtr.Zero && Native.IsWindow(Hwnd); } }
 
@@ -314,6 +320,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     private string _mode = Modes.Neutral;
     private NightSchedule _schedule = new NightSchedule();
     private bool _visibleInCaptures = true;
+    private bool _dimPreviews;
     // "owned" by default: measured at zero z-order transitions over 25 s of editing,
     // against 8 fall-behind/raise pairs for "above" over the same kind of session.
     private string _wantZmode = "owned";
@@ -326,7 +333,13 @@ internal sealed class AbodeNvContext : ApplicationContext
     private readonly List<AdobeTarget> _adapters = new List<AdobeTarget>();
     private uint _pinnedPid;
     private bool _captureAffinityFailed;
+    private readonly PreviewWatch _previews;
+
+    /// <summary>How many document views are covered. What the tray and the
+    /// notification count, so without the previews in dialogs, which come and go
+    /// with every filter.</summary>
     private int _liveOverlays;
+    private int _livePreviews;
 
     // What the hover text was last built from. The tooltip used to be refreshed
     // only on user actions, so opening a document in an already-running product
@@ -390,6 +403,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         _launch.Note(stored, LiveValues());
 
         _hotkeys = BuildHotkeys();
+        _previews = new PreviewWatch(delegate { Sync(false); });
         BuildTray();
         InstallHooks();
 
@@ -535,6 +549,14 @@ internal sealed class AbodeNvContext : ApplicationContext
         return t.DefaultRegion;
     }
 
+    /// <summary>Switched off, no dialog is followed and none is looked at.</summary>
+    private void SetPreviews(bool on)
+    {
+        _dimPreviews = on;
+        Sync(true);
+        SaveConfig();
+    }
+
     private void SetRegionFor(AdobeTarget t, string region)
     {
         _productRegion[t.Id] = region;
@@ -630,6 +652,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         // of owner, so dropping the link would give up the one guarantee that
         // survives the topology change and re-take it a moment later.
         foreach (var s in _slots) { s.Shown = false; s.LastRect = new Native.RECT(); }
+        _previews.Clear();      // found again below, and covered where they were
         Sync(true);
     }
 
@@ -654,6 +677,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
             case Native.EVENT_OBJECT_DESTROY:
             case Native.EVENT_OBJECT_HIDE:
+                // A dialog first, and nothing before it: what lies on its preview
+                // would be a dark rectangle on the bare document now.
+                if (_previews.Closed(hwnd)) { Uncover(hwnd); return; }
+
                 // ONLY when the window that went away is one we are tracking.
                 //
                 // This used to invalidate on every show/hide anywhere in the
@@ -665,6 +692,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // click.
                 if (_tracks.ContainsKey(hwnd)) { Sync(true); return; }
                 if (Tracked(hwnd)) { Invalidate(hwnd); Sync(false); }
+                else _previews.Touched(hwnd);
                 return;
 
             case Native.EVENT_OBJECT_SHOW:
@@ -672,14 +700,21 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // and re-scanning on it is what made editing flicker. But a new
                 // top-level window of a class we recognize IS how a product being
                 // launched, or a second document being tiled, first becomes visible.
-                if (Native.GetParent(hwnd) == IntPtr.Zero) Sync(true);
+                if (Native.GetParent(hwnd) == IntPtr.Zero) { Sync(true); return; }
+
+                // A dialog is not one of those: for a window that is owned,
+                // GetParent gives the owner.
+                DetectedDialog dialog = DialogOf(hwnd);
+                if (dialog != null) { _previews.Opened(dialog); Sync(false); }
+                else _previews.Touched(hwnd);
                 return;
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:
                 // Only a tracked frame or a tracked viewport can change our
                 // rectangles. Everything else moving inside Adobe is none of our
                 // business, and there is a great deal of it.
-                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd)) return;
+                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd))
+                { _previews.Touched(hwnd); return; }
                 Sync(false);
                 return;
 
@@ -710,6 +745,21 @@ internal sealed class AbodeNvContext : ApplicationContext
             if (ft.Viewports.Contains(viewport)) ft.SinceFullScan = int.MaxValue;
     }
 
+    /// <summary>The dialog this window is, if it belongs to an application that is
+    /// tracked, or null.</summary>
+    private DetectedDialog DialogOf(IntPtr hwnd)
+    {
+        if (!_enabled || !_dimPreviews) return null;
+        uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
+        foreach (var f in _detected)
+        {
+            if (f.Pid != pid || f.Adapter.DialogClass == null) continue;
+            DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);
+            if (d != null) return d;
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ sync
 
     /// <summary>
@@ -719,7 +769,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private void Sync(bool rediscover)
     {
-        if (!_enabled) { ReleaseAll(); RefreshTrayIfChanged(); return; }
+        if (!_enabled) { _previews.Clear(); ReleaseAll(); RefreshTrayIfChanged(); return; }
 
         if (rediscover) Rediscover();
 
@@ -794,6 +844,12 @@ internal sealed class AbodeNvContext : ApplicationContext
             }
         }
 
+        // The previews in dialogs go through the same hands as the document views
+        // from here on, with the dialog in the place of the application frame.
+        _liveOverlays = wanted.Count;
+        _previews.AddTo(wanted, wantedVp);
+        _livePreviews = wanted.Count - _liveOverlays;
+
         Assign(wanted, wantedVp);
         RefreshTrayIfChanged();
     }
@@ -815,12 +871,17 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// <summary>One EnumWindows pass; adds and removes frames, and re-arms hooks.</summary>
     private void Rediscover()
     {
-        var found = TargetRegistry.Discover(ActiveAdapters());
+        var dialogs = _dimPreviews ? new List<DetectedDialog>() : null;
+        var found = TargetRegistry.Discover(ActiveAdapters(), dialogs);
 
         if (_pinnedPid != 0)
+        {
             found.RemoveAll(delegate(DetectedFrame d) { return d.Pid != _pinnedPid; });
+            if (dialogs != null) dialogs.RemoveAll(delegate(DetectedDialog d) { return d.Pid != _pinnedPid; });
+        }
 
         _detected = found;
+        if (dialogs == null) _previews.Clear(); else _previews.Follow(dialogs);
 
         var live = new HashSet<IntPtr>();
         foreach (var d in found)
@@ -874,7 +935,15 @@ internal sealed class AbodeNvContext : ApplicationContext
     private void ReleaseAll()
     {
         foreach (var s in _slots) if (s.InUse || s.Shown) s.Release();
-        _liveOverlays = 0;
+        _liveOverlays = _livePreviews = 0;
+    }
+
+    /// <summary>Take away whatever lies on this dialog, without looking at anything
+    /// else first.</summary>
+    private void Uncover(IntPtr dialog)
+    {
+        foreach (var s in _slots)
+            if (s.Frame == dialog) { s.Release(); _livePreviews--; }
     }
 
     /// <summary>The slot that is on this exact viewport already, or null.</summary>
@@ -938,7 +1007,6 @@ internal sealed class AbodeNvContext : ApplicationContext
             Place(chosen[i], wanted[i].Key, viewports[i], wanted[i].Value);
 
         foreach (var s in _slots) if (!s.InUse) s.Release();
-        _liveOverlays = chosen.Length;
 
         // Keep the pool proportional to what is actually in use. One spare absorbs
         // the common churn (a dialog, a tab switch) without a create/destroy cycle;
@@ -1306,6 +1374,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         menu.Items.Add(new ToolStripSeparator());
 
+        var previews = new ToolStripMenuItem(PreviewsText());
+        previews.Click += delegate { SetPreviews(!_dimPreviews); };
+        menu.Items.Add(previews);
+
         var cap = new ToolStripMenuItem("Include in screen captures");
         cap.Click += delegate
         {
@@ -1331,6 +1403,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         {
             TargetRegistry.ForgetAll();
             _tracks.Clear();
+            _previews.Forget();
             foreach (var s in _slots) s.Release();
             Sync(true);
             // Same artwork as the state balloon: two notifications from the
@@ -1355,6 +1428,8 @@ internal sealed class AbodeNvContext : ApplicationContext
             _miTargets.Text = TargetsSuffix();
             _miRegion.Enabled = _adapters.Count > 0;
             _miStrength.Text = TrayState.StrengthItem(_strength);
+            previews.Text = PreviewsText();
+            previews.Checked = _dimPreviews;
             cap.Checked = _visibleInCaptures;
         };
 
@@ -1420,6 +1495,21 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var d in _detected) seen.Add(d.Adapter.Id);
         running = seen.Count;
         return TrayState.TargetsItem(on, running);
+    }
+
+    /// <summary>The item names the products it works in, as they are called under
+    /// Targets.</summary>
+    private string PreviewsText()
+    {
+        var names = new List<string>();
+        bool selected = false;
+        foreach (var t in Alphabetical())
+        {
+            if (t.DialogClass == null) continue;
+            names.Add(t.ShortName);
+            selected |= ProductOn(t);
+        }
+        return TrayState.PreviewsItem(string.Join(", ", names.ToArray()), selected);
     }
 
     private void BuildTargetsMenu()
@@ -1702,7 +1792,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         if (_schedule.Active)
             sb.AppendLine("                           " + _schedule.Status(DateTime.Now));
         sb.AppendLine("    z-order mode requested " + _wantZmode);
-        sb.AppendLine("    overlays in use        " + _liveOverlays + " of " + _slots.Count + " in the pool");
+        sb.AppendLine("    overlays in use        " + _liveOverlays + " on document views and " + _livePreviews +
+                      " on previews in dialogs, of " + _slots.Count + " in the pool");
         sb.AppendLine("    overlays rebuilt       " + _rebuiltSlots + " (owner window destroyed under us)");
         sb.AppendLine("    owner links refused    " + _linkRefusals +
                       (_lastRefusal == null ? "" : " (last: " + _lastRefusal + ")"));
@@ -1754,6 +1845,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // that the frame has refused the link, and that clicks may flicker.
                 _wantZmode == "owned" && s.InUse && s.OwnedTo != s.Frame ? "above" : _wantZmode,
                 s.OwnedTo.ToInt64(), s.Alive ? Native.RectOf(s.Hwnd).ToString() : "(dead)"));
+
+        sb.Append(_previews.Describe(_dimPreviews));
 
         sb.AppendLine("    hotkeys");
         sb.Append(_hotkeys.Summary());
@@ -1901,6 +1994,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 else if (a.StartsWith("--mode=")) _mode = a.Substring(7).ToLowerInvariant();
                 else if (a.StartsWith("--zmode=")) _wantZmode = a.Substring(8).ToLowerInvariant();
                 else if (a.StartsWith("--capture=")) _visibleInCaptures = a.Substring(10) != "exclude";
+                else if (a == "--previews=on") _dimPreviews = true;
+                else if (a == "--previews=off") _dimPreviews = false;
                 else if (a.StartsWith("--schedule="))
                 {
                     // A malformed range keeps the stored schedule rather than
@@ -1960,6 +2055,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         _enabled = Config.Bool("enabled", _enabled);
         _schedule = NightSchedule.Load();
         _visibleInCaptures = Config.Bool("captures", _visibleInCaptures);
+        _dimPreviews = ProductPrefs.DimPreviews;
         _wantZmode = Config.Str("zmode", _wantZmode).ToLowerInvariant();
 
         foreach (var t in _adapters)
@@ -1983,6 +2079,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         live["mode"] = _mode;
         live["enabled"] = _enabled ? "1" : "0";
         live["captures"] = _visibleInCaptures ? "1" : "0";
+        live[ProductPrefs.PreviewsKey] = _dimPreviews ? "1" : "0";
         live["zmode"] = _wantZmode;
         foreach (var t in _adapters)
         {
@@ -2023,6 +2120,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var h in _hooks) Native.UnhookWinEvent(h);
         foreach (var h in _procHooks.Values) Native.UnhookWinEvent(h);
         _hooks.Clear(); _procHooks.Clear();
+        _previews.Dispose();
         _hotkeys.Dispose();
         _tray.Visible = false; _tray.Dispose();
         foreach (var s in _slots) s.Destroy();
@@ -2433,6 +2531,7 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
   AbodeNightView.exe --region=canvas     canvas only, for every product
   AbodeNightView.exe --region.photoshop=document
   AbodeNightView.exe --products=indesign,illustrator
+  AbodeNightView.exe --previews=off      leave the previews in Photoshop's dialogs alone
   AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
   AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
   AbodeNightView.exe --pid=1234          track one process only
@@ -2457,9 +2556,11 @@ program on the machine, and no combination is free of AltGr, free inside Adobe,
 and present on every keyboard at once. Set your own in tray icon > Shortcuts,
 or as hotkey.* in the .ini.
 
-The document is never touched. Abode Night View only reads window geometry and
-paints its own windows; it never opens, scripts, or sends a message to Adobe.
-Disable it for color-critical visual judgment.
+The document is never touched. Abode Night View reads window geometry and paints
+its own windows; it never opens, scripts, or sends a message to Adobe. To find the
+preview in an open Photoshop dialog, it looks at the picture of that dialog, in
+memory only: nothing of it is kept, written, or sent. --previews=off, or the tray,
+switches that off. Disable the dimming for color-critical visual judgment.
 ";
 
     [STAThread]

@@ -16,7 +16,9 @@
 //  which Adobe process was found and where it lives, the window handles and
 //  rectangles Abode Night View resolved, and which optional Windows APIs this
 //  machine actually has. No document names, no file contents, no identifiers, no
-//  window titles from anything other than the target application's frame.
+//  window titles from anything other than the target application's frame. From
+//  the running program, also what it found in dialogs: classes, rectangles, the
+//  background color, and shares in percent (PreviewWatch.Describe).
 //
 //      AbodeNightView.exe --version
 //      AbodeNightView.exe --diagnostics       print, and write the report beside the .ini

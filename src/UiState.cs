@@ -266,6 +266,17 @@ internal static class TrayState
                              (int)Math.Round(255 * (1.0 - strength / 100.0)));
     }
 
+    /// <summary>
+    /// The item that switches the dimming of previews on and off: "Dim previews in
+    /// dialogs (Photoshop)". The parenthesis names the products it works in, because
+    /// a bare promise would be broken in the dialogs of every other one. If none of
+    /// them is selected, the tick has no effect, and the item says why.
+    /// </summary>
+    public static string PreviewsItem(string products, bool selected)
+    {
+        return Labeled("Dim previews in dialogs", products, selected ? null : "not selected");
+    }
+
     public static string TargetsItem(int selected, int running)
     {
         return Labeled("Targets", string.Format(CultureInfo.InvariantCulture,

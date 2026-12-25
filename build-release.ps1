@@ -313,6 +313,34 @@ foreach ($needed in 'Abode Night View: [OFF]', 'Abode Night View: [ON] | {0}%', 
 }
 Write-Host "  switched off, the hover and the notification carry no strength" -ForegroundColor DarkGray
 
+# The previews in dialogs: the switch, and what is promised about it.
+foreach ($needed in 'Dim previews in dialogs', '--previews=off', 'no dialog is looked at') {
+    if (-not $text.Contains($needed)) { throw "expected string missing from the binary: '$needed'" }
+}
+
+# Two promises that nothing would notice being broken, so they are looked for in
+# the source: the program sends no message to anybody's window, and only two files
+# look at pixels. DialogPicture.cs copies the picture of one dialog, and
+# Verify_Overlay.cs photographs the screen when it is asked to by --verify,
+# --baseline, or --shot.
+$devOnly = 'Audit.cs', 'AuditPreviews.cs', 'Harness.cs', 'MadeUpDialogs.cs', 'SelfTest.cs',
+           'TestTarget.cs', 'ProtoA_HwndInspector.cs', 'Transfer_Curve.cs', 'VerifyMain.cs'
+$shipped = Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' |
+           Where-Object { $devOnly -notcontains $_.Name }
+$code = $shipped | Select-String -CaseSensitive -Pattern '.' | Where-Object { $_.Line -notmatch '^\s*//' }
+$senders = $code | Where-Object { $_.Line -cmatch
+    '\b(SendMessage|PostMessage|PostThreadMessage|SendNotifyMessage|PrintWindow|SendInput|WM_GETOBJECT|AccessibleObjectFrom|AutomationElement)' }
+if ($senders) {
+    throw ("the shipped source sends a message to a window: " +
+           (($senders | ForEach-Object { "{0}:{1}" -f $_.Filename, $_.LineNumber }) -join ', '))
+}
+$readers = @($code | Where-Object { $_.Line -cmatch '\b(GetDC|GetWindowDC|GetDCEx|BitBlt|StretchBlt|CopyFromScreen)\s*\(' } |
+             ForEach-Object { $_.Filename } | Sort-Object -Unique)
+if (($readers -join ' ') -ne 'DialogPicture.cs Verify_Overlay.cs') {
+    throw "pixels are looked at outside DialogPicture.cs and Verify_Overlay.cs: $($readers -join ', ')"
+}
+Write-Host "  only DialogPicture.cs looks at a dialog, and no message is sent" -ForegroundColor DarkGray
+
 # 4c. License and provenance.
 #
 # The GPL asks a program to be able to show its notice. Shipping a binary that

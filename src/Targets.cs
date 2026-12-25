@@ -218,6 +218,17 @@ internal abstract class AdobeTarget
     public virtual IntPtr Document(IntPtr viewport) { return viewport; }
 
     /// <summary>
+    /// The window class of this product's dialogs, if the previews in them are to be
+    /// dimmed. Null means that they are left alone and never looked into, which is
+    /// the answer for every product whose dialogs nobody has examined yet.
+    /// </summary>
+    public virtual string DialogClass { get { return null; } }
+
+    /// <summary>Whether a top-level window of that class is a dialog, by its
+    /// styles.</summary>
+    public virtual bool IsDialog(uint style, uint exStyle) { return true; }
+
+    /// <summary>
     /// Why this frame is or is not being dimmed, for a frame already matched to
     /// this adapter.
     ///
@@ -462,6 +473,15 @@ internal sealed class DetectedFrame
     }
 }
 
+/// <summary>An open dialog of a recognized product.</summary>
+internal sealed class DetectedDialog
+{
+    public AdobeTarget Adapter;
+    public IntPtr Hwnd;
+    public uint Pid;
+    public string Label;            // of the product; never the dialog's own title
+}
+
 // ---------------------------------------------------------------------------
 //  The registry and the discovery pass
 // ---------------------------------------------------------------------------
@@ -607,7 +627,10 @@ internal static class TargetRegistry
     /// A process name check is still applied, so a third-party window that happens
     /// to register the class "illustrator" cannot be mistaken for Illustrator.
     /// </summary>
-    public static List<DetectedFrame> Discover(IEnumerable<AdobeTarget> adapters)
+    /// <param name="dialogs">Gets the open dialogs of the same products, in the same
+    /// pass. Null when nobody wants to know.</param>
+    public static List<DetectedFrame> Discover(IEnumerable<AdobeTarget> adapters,
+                                               List<DetectedDialog> dialogs = null)
     {
         var wanted = new List<AdobeTarget>(adapters);
         var result = new List<DetectedFrame>();
@@ -618,6 +641,13 @@ internal static class TargetRegistry
             if (!Native.IsWindowVisible(h)) return true;
             string cls = Native.ClassOf(h);
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
+
+            if (dialogs != null)
+                foreach (var t in wanted)
+                {
+                    DetectedDialog d = AsDialog(h, cls, pid, t);
+                    if (d != null) { dialogs.Add(d); return true; }
+                }
 
             AdobeTarget hit = null;
             foreach (var t in wanted)
@@ -646,6 +676,17 @@ internal static class TargetRegistry
         }, IntPtr.Zero);
 
         return result;
+    }
+
+    /// <summary>The window as a dialog of this product, or null.</summary>
+    public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t)
+    {
+        if (t.DialogClass == null || !t.DialogClass.Equals(cls, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!t.OwnsProcess(NameOf(pid))) return null;
+        uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
+        uint exStyle = (uint)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE).ToInt64();
+        if (!t.IsDialog(style, exStyle)) return null;
+        return new DetectedDialog { Adapter = t, Hwnd = h, Pid = pid, Label = VersionOf(pid)[0] ?? t.Family };
     }
 
     // -------------------------------------------------------------- survey --
@@ -936,7 +977,12 @@ internal static class TargetRegistry
 // ---------------------------------------------------------------------------
 internal sealed class PhotoshopTarget : OwlTarget
 {
-    public PhotoshopTarget() : base("photoshop", "Adobe Photoshop", "Photoshop", "Photoshop") { }
+    public PhotoshopTarget() : this("photoshop", "Adobe Photoshop", "Photoshop", "Photoshop") { }
+
+    /// <summary>The same rules for a window that only looks like Photoshop. See
+    /// GenericTarget.Parse.</summary>
+    public PhotoshopTarget(string id, string family, string proc, string frameClass)
+        : base(id, family, proc, frameClass) { }
 
     /// <summary>
     /// Off unless the user asks for it. Not because it does not work -- it works
@@ -961,6 +1007,19 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// canvas/pasteboard split is not a distinct window the way rulers are.
     /// </summary>
     public override string DefaultRegion { get { return Region.Document; } }
+
+    /// <summary>
+    /// Photoshop's dialogs are top-level windows of the class PSFloatC with a title
+    /// bar, owned by the application frame, with one PSViewC that fills them and has
+    /// the controls as its children. The preview is painted into that view.
+    /// Without a title bar, a PSFloatC is one of the small pickers for gradients,
+    /// patterns, and contours, which stay as they are. The panels are OWL windows.
+    /// Recorded in Photoshop 2027.
+    /// </summary>
+    public override string DialogClass { get { return "PSFloatC"; } }
+
+    public override bool IsDialog(uint style, uint exStyle)
+    { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
 }
 
 // ---------------------------------------------------------------------------
@@ -981,10 +1040,11 @@ internal sealed class GenericTarget : AdobeTarget
     { _id = id; _family = family; _proc = proc; _frameClass = frameClass; }
 
     /// <summary>
-    /// Parse an --adapter= value: id:Family:process:frameclass[:owl].
+    /// Parse an --adapter= value: id:Family:process:frameclass[:owl|:photoshop].
     /// With the optional trailing "owl" the result is a real OwlTarget, so the
     /// harness exercises the SAME viewport validation the Adobe products use
-    /// rather than a stand-in that always says yes. Returns null if malformed.
+    /// rather than a stand-in that always says yes. With "photoshop" it is a real
+    /// PhotoshopTarget, which knows its dialogs as well. Returns null if malformed.
     /// </summary>
     public static AdobeTarget Parse(string spec)
     {
@@ -994,6 +1054,8 @@ internal sealed class GenericTarget : AdobeTarget
         for (int i = 0; i < 4; i++) if (p[i].Length == 0) return null;
         if (p.Length >= 5 && p[4].Equals("owl", StringComparison.OrdinalIgnoreCase))
             return new OwlTarget(p[0], p[1], p[2], p[3]);
+        if (p.Length >= 5 && p[4].Equals("photoshop", StringComparison.OrdinalIgnoreCase))
+            return new PhotoshopTarget(p[0], p[1], p[2], p[3]);
         return new GenericTarget(p[0], p[1], p[2], p[3]);
     }
 

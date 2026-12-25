@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vixen420
+//
+// Abode Night View is free software: you may redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option) any
+// later version. It comes with ABSOLUTELY NO WARRANTY. See the file LICENSE, or
+// <https://www.gnu.org/licenses/>, for the full text.
+
+// ============================================================================
+//  Abode Night View - the open dialogs, and the previews covered in them
+// ----------------------------------------------------------------------------
+//  Follows the dialogs of the ticked products from the moment they appear to the
+//  moment they are gone, and says which rectangles in them are to be dimmed. The
+//  overlays themselves belong to AbodeNvContext, which treats a dialog like one
+//  more window with viewports: the same pool, the same owner link, the same rules
+//  for the z-order. Only the owner is the dialog, not the application frame. A
+//  click into the dialog raises it over everything the frame owns, and what the
+//  dialog owns comes along.
+//
+//  With no dialog open, nothing runs here: no timer, no thread, no buffer.
+//
+//  Which thread
+//      Everything is on the thread that owns the window hooks and the overlays,
+//      except reading a dialog's picture and searching it, which is done on a
+//      worker thread, one dialog at a time. Windows makes the application wait for
+//      our thread when it re-orders a window that owns one of ours, so that thread
+//      must never be busy for long.
+//
+//  How a dialog can go
+//      closed or hidden        the window event uncovers it at once; should that
+//                              be lost, the timer notices within 30 ms. Windows does
+//                              not do it: it leaves the overlay where it is, visible
+//                              and without an owner (measured on Windows 10 and 11)
+//      its program ends        the same
+//      its program hangs       Windows puts a picture of the window in its place,
+//                              which can be moved away while the window itself
+//                              cannot. It counts as closed until the program
+//                              answers again
+//      minimized with its frame, or on another virtual desktop      uncovered
+//      its product unticked, the program or the previews switched off, by hand or
+//      by the clock            Clear()
+//      the displays change     Clear(), and followed again from the start
+//      while it is being read  the result is thrown away
+// ============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+internal sealed class PreviewWatch : IDisposable
+{
+    /// <summary>Of the timer, while a dialog is open. Windows makes about 30 of
+    /// it.</summary>
+    private const int TickMs = 20;
+
+    /// <summary>Nothing larger is read: that is not a dialog but a place to work
+    /// in.</summary>
+    private const int MostPixels = 8000000;
+
+    /// <summary>And no smaller array is used. The garbage collector moves small ones,
+    /// and leaves behind what was in them.</summary>
+    private const int FewestPixels = 100000;
+
+    private const int MostRemembered = 64, MostNotes = 20;
+
+    private sealed class OpenDialog
+    {
+        /// <summary>The same record a document window has, so that the overlays on
+        /// both are placed by the same code.</summary>
+        public readonly FrameTrack Track = new FrameTrack();
+
+        public string Class;
+        public DialogCovers Covers;
+        public Native.RECT Client;
+        public List<DialogControl> Controls;
+        public int Dpi;
+
+        public int OpenedAt;
+        public int DueAt;               // the next look
+        public bool Touched;            // something in it has moved, appeared, or gone
+        public Note Note;
+    }
+
+    /// <summary>What the report says about one dialog. No title, no text of a
+    /// control, nothing of the picture but numbers.</summary>
+    private sealed class Note
+    {
+        public string Shape, Product, Class;
+        public int W, H, Dpi, Controls, Looks, Longest;
+        public DateTime Last;
+        public PreviewReading Found;
+        public List<Native.RECT> Covered = new List<Native.RECT>();
+    }
+
+    private readonly Action _changed;
+    private readonly SynchronizationContext _here = new WindowsFormsSynchronizationContext();
+    private readonly System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer { Interval = TickMs };
+
+    private readonly Dictionary<IntPtr, OpenDialog> _open = new Dictionary<IntPtr, OpenDialog>();
+
+    /// <summary>Where the pictures were in a dialog of a certain shape, for as long as
+    /// this program runs. The newest shape is last.</summary>
+    private readonly List<KeyValuePair<string, List<Native.RECT>>> _remembered =
+        new List<KeyValuePair<string, List<Native.RECT>>>();
+
+    private readonly List<Note> _notes = new List<Note>();      // the newest first
+    private int _dialogs, _looks, _longest;
+
+    private bool _looking, _disposed;
+    private int[] _px;
+
+    /// <param name="changed">Called, on this thread, when other rectangles are to be
+    /// dimmed than before.</param>
+    public PreviewWatch(Action changed)
+    {
+        _changed = changed;
+        _timer.Tick += OnTick;
+    }
+
+    // ---------------------------------------------------- what is open now
+
+    /// <summary>These are all the dialogs on the screen. The caller places the
+    /// overlays afterward.</summary>
+    public void Follow(List<DetectedDialog> dialogs)
+    {
+        if (_open.Count > 0)
+            foreach (IntPtr h in new List<IntPtr>(_open.Keys))
+                if (!dialogs.Exists(d => d.Hwnd == h)) Closed(h);
+        foreach (var d in dialogs) Opened(d);
+    }
+
+    /// <summary>
+    /// A dialog has appeared. If one of its shape has been seen before, it is covered
+    /// from here on. The caller places the overlays afterward.
+    ///
+    /// Its picture is not looked at yet. In this moment that would nearly always be
+    /// what lies under the dialog, because it has not drawn itself.
+    /// </summary>
+    public void Opened(DetectedDialog found)
+    {
+        if (_open.ContainsKey(found.Hwnd) || !Shown(found.Hwnd)) return;
+        uint style = (uint)Native.GetWindowLongPtrW(found.Hwnd, Native.GWL_STYLE).ToInt64();
+        var d = new OpenDialog { Class = Native.ClassOf(found.Hwnd) };
+        d.Track.Adapter = found.Adapter; d.Track.Frame = found.Hwnd; d.Track.Pid = found.Pid;
+        d.Track.Label = found.Label + " (dialog)";
+        d.OpenedAt = Environment.TickCount;
+        d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, d.OpenedAt);
+        _open[found.Hwnd] = d;
+        _dialogs++;
+        _timer.Start();
+        Layout(d);
+        d.DueAt = unchecked(Environment.TickCount + DialogCovers.SoonMs);
+    }
+
+    /// <summary>A window has closed or has been hidden. True if it was a dialog that
+    /// is followed: whatever lies on it has to go now.</summary>
+    public bool Closed(IntPtr window)
+    {
+        if (!_open.Remove(window)) return false;
+        if (_open.Count == 0) Idle();
+        return true;
+    }
+
+    public bool IsOpen(IntPtr window) { return _open.ContainsKey(window); }
+
+    /// <summary>Something inside a window has moved, appeared, or gone. If that window
+    /// is an open dialog, it may have another layout now.</summary>
+    public void Touched(IntPtr window)
+    {
+        if (_open.Count == 0) return;
+        OpenDialog d;
+        if (_open.TryGetValue(Native.GetAncestor(window, Native.GA_ROOT), out d)) d.Touched = true;
+    }
+
+    /// <summary>Follow no dialog any more. What is remembered of them stays.</summary>
+    public void Clear()
+    {
+        _open.Clear();
+        Idle();
+    }
+
+    /// <summary>Start over, as after a fresh start of the program.</summary>
+    public void Forget()
+    {
+        Clear();
+        _remembered.Clear();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Clear();
+        _timer.Dispose();
+    }
+
+    private void Idle()
+    {
+        _timer.Stop();
+        if (!_looking) _px = null;
+    }
+
+    private static bool Shown(IntPtr h)
+    { return Native.IsWindow(h) && Native.IsWindowVisible(h) && !Native.IsIconic(h) && !Native.IsHungAppWindow(h); }
+
+    /// <summary>
+    /// The rectangles to be dimmed, in screen coordinates, each with a number that
+    /// stays the same for as long as the same picture is covered.
+    /// </summary>
+    public void AddTo(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> ids)
+    {
+        foreach (var d in _open.Values)
+        {
+            IntPtr h = d.Track.Frame;
+            if (!Shown(h) || Native.IsCloaked(h)) continue;
+            Native.RECT client = Native.ClientRectOnScreen(h);
+            if (client.IsEmpty) continue;
+            if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) d.Touched = true;
+
+            foreach (var c in d.Covers.Covers)
+            {
+                var r = new Native.RECT
+                {
+                    Left = client.Left + Math.Max(0, c.Rect.Left), Top = client.Top + Math.Max(0, c.Rect.Top),
+                    Right = Math.Min(client.Right, client.Left + c.Rect.Right),
+                    Bottom = Math.Min(client.Bottom, client.Top + c.Rect.Bottom),
+                };
+                if (r.IsEmpty) continue;
+                wanted.Add(new KeyValuePair<FrameTrack, Native.RECT>(d.Track, r));
+                ids.Add(new IntPtr(c.Id));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- looking
+
+    private void OnTick(object sender, EventArgs e)
+    {
+        bool changed = false;
+        int now = Environment.TickCount;
+        OpenDialog next = null;
+        foreach (var d in new List<OpenDialog>(_open.Values))
+        {
+            IntPtr h = d.Track.Frame;
+            if (!Shown(h)) { Closed(h); changed = true; continue; }
+            if (d.Touched)
+            {
+                d.Touched = false;
+                if (Layout(d)) { changed = true; d.DueAt = now; }
+            }
+            if (Native.IsCloaked(h)) continue;                         // on another virtual desktop
+            if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;
+        }
+        if (next != null && !_looking && unchecked(now - next.DueAt) >= 0) changed |= Look(next);
+        if (changed) _changed();
+    }
+
+    /// <summary>
+    /// See which layout the dialog has now.
+    /// </summary>
+    /// <returns>True when it is another one than before. What is covered may have
+    /// changed with it.</returns>
+    private bool Layout(OpenDialog d)
+    {
+        IntPtr h = d.Track.Frame;
+        Native.RECT client = Native.ClientRectOnScreen(h);
+        if (client.IsEmpty) return false;
+        int dpi = (int)Native.DpiOf(h);
+        var controls = new List<DialogControl>();
+        var parts = new List<string>();
+        foreach (IntPtr c in Native.Descendants(h))
+        {
+            if (!Native.IsWindowVisible(c)) continue;
+            string cls = Native.ClassOf(c);
+            Native.RECT r = Native.RectOf(c);
+            if (r.IsEmpty || !IsControl(c, cls, r, dpi)) continue;
+            r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
+            controls.Add(new DialogControl { Rect = r, ScrollBar = cls.Equals("ScrollBar", StringComparison.OrdinalIgnoreCase) });
+            parts.Add(cls + " " + r);
+        }
+        // Moved in the meantime: the rectangles do not belong together.
+        if (!Native.ClientRectOnScreen(h).Same(client)) { d.Touched = true; return false; }
+
+        parts.Sort(StringComparer.Ordinal);
+        string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
+                       string.Join("; ", parts.ToArray());
+        d.Client = client; d.Controls = controls; d.Dpi = dpi;
+
+        int now = Environment.TickCount;
+        d.Covers.Resize(client.W, client.H, now);
+        bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
+        if (d.Note == null) d.Note = NoteFor(shape);
+        d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
+        d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi; d.Note.Controls = controls.Count;
+        return other;
+    }
+
+    /// <summary>
+    /// Is this window one of Windows' own controls? What such a one shows is not a
+    /// preview. The exceptions are not really controls: the outline of a group, and
+    /// a static text so large that something is painted on it.
+    /// </summary>
+    private static bool IsControl(IntPtr h, string cls, Native.RECT r, int dpi)
+    {
+        uint type = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64() & 0x1F;
+        switch (cls.ToLowerInvariant())
+        {
+            case "button": return (type & 0xF) != 7;                       // BS_GROUPBOX
+            case "static":
+                int large = PreviewFinder.SmallSide * dpi / 96;
+                return !(type >= 7 && type <= 9 || type == 0x12) &&        // SS_BLACKFRAME to SS_WHITEFRAME, SS_ETCHEDFRAME
+                       !(r.W >= large && r.H >= large);
+            case "edit": case "combobox": case "comboboxex32": case "scrollbar": case "listbox":
+            case "syslistview32": case "systreeview32": case "msctls_trackbar32": case "msctls_updown32":
+            case "msctls_progress32": case "richedit20w": case "richedit50w": case "syslink":
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Look at a dialog: at its layout now, and at its picture on the worker thread,
+    /// unless that one is still busy with another dialog.
+    /// </summary>
+    /// <returns>True when what is covered may have changed already.</returns>
+    private bool Look(OpenDialog d)
+    {
+        bool changed = Layout(d);
+        int now = Environment.TickCount;
+        d.DueAt = unchecked(now + DialogCovers.SoonMs);                // unless a look says otherwise
+        if (d.Controls == null || _looking) return changed;
+
+        IntPtr h = d.Track.Frame;
+        bool isNew = unchecked(now - d.OpenedAt) < DialogCovers.UndrawnMs;
+        if (isNew && IsToBePainted(h)) return changed;
+        int w = d.Client.W, height = d.Client.H, dpi = d.Dpi;
+        string cannot = Native.IsStretched(h) ? "scaled by Windows, so that its picture has another size"
+                      : (long)w * height > MostPixels ? "too large for a dialog" : null;
+        if (cannot != null)
+        {
+            d.Note.Found = new PreviewReading { Failure = cannot };
+            d.Note.Last = DateTime.Now;
+            d.DueAt = unchecked(now + DialogCovers.SeldomMs);
+            return changed;
+        }
+
+        _looking = true;
+        if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];
+        int[] px = _px;
+        uint pid = d.Track.Pid;
+        string shape = d.Covers.Shape;
+        List<DialogControl> controls = d.Controls;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            var took = System.Diagnostics.Stopwatch.StartNew();
+            PreviewReading found;
+            try
+            {
+                string failure = DialogPicture.Read(h, pid, w, height, px);
+                found = failure != null ? new PreviewReading { Failure = failure }
+                                        : PreviewFinder.Find(px, w, height, controls, dpi, isNew);
+            }
+            catch (Exception e) { found = new PreviewReading { Failure = "the search failed: " + e.GetType().Name }; }
+            finally { Array.Clear(px, 0, w * height); }                // the picture has done its work
+            took.Stop();
+            try
+            {
+                _here.Post(delegate { _looking = false; Took(d, shape, found, (int)took.ElapsedMilliseconds); }, null);
+            }
+            catch (Exception) { }                                      // the program is exiting
+        });
+        return changed;
+    }
+
+    /// <summary>
+    /// Has the application yet to paint this dialog, or the view in it? A new dialog
+    /// is not looked at before that. There would be nothing of its own to see, and a
+    /// look would not even be without consequence: the first one to touch the
+    /// picture of a window makes Windows fill it with what is under it on the
+    /// screen, where it had been blank until then.
+    /// </summary>
+    private static bool IsToBePainted(IntPtr dialog)
+    {
+        if (Native.GetUpdateRect(dialog, IntPtr.Zero, false)) return true;
+        for (IntPtr h = Native.GetWindow(dialog, Native.GW_CHILD); h != IntPtr.Zero; h = Native.GetWindow(h, Native.GW_HWNDNEXT))
+            if (Native.IsWindowVisible(h) && Native.GetUpdateRect(h, IntPtr.Zero, false)) return true;
+        return false;
+    }
+
+    /// <summary>A look has come back, perhaps to a dialog that has closed, been
+    /// resized, or been replaced in the meantime. Then it is worth nothing.</summary>
+    private void Took(OpenDialog d, string shape, PreviewReading found, int ms)
+    {
+        if (_disposed) return;
+        _looks++; _longest = Math.Max(_longest, ms);
+        if (_open.Count == 0) Idle();
+        OpenDialog still;
+        if (!_open.TryGetValue(d.Track.Frame, out still) || still != d) return;
+
+        int now = Environment.TickCount;
+        bool changed = false;
+        if (shape == d.Covers.Shape)
+        {
+            string before = Signature(d.Covers);
+            d.Covers.Take(found, now);
+            changed = Signature(d.Covers) != before;
+            if (d.Covers.Settled) Remember(shape, d.Covers);
+
+            Note n = d.Note;
+            n.Looks++; n.Longest = Math.Max(n.Longest, ms); n.Last = DateTime.Now; n.Found = found;
+            n.Covered.Clear();
+            foreach (var c in d.Covers.Covers) n.Covered.Add(c.Rect);
+        }
+        d.DueAt = unchecked(now + d.Covers.Pause(now, ms));
+        if (changed) _changed();
+    }
+
+    private static string Signature(DialogCovers covers)
+    {
+        var sb = new StringBuilder();
+        foreach (var c in covers.Covers) sb.Append(c.Id).Append(' ').Append(c.Rect.ToString()).Append(';');
+        return sb.ToString();
+    }
+
+    // -------------------------------------------------------------- memory
+
+    private List<Native.RECT> Remembered(string shape)
+    {
+        foreach (var kv in _remembered) if (kv.Key == shape) return kv.Value;
+        return null;
+    }
+
+    private void Remember(string shape, DialogCovers covers)
+    {
+        var rects = new List<Native.RECT>();
+        foreach (var c in covers.Covers) if (c.Found && !c.Moved && !c.MissingSince.HasValue) rects.Add(c.Rect);
+        if (rects.Count == 0 && covers.Covers.Count > 0) return;       // not known yet
+        _remembered.RemoveAll(kv => kv.Key == shape);
+        if (rects.Count == 0) return;
+        _remembered.Add(new KeyValuePair<string, List<Native.RECT>>(shape, rects));
+        if (_remembered.Count > MostRemembered) _remembered.RemoveAt(0);
+    }
+
+    // -------------------------------------------------------------- report
+
+    /// <summary>One note per dialog that was opened, or per shape when the same one
+    /// is opened again. A dialog that is resized stays one note.</summary>
+    private Note NoteFor(string shape)
+    {
+        Note n = _notes.Find(x => x.Shape == shape) ?? new Note();
+        _notes.Remove(n);
+        _notes.Insert(0, n);
+        if (_notes.Count > MostNotes) _notes.RemoveAt(_notes.Count - 1);
+        return n;
+    }
+
+    /// <summary>
+    /// The part of the live report that says why a preview was dimmed, or was not.
+    /// It has to be enough to find that out from afar, and it goes to a public
+    /// issue: classes, rectangles, colors of the background, and shares in percent.
+    /// </summary>
+    public string Describe(bool on)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("    previews in dialogs    " + (on ? "on" : "off (no dialog is looked at)") + "; " +
+                      Wording.Count(_dialogs, "dialog", "dialogs") + " so far, " + Wording.Count(_looks, "look", "looks") +
+                      (_looks == 0 ? "" : ", the longest " + _longest + " ms"));
+        foreach (var n in _notes)
+        {
+            string dialog = string.Format(CultureInfo.InvariantCulture, "      {0} {1} {2}x{3}, dpi {4}, {5}",
+                n.Product, n.Class, n.W, n.H, n.Dpi, Wording.Count(n.Controls, "visible control", "visible controls"));
+            if (n.Found == null) { sb.AppendLine(dialog + "; not looked at yet, or closed before that"); continue; }
+            sb.AppendLine(dialog + string.Format(CultureInfo.InvariantCulture, "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}",
+                Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last));
+            sb.AppendLine(n.Found.BackgroundShare == 0 ? "        background unknown" : string.Format(
+                CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} controls seen",
+                n.Found.Background >> 16, n.Found.Background >> 8 & 255, n.Found.Background & 255, n.Found.BackgroundShare,
+                n.Found.ControlsSeen));
+            if (n.Found.Failure != null) sb.AppendLine("        NOT SEARCHED: " + n.Found.Failure);
+            else if (n.Found.Candidates.Count == 0) sb.AppendLine("        nothing of the size of a preview in it");
+            foreach (var c in n.Found.Candidates)
+            {
+                bool dimmed = false;
+                foreach (var r in n.Covered) if (DialogCovers.SamePlace(r, c.Rect)) dimmed = true;
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} bright {1,3} %  {2}",
+                    c.Rect, c.Bright, !dimmed ? c.Kind == PreviewKind.Picture ? "a picture, not dimmed yet" : c.Reason
+                                              : c.Kind == PreviewKind.Picture ? "DIMMED: a picture" : "DIMMED: a picture a moment ago"));
+                sb.AppendLine("                           " + c.Numbers);
+            }
+        }
+        return sb.ToString();
+    }
+}
