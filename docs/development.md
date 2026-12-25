@@ -63,17 +63,22 @@ logs every transition with a duration, and reports count / median / p95 / p99 / 
 Development-tree tools:
 
 ```powershell
-.\Audit.exe               # mechanical checks against windows it owns: 59 on
-                          #   three monitors, fewer on one
-.\Audit.exe --selftest    # 406 checks: hotkeys, settings, migration, adapters,
-                          #   the schedule, the notification, restart state,
-                          #   dialog layout, text measurement, text spacing,
-                          #   and the license notice
+.\Audit.exe               # mechanical checks against windows it owns: 112 on
+                          #   one monitor, more on several
+.\Audit.exe --windows-only     # without what reads the screen or needs the
+                               #   foreground
+.\Audit.exe --previews-only    # only the previews in dialogs
+.\Audit.exe --selftest    # 511 checks: hotkeys, settings, migration, adapters,
+                          #   the schedule, finding previews, the notification,
+                          #   restart state, dialog layout, text measurement,
+                          #   text spacing, and the license notice
 .\ProtoA.exe dump --proc=Illustrator
 .\Transfer.exe off.png on.png
 ```
 
-*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies — so geometry, photometry, ownership, input transparency, lifecycle, and the whole multi-target state machine are measured on demand rather than when the canvas happens to be unobstructed.
+*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and dialogs with the classes and controls of Photoshop's — so geometry, photometry, ownership, input transparency, lifecycle, the whole multi-target state machine, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
+
+Without a switch, it takes over the desktop for about a minute and a half: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and starts the program with *--previews=off*, so that no dialog is looked at: on a desktop that is not shown, Windows may answer that with a picture of the one that is.
 
 ---
 
@@ -88,6 +93,8 @@ Idle, five Adobe applications tracked, five overlays live, measured over 60 s ag
 Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full table and methodology in [*measurements/performance.md*](../measurements/performance.md). Both figures were taken on a machine that was also running a game, so treat them as an upper bound rather than a floor.
 
 Tracking is event-driven; the 250 ms timer is a safety net, not the mechanism. There is no capture, no swap chain, and no per-frame work — the overlays are ordinary layered windows and their cost is a blend DWM was already doing.
+
+The previews in dialogs cost nothing while no dialog is open. While one is, looking at it now and then took 0.2 to 0.3 % of one core; see [*measurements/previews.md*](../measurements/previews.md).
 
 ---
 
@@ -113,6 +120,7 @@ Already done, and recorded as **manual visual validation** rather than as a meas
 
 Still outstanding:
 
+- **The previews in Photoshop's own dialogs.** They have only been tried on stand-ins. Open *Image Size*, a blur, *Layer Style*, *Canvas Size*, *Curves*, *Levels*, and the *Color Picker*, move and resize them, close them with *OK*, *Cancel*, *Esc*, and the title bar, and look for a preview that stays bright, for anything else that is dimmed, and above all for a dark rectangle that stays behind. In a dark and in a light interface color, and on a scaled monitor. *Diagnostics...* under the tray icon has the reasons.
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent by construction; 100 % is measured and 125 % has been eyeballed.
 - Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas *discovery* in CPU mode is the one thing the renderer-independence measurement does not cover.
@@ -132,6 +140,12 @@ src/
   UiState.cs              tray text, mode normalization, About and the license
                           notice - pure functions
   Schedule.cs             wall-clock range arithmetic - pure functions
+  Tracking.cs             when to ask again, and how long to wait - pure functions
+  Previews.cs             finding the preview in the picture of a dialog, and
+                          keeping it covered - pure functions
+  DialogPicture.cs        the picture of one dialog, for a moment: the only look
+                          at pixels while the program runs
+  PreviewWatch.cs         the open dialogs, and what is covered in them
   Balloon.cs              the notification, and the artwork on it
   Dialogs.cs              the Schedule and Strength windows, and display scaling
   Hotkeys.cs              parser, manager, live-layout AltGr probe, editor dialog,
@@ -142,9 +156,12 @@ src/
   VerifyMain.cs           entry point for the standalone Verify.exe; the verifier
                           is compiled twice from one source
   AssemblyInfo.cs         assembly and Win32 VERSIONINFO metadata
-  Harness.cs              synthetic Adobe-shaped windows (dev only)
+  Harness.cs              synthetic Adobe-shaped windows and dialogs (dev only)
+  MadeUpDialogs.cs        what those dialogs look like, pixel by pixel (dev only)
   Audit.cs                the mechanical harness (dev only)
-  SelfTest.cs             hotkeys, settings, migration, adapters, schedule (dev only)
+  AuditPreviews.cs        its part about the previews in dialogs (dev only)
+  SelfTest.cs             hotkeys, settings, migration, adapters, schedule,
+                          previews (dev only)
   ProtoA_HwndInspector.cs window hierarchy dumper (dev only)
   Transfer_Curve.cs       per-level transfer function (dev only)
   TestTarget.cs           single controllable target window (dev only)
@@ -156,6 +173,8 @@ experiments/
 measurements/
   magnification-api.md    what the Magnification API actually does
   performance.md          idle and active overhead
+  previews.md             the previews in dialogs: times, costs, and what Windows
+                          does with new, hung, and ownerless windows
   rulers.md               which products dim their rulers, and why
 
 tests/                    document-safety scripts, an InDesign state probe, and

@@ -8,6 +8,7 @@ How the dimming is produced, and how the windows that produce it are found and k
 - [Z-order](#z-order)
 - [Input](#input)
 - [Tracking](#tracking)
+- [Previews in dialogs](#previews-in-dialogs)
 
 ---
 
@@ -110,7 +111,7 @@ Acrobat is a different framework and gets its own adapter: `AcrobatSDIWindow` �
 
 Each overlay is made an **owned window** of its application frame (`SetWindowLongPtr(GWLP_HWNDPARENT)`). Windows then keeps an owned window above its owner and raises the pair together, so activating the application cannot produce even the one-frame gap that chasing the z-order leaves behind. Ownership is not parenting: it does not attach input queues.
 
-The link is also **given back**. It is the only state this program leaves inside another process's window tree, so it is dropped the moment an overlay stops being attached — when the document goes away, and before the window is destroyed at exit. Two reasons, neither cosmetic: Windows destroys a window's owned windows along with the owner, so a pooled spare left owned is a window volunteered for destruction the next time the application quits; and the check that decides whether to re-own asks the window (`GetWindow(GW_OWNER)`) rather than a cached handle, because window handles are recycled and a stale one can match a brand-new frame. *Audit.exe* asserts both halves — that detaching returns the owner to `NULL`, and that reacquiring takes it back rather than silently degrading to `zmode=above`.
+The link is also **given back**. It is the only state this program leaves inside another process's window tree, so it is dropped the moment an overlay stops being attached — when the document goes away, and before the window is destroyed at exit. Two reasons, neither cosmetic: Windows is documented to destroy a window's owned windows along with the owner, so a pooled spare left owned is a window volunteered for destruction the next time the application quits (measured since, one that belongs to another process stays instead, visible and without an owner, which is no better); and the check that decides whether to re-own asks the window (`GetWindow(GW_OWNER)`) rather than a cached handle, because window handles are recycled and a stale one can match a brand-new frame. *Audit.exe* asserts both halves — that detaching returns the owner to `NULL`, and that reacquiring takes it back rather than silently degrading to `zmode=above`.
 
 **A refused link is asked for again.** Windows turns the link down, with error 87, in two cases: the frame has just been closed, or its program runs with administrator rights and Abode Night View does not. Until 1.5.1, one refusal was final. The overlay fell back to chasing the z-order and stayed there for the rest of the session, on every frame it was used for afterward, and each click into the application then showed the bare page until the chase caught up. Recorded in Photoshop on a copy that had been running for four days: 75 bare moments in two and a half minutes of work, up to 260 ms long. A refusal is now remembered for the frame that refused, and that frame is asked again a second later. *--diagnostics* counts the refusals and names the last one. *Audit.exe* produces one on demand, by making the overlay the owner of the frame first, and checks that clicks uncover the page while the link is missing and no longer do once it is back.
 
@@ -139,3 +140,40 @@ One global WinEvent hook (foreground, move/size, minimize) plus **one per tracke
 **An overlay that is on its page stays on it.** When a window or a document appears, the overlays that already cover a viewport are kept there first, and only then does the new viewport get one. In a single pass, the newcomer took the first overlay in the pool, which was the one on another page, and that page was bare until it was given a replacement.
 
 **A view that is gone for a moment is sat out.** An application that rebuilds its document view has none for a few milliseconds, and hiding the overlay on the first failed lookup is a flash. It is kept where it was for four failed lookups, and in any case for half a second. The time matters as much as the count: every window event is a lookup, and moving a window sends dozens of them.
+
+---
+
+## Previews in dialogs
+
+Photoshop paints the preview of a filter, or of *Image Size*, straight into the dialog. There is no window to ask for its rectangle, so this is the one place where the program looks at pixels to find out where an overlay belongs. The dimming itself is what it is everywhere else: a black layered window, blended by DWM. The numbers behind this section are in [*measurements/previews.md*](../measurements/previews.md).
+
+**Which windows.** The adapter names the class and the style of a product's dialogs. For Photoshop, that is `PSFloatC` with a title bar, recorded in Photoshop 2027. Without a title bar, the same class is one of the small pickers for gradients, patterns, and contours, which are left alone. No other adapter names a class, so no dialog of another product is ever looked at.
+
+**What is read.** `GetDC` and `BitBlt` copy the client area of that one window, without a message to the application. `PrintWindow` would ask the application to draw itself, and the accessibility interfaces would call into it. The copy is searched on a worker thread and then overwritten. *src\DialogPicture.cs* is the only code that does this while the program runs; *--verify*, *--baseline*, and *--shot*, which photograph the screen, are commands of their own.
+
+**What counts as a preview.** The background is the most frequent color around the controls and along the edges of the dialog. Whatever is neither background nor under a control, hangs together, and is a solid rectangle of at least 40 by 40 pixels (at 100 % scaling) is a candidate. Small things that touch it, such as a label or a focus ring, are cut off first. A flat box is searched once more, for a small picture on a pasteboard of its own. Of the candidates, these are left alone:
+
+| left alone | how it is told |
+|---|---|
+| a list | a scroll bar at its edge |
+| a group of controls | mostly background inside its frame, or controls on it |
+| a swatch, an icon, a graph | flat colors without white paper; below 100 pixels, whatever has little detail |
+| a color field, a gradient | colors in even steps along straight lines; a blurred picture is as smooth, but bends |
+| a dark picture | less than 3 % of it is brighter than dimmed white |
+| what the graphics card draws | reads as black throughout, so nothing is known about it |
+
+In a light theme, lists and graphs are drawn on white, and nothing tells one without a scroll bar from line art on a page. There, a drawing in flat colors is only taken for a page when it is nearly blank. In doubt, a rectangle stays as it is.
+
+**When.** With no dialog open, nothing runs: no timer, no thread, no buffer. A new dialog is looked at as soon as its application has painted it, 30 ms after it has appeared at the earliest, and again 30 ms later, and covered when two looks agree. After that, the looks become rare, 0.4 s apart at first and 1.5 s later on, unless a control in the dialog appears, moves, or goes. Where the picture was is remembered for as long as the program runs, so that the next dialog of the same shape is covered before it has drawn itself. The shape is the class, the size, the scaling, and the place of every visible control.
+
+**It is not looked at before it has been painted.** Until then, a new window is blank, and whoever touches its picture first makes Windows fill it with what lies under it on the screen. That is a document, not the dialog, and it is there for all to see. `GetUpdateRect` says, without a message, whether the application has yet to paint the dialog or the view in it.
+
+**And it is not searched before its controls can be seen.** An application can take its time between saying that it has painted and painting, and a white page under a dialog is large, solid, and bright, just like a preview. So in its first two seconds, a dialog is searched only once four fifths of its controls show in the picture, each with one even color around it, and at least half of them on the background. After that, it is searched in any case, because there are dialogs whose controls hardly show; and should the background change between two looks, what was found before it did has to be found again.
+
+**Once covered, it stays covered**, for as long as something fills its place, dark or not. A place that is empty is waited for, for 1.5 s, because a preview is erased before it is drawn anew. A dialog that is resized by hand stretches the overlay along with it until the next look. Controls that appear in its place uncover it at once.
+
+**The overlay belongs to the dialog**, not to the application frame. The dialog and the overlay on the page are both owned by the frame, and a click into the dialog raises it above everything else the frame owns. What the dialog owns comes along. Apart from that, the pool, the owner link, and the z-order rules above are the same for both.
+
+**And it goes with the dialog, because the program sees to it.** Windows does not: when the owner is closed, or its process is killed, an overlay that belongs to another process stays on the screen, visible and without an owner. Measured on Windows 10 and Windows 11. So a dialog that closes or hides is the first thing the window hook looks for, and a timer that runs only while a dialog is open checks about 30 times a second that each one is still there. A dialog whose program hangs counts as closed until the program answers again: Windows shows a picture of the window in its place, and that can be moved away from under the overlay.
+
+**The thread that owns the overlays is never kept waiting.** Windows makes the application wait for it when it re-orders a window that owns one of them. Reading and searching therefore happen on a worker, one dialog at a time, and a result that comes back to a dialog that has closed or changed is thrown away.

@@ -17,6 +17,10 @@ body:
         viewports, the live overlay slots, and the settings as loaded. No document
         names, no file contents, no window titles other than the application frames.
 
+        If something in a dialog is dimmed that should not be, open that dialog and take
+        the report from *Diagnostics...* under the tray icon instead: only the running
+        program knows what it found in the dialog.
+
         If the thing you are reporting is a flash or a flicker, add
         `AbodeNightView.exe --watch=25`, work normally for those 25 seconds, and attach
         that too — it timestamps every transition, so a fault that lasts a frame still
@@ -54,7 +58,7 @@ body:
     attributes:
       label: Abode Night View version
       description: The *About* item under the tray icon, or the Details tab of the executable's properties.
-      placeholder: "1.5.1"
+      placeholder: "1.6.0"
     validations:
       required: true
 

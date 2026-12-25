@@ -6,15 +6,15 @@ A display-only dimmer for Adobe document viewports for those late-night crunchin
 
 *Please remember to turn it off when doing print preparation or color proofing.*
 
-**Abode Night View** parks a black, click-through, layered window over each Adobe document canvas and lets the Windows compositor multiply it down. The panels, the menus, the toolbar, and everything else on your desktop are untouched.
+**Abode Night View** parks a black, click-through, layered window over each Adobe document canvas and lets the Windows compositor multiply it down. In Photoshop, the preview pictures in dialogs are dimmed as well. The panels, the menus, the toolbar, and everything else on your desktop are untouched.
 
-**It never modifies a document.** It reads window geometry and paints its own windows. It does not open, script, message, hook, or inject into any Adobe application, and nothing it does can reach a saved file or an export.
+**It never modifies a document.** It reads window geometry and paints its own windows. It does not open, script, message, hook, or inject into any Adobe application, and nothing it does can reach a saved file or an export. To find the preview in an open Photoshop dialog, it also looks at the picture of that dialog, in memory only: nothing of it is kept, written, or sent. The [Safety check](#safety-check) says exactly what is read, and [one click](#previews-in-dialogs) switches it off.
 
 <p align="center">
   <img src="docs/dimming.png" alt="InDesign with the same document twice: on the left the page is white, on the right it is gray, with the toolbars, panels, and rulers identical in both" width="900">
 </p>
 
-The same InDesign document, a keystroke apart. The page goes from 255 to 204; the toolbar, the panels, the rulers, and the rest of the desktop are pixel-identical. The pasteboard is part of the canvas, so it dims with the page. That is the whole product: the dimming is applied to the document viewport and to nothing else. The ratio is measured, not asserted — the numbers for all five products are in [Compatibility](docs/compatibility.md#the-dimming-is-exact).
+The same InDesign document, a keystroke apart. The page goes from 255 to 204; the toolbar, the panels, the rulers, and the rest of the desktop are pixel-identical. The pasteboard is part of the canvas, so it dims with the page. That is the whole product: the dimming is applied to the document viewport, in Photoshop also to the previews in dialogs, and to nothing else. The ratio is measured, not asserted — the numbers for all five products are in [Compatibility](docs/compatibility.md#the-dimming-is-exact).
 
 ---
 
@@ -26,7 +26,7 @@ tray icon's Enabled item    on / off
 tray icon's Schedule item   on and off by the clock, on a range you set
 ```
 
-One file, 397 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
+One file, 430 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is taken from every program on the machine, not just from Adobe, and no combination is free of AltGr, free inside Adobe, and present on every keyboard at once. Set your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 
@@ -47,6 +47,14 @@ One overlay per **visible document viewport** — not per application. Two docum
 You can change the region per product through the tray icon, under *Region*: *Canvas only*, *Document viewport* (adds rulers and scrollbars), *Application client area*, or *Whole window*.
 
 Photoshop starts switched off deliberately, and the ruler column is a consequence of how each application lays its windows out rather than a policy — both are explained in [Design notes](docs/design-notes.md#why-photoshop-is-off-by-default) and [Compatibility](docs/compatibility.md#rulers).
+
+### Previews in dialogs
+
+*Image Size*, the blur filters, and many other dialogs in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, graphs, swatches, and color fields are left alone, and so is everything doubtful.
+
+*Dim previews in dialogs* in the tray menu switches it off. The dialogs of the other products are not looked at.
+
+**The previews have been tested on stand-in windows, and not yet in Photoshop itself.** The stand-ins have the window classes, the sizes, and the controls of dialogs in Photoshop 2027. If a preview stays bright, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
 
 ---
 
@@ -70,8 +78,9 @@ If you want to satisfy yourself before running it on a machine with unsaved work
 - **No network.** There is no socket, no HTTP client, no telemetry.
 - **No elevation.** No manifest requests it and nothing needs it.
 - **No writes to Adobe.** It calls window *query* APIs and positions its own windows. It never sends a message to an Adobe window, never posts input to one, never scripts one, and never opens a document.
+- **One look at pixels, with a switch.** Everything else goes by window rectangles, but the preview in a dialog is not a window. To find it, the program copies the picture of the dialog into memory, searches it for a rectangle, and overwrites it. That is done only while a dialog of a ticked product is open, which for now means Photoshop, a few times when it appears and every second or so after that. It reads that one window and never the screen. Nothing of the picture is kept, written, or sent. It waits until the application has painted the dialog, because before that, the picture of a window can hold what lies under it. With *Dim previews in dialogs* switched off, no dialog is looked at. The code is [one short file](src/DialogPicture.cs).
 
-The whole Win32 surface is about 50 imports, all documented functions: window, DPI, monitor, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
+The whole Win32 surface is about 65 imports, all documented functions: window, DPI, monitor, bitmap, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
 
 You do not have to take any of that on trust either — [*--verify*](docs/development.md#verifying-it-yourself) measures it.
 
@@ -92,7 +101,7 @@ Full matrices, evidence levels, and known limitations: [docs/compatibility.md](d
 | [Usage](docs/usage.md) | The tray menu, the schedule, shortcuts, settings, the command line, and what to send with a bug report |
 | [Compatibility](docs/compatibility.md) | What was tested, on what, how sure — and the known limitations |
 | [Design notes](docs/design-notes.md) | Why it is like this: the one filter, the modes that were removed, and the wording in the tray |
-| [Internals](docs/internals.md) | The compositor math, the adapters, z-order, input, and tracking |
+| [Internals](docs/internals.md) | The compositor math, the adapters, z-order, input, tracking, and how a preview is found |
 | [Development](docs/development.md) | Building, verifying it yourself, performance, and the repository layout |
 
 Further reading: [FEASIBILITY.md](FEASIBILITY.md) is the engineering log — what was tried and what it measured. [MACOS.md](MACOS.md) is a shelved macOS feasibility study. [CHANGELOG.md](CHANGELOG.md) is the release history.

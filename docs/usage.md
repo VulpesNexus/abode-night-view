@@ -14,7 +14,7 @@ How to drive Abode Night View. For *why* it behaves this way, see [Design notes]
 ## The tray menu
 
 ```
-Abode Night View 1.5.1            <- click for About
+Abode Night View 1.6.0            <- click for About
 ──────────────────────────
 ✓ Enabled                          <- reads "Disabled", unticked, when off
 ✓ Schedule (20:00 – 07:00)  >      <- reads "(off)" when there is no schedule
@@ -36,6 +36,7 @@ Region  >
 
 Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
 ──────────────────────────
+✓ Dim previews in dialogs (Photoshop, not selected)    <- no effect until Photoshop is ticked
 ✓ Include in screen captures
 ──────────────────────────
 Shortcuts...
@@ -53,6 +54,8 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 *Region* sets, per product, how much of the window the overlay covers: *Canvas only*, *Document viewport* (adds rulers and scrollbars), *Application client area*, or *Whole window*.
 
 *Strength* puts the setting above the slider and its consequence below it: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it. The percentage is what you chose; k is what the compositor multiplies by.
+
+*Dim previews in dialogs* dims the preview pictures in the dialogs of the products it names, for now Photoshop: *Image Size*, the blur filters, and others. It needs the product to be ticked under *Targets*, and it follows the same switch, schedule, and strength as the documents. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, or a color field stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Switched off, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
 
 **Every checkmark is computed when the menu opens**, from the live state. Nothing stores a tick. The tooltip and the menu are produced by the same two functions from the same values, so they cannot disagree — asserted mechanically in `Audit.exe --selftest`.
 
@@ -90,7 +93,7 @@ The notification opens with the same state, on a line of its own:
 [OFF]
 ```
 
-Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active.
+Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; the previews in dialogs are not counted.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray item, a double-click on the icon, or a shortcut. The clock does not raise one: a scheduled change at 03:00 is not worth waking anybody for.
 
@@ -163,6 +166,7 @@ AbodeNightView.exe --strength=55       dim to 55% (k = 0.45)
 AbodeNightView.exe --region=canvas     canvas | document | client | window, all products
 AbodeNightView.exe --region.photoshop=document
 AbodeNightView.exe --products=indesign,illustrator      only these, this run
+AbodeNightView.exe --previews=off      leave the previews in dialogs alone, and look at no dialog
 AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
 AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
 AbodeNightView.exe --pid=1234          track one process only
@@ -185,7 +189,7 @@ What you give on the command line holds for that launch and is not saved; a chan
 *--version* is one line of pure ASCII, on purpose. It is the line that gets pasted into a bug report, and it comes back through whatever codepage the reporter's console happens to be set to:
 
 ```text
-Abode Night View 1.5.1 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
+Abode Night View 1.6.0 | x64 | .NET Framework 4.0.30319.42000 | Windows 10.0.26200
 ```
 
 **Output from the diagnostic subcommands can look empty from PowerShell.** This is a GUI-subsystem binary, so double-clicking it never flashes a console — and the cost of that is that a shell does not *wait* for it. Pipe or redirect and the shell waits:
@@ -215,6 +219,7 @@ enabled=1
 strength=55
 mode=neutral
 captures=1
+previews=1
 zmode=owned
 
 schedule=0
@@ -238,7 +243,7 @@ hotkey.quit=
 
 An empty `hotkey.` value means nothing is bound, which is what ships. See [Shortcuts](#shortcuts) for why, and for what an upgrade from 1.2 does to the four values that used to be there.
 
-Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
+Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, the previews in dialogs, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
 
 **Coming from Night View 1.0?** A *NightView.ini* next to the executable is imported automatically on first run, and so is one in *%APPDATA%\NightView* when there is no per-user copy yet and *--portable* is not given. One key changed meaning — `target=` named a *region* back when InDesign was the only product, so it becomes `region.indesign=`. Everything else keeps its name and its value. The old file is left where it is, so downgrading still works.
 
@@ -277,3 +282,19 @@ is the one to run when something *should* be dimmed and is not. Per product it p
 ```
 
 Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues).
+
+**A preview in a dialog that stays bright, or something that should not be dimmed and is,** is explained by the running program alone. Open the dialog, then choose *Diagnostics...* under the tray icon; the command line starts a copy of its own, which has seen no dialog. The report lists the last twenty different dialogs, the latest first:
+
+```
+    previews in dialogs    on; 2 dialogs so far, 14 looks, the longest 9 ms
+      Photoshop PSFloatC 548x330, dpi 96, 19 visible controls; 9 looks, the longest 9 ms, the last at 22:14:07
+        background 50,50,50, 87 % of the places looked at; 19 controls seen
+        10,30 256x256      bright  37 %  not dimmed: colors in even steps, like a color field
+                           edges 97/100/100/100, inside 99, paper 0, colored 61, one color 0, four 0, ...
+      Photoshop PSFloatC 321x311, dpi 96, 7 visible controls; 5 looks, the longest 4 ms, the last at 22:13:51
+        background 50,50,50, 96 % of the places looked at; 7 controls seen
+        10,10 213x210      bright  84 %  DIMMED: a picture
+                           edges 100/100/100/100, inside 99, paper 40, colored 0, one color 48, four 71, ...
+```
+
+Each rectangle in it was large and solid enough to be a preview. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.

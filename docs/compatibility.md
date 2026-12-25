@@ -10,6 +10,7 @@ What was tested, on what, how sure — and what is known not to work.
 - [Future Adobe versions](#future-adobe-versions)
 - [Rulers](#rulers)
 - [What the Illustrator overlay covers](#what-the-illustrator-overlay-covers)
+- [Previews in dialogs](#previews-in-dialogs)
 - [Known limitations](#known-limitations)
 
 ---
@@ -78,7 +79,8 @@ Every ratio below is `canvas luminance with the overlay on ÷ canvas luminance w
 |---|---|---|
 | Windows 11 (26200) | **Tested** | Win32 + DWM layered composition |
 | Windows 11, other builds | Structurally expected | same |
-| Windows 10 22H2 (19045) / 21H2 (19044) | Structurally expected | same |
+| Windows 10 22H2 (19045) | **Tested** on stand-in windows | same. All of *Audit.exe* passes in a virtual machine; no Adobe application was tried there |
+| Windows 10 21H2 (19044) | Structurally expected | same |
 | Windows 10 before 2004 (19041) | Degraded | everything works except screen-capture exclusion, which is version-gated and reported |
 | Windows 8.1 and older | Unsupported | not claimed, not tested; Adobe does not support its 2026 applications there either |
 | macOS | **Shelved** | Research only. No implementation, no build, no support claim, until there is Apple hardware to test on — see [MACOS.md](../MACOS.md) |
@@ -133,7 +135,22 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 ---
 
+## Previews in dialogs
+
+| product | status | evidence |
+|---|---|---|
+| Photoshop | Expected | **Structurally expected** — the window classes, the sizes, and the controls of its dialogs were recorded in Photoshop 2027 at 100 % scaling, and the feature was tested on stand-in windows built from them |
+| InDesign, Illustrator, InCopy, Acrobat | Not supported | Their dialogs have not been examined, so they are not looked at |
+
+**The previews have been tested on stand-in windows, and not yet in Photoshop itself.** On Windows 10, at 100, 125, and 150 % scaling, the preview of a stand-in dialog was covered to the pixel, stayed covered through clicks, moves, resizing, and changes of the picture, and was uncovered when the dialog closed, was hidden, was minimized with its application, hung, or was killed. The numbers are in [*measurements/previews.md*](../measurements/previews.md). What nobody has seen yet is whether Photoshop's real dialogs look the way the search expects, in all four interface colors, and whether their previews can be read at all: a preview that is drawn by the graphics card reads as black, and is then left alone.
+
+---
+
 ## Known limitations
+
+**A preview in a dialog can stay bright.** The search leaves alone whatever is not clearly a picture. In a dark interface, that is a preview that shows nothing but flat colors, a comic without shading for example. In a light one, it is line art in black and white as well, because lists and graphs are drawn the same way there. A preview smaller than 40 pixels (at 100 % scaling), or one with a scroll bar at its edge, is not recognized either. *Diagnostics...* under the tray icon says which rule it was.
+
+**A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree, which was 0.1 to 0.3 s after the dialog had appeared on the virtual machine where this was measured. The next time, a dialog of the same shape is covered at once.
 
 **A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause.
 

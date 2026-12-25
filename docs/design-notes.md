@@ -8,6 +8,7 @@ Why the utility is the way it is. Nothing here is needed to use it — this is t
   - [Why Warm was removed](#why-warm-was-removed)
   - [Why Greyscale is not shipped](#why-greyscale-is-not-shipped)
   - [Why Shader is not shipped](#why-shader-is-not-shipped)
+- [Previews in dialogs: why the program looks](#previews-in-dialogs-why-the-program-looks)
 - [The words in the tray](#the-words-in-the-tray)
 
 ---
@@ -110,6 +111,23 @@ The research code is kept, out of the product tree, in [*experiments/ProtoC_Magn
 
 ---
 
+## Previews in dialogs: why the program looks
+
+Photoshop paints a preview into its dialog, and nothing says where. The routes that were weighed for 1.6.0:
+
+| route | why not |
+|---|---|
+| a table with the rectangle in every dialog | wrong in another release, another language, or another *UI Scaling*, and silent about every dialog that is not in it |
+| asking the dialog, through accessibility interfaces or `PrintWindow` | both send messages into the application, which this program does not do |
+| photographing the screen | shows whatever lies over the dialog, the overlay included |
+| dimming the whole dialog | dims the text that has to be read and the colors that are being chosen |
+
+Windows hands out a copy of a window's own picture without asking the application, and a solid rectangle in it is found in a few milliseconds. The price is a promise that had to be reworded: for the first time, the program looks at something an Adobe application has drawn. So it is confined to the open dialogs of ticked products, it has a switch of its own, and every text that says what the program reads says this as well. How the search works is in [Internals](internals.md#previews-in-dialogs).
+
+**In doubt, leave it.** The two mistakes are not worth the same. A preview that stays bright is an annoyance. A color field that is dimmed shows wrong colors to somebody who is choosing one, and a list that is dimmed looks broken. Every rule errs on the side of leaving a rectangle alone, and the report under *Diagnostics...* names the rule.
+
+---
+
 ## The words in the tray
 
 The tray menu, the hover text, and the notification all describe one state. Most of the work in them is making sure they cannot disagree.
@@ -138,6 +156,8 @@ There are four distinct answers to "why is nothing dimmed", and they used to be 
 **A product is called the same thing everywhere.** The engine only tracks windows for the products that are switched on, so anything unticked had no frame to take a name from — and the same Photoshop was `Photoshop 2026` in the tray menu and `Photoshop` in the notification, a few seconds apart, with nothing to tell a reader which was right. Both now enumerate.
 
 **The global state is given twice**: the item's *word* changes between `Enabled` and `Disabled`, and the enabled state also carries a checkmark. One or the other alone was ambiguous — a lone "Enabled" reads equally as a label and as a button.
+
+**The item for the previews names the products it works in**: `Dim previews in dialogs (Photoshop)`. Without the parenthesis, the tick would promise it for all five and look broken in the dialogs of four. Photoshop starts unticked under *Targets*, and then the tick has no effect, so the item says why: `Dim previews in dialogs (Photoshop, not selected)`. It sits with *Include in screen captures*, because both are plain switches and everything above them opens a submenu.
 
 **The Strength window puts the setting above the slider and its consequence below it**: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it, in gray. The percentage is what you chose and k is what the compositor multiplies by — one fact in two units, so they stay on one line; the sentence underneath is the only part you can check by looking at the screen, so it sits next to the thing that changes it. All three used to be pipe-separated on a single line above the slider, which asked the eye to do the splitting.
 

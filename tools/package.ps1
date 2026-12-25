@@ -183,11 +183,16 @@ WHAT IT IS
     It parks a black, click-through, layered window over each Adobe document
     canvas and lets the Windows compositor multiply it down. The panels, the
     menus, the toolbars, and everything else on the desktop are untouched $dash
-    one overlay per visible document viewport, not per application.
+    one overlay per visible document viewport, not per application. In
+    Photoshop, the preview pictures in dialogs are dimmed as well.
 
     It never modifies a document. It reads window geometry and paints its own
     windows. It does not open, script, message, hook, or inject into any Adobe
     application, and nothing it does can reach a saved file or an export.
+
+    To find the preview in an open Photoshop dialog, it also looks at the
+    picture of that dialog, in memory only: nothing of it is kept, written, or
+    sent. "Dim previews in dialogs" in the tray menu switches that off.
 
     Targets: InDesign, Illustrator, InCopy, Photoshop, and Acrobat.
 
@@ -214,6 +219,8 @@ HOW TO USE IT
     tray > Schedule           on and off by the clock, on a range you set
     tray > Targets            which applications are dimmed
     tray > Region             how much of each window the overlay covers
+    tray > Dim previews in dialogs
+                              the pictures in Photoshop's dialogs, on and off
     tray > Shortcuts          bind your own; nothing is bound out of the box
 
     AbodeNightView.exe --diagnostics    what this build is, and what it sees
