@@ -31,6 +31,8 @@
 //    input        the overlay must never be what WindowFromPoint returns.
 //    steadiness   a click, a refused owner link, a second window, and a view that
 //                 is gone for a moment must not uncover the page.
+//    previews     the preview in a dialog is covered, stays so, and is uncovered
+//                 the moment the dialog is gone (AuditPreviews.cs).
 //
 //  Not shipped. Development tree only.
 //
@@ -38,6 +40,7 @@
 //                    [--windows-only]   leave out what reads the screen or needs
 //                                       the foreground, so that a desktop nobody
 //                                       is looking at will do
+//                    [--previews-only]  only the part about previews in dialogs
 // ============================================================================
 
 using System;
@@ -50,7 +53,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-internal static class Audit
+internal static partial class Audit
 {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Native.POINT p);
     [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
@@ -76,14 +79,18 @@ internal static class Audit
     static string _outDir;
     static string _sandboxExe, _sandbox;
     static int _strength = 55;
+    static bool _windowsOnly;
 
     /// <summary>Launch the private copy of the shipping binary with given arguments.</summary>
     /// <remarks>Always --portable. A scratch folder with no settings file would
     /// otherwise start from the per-user copy of the person running the audit,
-    /// and every change the audit made would be written back into it.</remarks>
+    /// and every change the audit made would be written back into it.
+    /// With --windows-only, it is also told to look at no dialog. On a desktop that
+    /// is not shown, Windows may answer a look at a window with a picture of the one
+    /// that is.</remarks>
     static Process Start(string args)
     {
-        return Process.Start(new ProcessStartInfo(_sandboxExe, args + " --portable")
+        return Process.Start(new ProcessStartInfo(_sandboxExe, args + (_windowsOnly ? " --previews=off" : "") + " --portable")
         { UseShellExecute = false, WorkingDirectory = _sandbox });
     }
 
@@ -129,19 +136,22 @@ internal static class Audit
         try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch { }
 
         if (Array.IndexOf(argv, "--selftest") >= 0) return SelfTest.Run();
+        if (Array.IndexOf(argv, "--stand-in") >= 0) return StandIn(Array.IndexOf(argv, "--late") >= 0);
 
         string exe = Path.Combine(
             Path.GetDirectoryName(typeof(Audit).Assembly.Location) ?? ".", "AbodeNightView.exe");
         int strength = 55;
-        bool windowsOnly = false;
+        bool previewsOnly = false;
         _outDir = Path.GetDirectoryName(typeof(Audit).Assembly.Location) ?? ".";
         foreach (var a in argv)
         {
             if (a.StartsWith("--exe=")) exe = a.Substring(6);
             else if (a.StartsWith("--strength=")) strength = int.Parse(a.Substring(11));
             else if (a.StartsWith("--out=")) _outDir = a.Substring(6);
-            else if (a == "--windows-only") windowsOnly = true;
+            else if (a == "--windows-only") _windowsOnly = true;
+            else if (a == "--previews-only") previewsOnly = true;
         }
+        _strength = strength;
 
         if (FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "AbodeNV Overlay") != IntPtr.Zero)
         {
@@ -167,7 +177,7 @@ internal static class Audit
             // Phase 1 -- capture the undimmed wedge BEFORE the overlay exists.
             Native.RECT client = Native.ClientRectOnScreen(_form.Handle);
             string off = Path.Combine(_outDir, "audit-off.png");
-            if (!windowsOnly)
+            if (!_windowsOnly && !previewsOnly)
             {
                 IntPtr blocker = CoveredBy(client, _form.Handle);
                 if (blocker != IntPtr.Zero)
@@ -189,6 +199,7 @@ internal static class Audit
                                             "NightView.ini" })
             { try { File.Delete(Path.Combine(sandbox, junk)); } catch { } }
             _sandboxExe = exeCopy; _sandbox = sandbox;
+            if (previewsOnly) { _form.Hide(); Previews(); return Finish(); }
 
             // --products=none FIRST, so none of the real Adobe applications the
             // person running this audit happens to have open gets an overlay, and
@@ -226,7 +237,7 @@ internal static class Audit
             Pump(300);
 
             // Phase 3 -- photometry on the same rectangle.
-            if (!windowsOnly)
+            if (!_windowsOnly)
             {
                 string on = Path.Combine(_outDir, "audit-on.png");
                 IntPtr blocker2 = CoveredBy(client, _form.Handle);
@@ -242,7 +253,7 @@ internal static class Audit
 
             Geometry(ov);
             Say("");
-            if (!windowsOnly)
+            if (!_windowsOnly)
             {
                 Ownership(ov);
                 Say("");
@@ -252,10 +263,14 @@ internal static class Audit
             Lifecycle(ov);
             Say("");
 
-            _strength = strength;
             MultiTarget();
             Say("");
             Steadiness();
+            if (!_windowsOnly)
+            {
+                Say("");
+                Previews();
+            }
         }
         finally { }
 
@@ -473,6 +488,15 @@ internal static class Audit
         bool fg = SetForegroundWindow(_form.Handle);
         Pump(500);
         fg = Native.GetForegroundWindow() == _form.Handle;
+        if (!fg)
+        {
+            // Windows grants that only to a process that has the foreground itself.
+            // A click gets it for anyone, as it does for a person.
+            Native.RECT c = Native.ClientRectOnScreen(_form.Handle);
+            Click(c.Left + 20, c.Top + 20);
+            Pump(500);
+            fg = Native.GetForegroundWindow() == _form.Handle;
+        }
         if (!fg)
             Say("      [SKIP] could not bring the target to the foreground; " +
                 "Windows refused the focus change, so Case A cannot be asserted here.");

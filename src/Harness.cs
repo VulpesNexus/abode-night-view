@@ -36,6 +36,12 @@
 //  The inner canvas paints the same six-level step wedge the single-window
 //  target does, so photometry works per viewport rather than per application.
 //
+//  And over it, owned by the frame, a dialog as Photoshop builds one:
+//
+//      PSFloatC                             a title bar, and for some a size grip
+//        PSViewC                            fills it; the preview is painted here
+//          Static, Edit, ComboBox, ...      real controls
+//
 //  Not shipped. Development tree only.
 // ============================================================================
 
@@ -84,6 +90,11 @@ internal static class HarnessNative
     [DllImport("user32.dll")] public static extern bool EndPaint(IntPtr h, ref PAINTSTRUCT ps);
     [DllImport("user32.dll")] public static extern int FillRect(IntPtr dc, ref Native.RECT r, IntPtr brush);
     [DllImport("user32.dll")] public static extern IntPtr LoadCursorW(IntPtr inst, IntPtr name);
+    [DllImport("user32.dll")] public static extern bool UpdateWindow(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr CallWindowProcW(IntPtr was, IntPtr h, uint msg, IntPtr wp, IntPtr lp);
+    [DllImport("gdi32.dll")] public static extern int SetDIBitsToDevice(IntPtr dc, int x, int y, uint w, uint h,
+        int fromX, int fromY, uint first, uint lines, int[] bits, int[] head, uint usage);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateSolidBrush(int color);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -94,7 +105,12 @@ internal static class HarnessNative
                       WS_CLIPCHILDREN = 0x02000000, WS_CLIPSIBLINGS = 0x04000000,
                       WS_BORDER = 0x00800000;
     public const uint WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_CLOSE = 0x0010,
-                      WM_DESTROY = 0x0002;
+                      WM_DESTROY = 0x0002, WM_SIZE = 0x0005, WM_LBUTTONDOWN = 0x0201;
+
+    /// <summary>To a window of the harness: take no message for wParam milliseconds,
+    /// as a program that hangs.</summary>
+    public const uint WM_HANG = 0x8001;
+    public const int GWLP_WNDPROC = -4;
     public const int SW_SHOW = 5, SW_SHOWNA = 8, SW_HIDE = 0, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public static readonly IntPtr IDC_ARROW = new IntPtr(32512);
 
@@ -120,6 +136,9 @@ internal sealed class SyntheticApp : IDisposable
     private static readonly Dictionary<IntPtr, int> _fill = new Dictionary<IntPtr, int>();
     private static readonly Dictionary<IntPtr, bool> _wedge = new Dictionary<IntPtr, bool>();
 
+    /// <summary>The views of the stand-in dialogs, which paint themselves.</summary>
+    internal static readonly Dictionary<IntPtr, StandInDialog> Dialogs = new Dictionary<IntPtr, StandInDialog>();
+
     public IntPtr Frame { get; private set; }
     public readonly List<IntPtr> Documents = new List<IntPtr>();
     private readonly List<IntPtr> _all = new List<IntPtr>();
@@ -128,7 +147,7 @@ internal sealed class SyntheticApp : IDisposable
 
     // ------------------------------------------------------------- registration
 
-    private static void EnsureClasses()
+    internal static void EnsureClasses()
     {
         if (_registered) return;
         _registered = true;
@@ -138,7 +157,8 @@ internal sealed class SyntheticApp : IDisposable
 
         // The Adobe names are deliberate: the adapter under test matches on them.
         foreach (string name in new[] { FrameClass, InnerClass, PopupClass, AuditTarget.TargetClass,
-                                        "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document" })
+                                        "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document",
+                                        StandInDialog.DialogClass, StandInDialog.ViewClass })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -156,13 +176,24 @@ internal sealed class SyntheticApp : IDisposable
     private static IntPtr Proc(IntPtr h, uint msg, IntPtr wp, IntPtr lp)
     {
         if (msg == HarnessNative.WM_ERASEBKGND) return new IntPtr(1);
+        StandInDialog dialog;
+        Dialogs.TryGetValue(h, out dialog);
+        if (dialog != null && msg == HarnessNative.WM_LBUTTONDOWN)
+        {
+            dialog.Clicks++;
+            if (dialog.Clicked != null) dialog.Clicked();
+        }
+        if (dialog != null && msg == HarnessNative.WM_SIZE && h == dialog.Handle) dialog.Arrange();
+        if (msg == HarnessNative.WM_HANG) System.Threading.Thread.Sleep(wp.ToInt32());
         if (msg == HarnessNative.WM_PAINT)
         {
             HarnessNative.PAINTSTRUCT ps;
             IntPtr dc = HarnessNative.BeginPaint(h, out ps);
             Native.RECT c; Native.GetClientRect(h, out c);
             bool wedge;
-            if (_wedge.TryGetValue(h, out wedge) && wedge) PaintWedge(dc, c);
+            if (dialog != null) dialog.Paint(h, dc);
+            else if (_wedge.TryGetValue(h, out wedge) && wedge && ShowsPage) PaintPage(dc, c);
+            else if (_wedge.TryGetValue(h, out wedge) && wedge) PaintWedge(dc, c);
             else
             {
                 int col;
@@ -201,6 +232,21 @@ internal sealed class SyntheticApp : IDisposable
         }
     }
 
+    /// <summary>A white page on a gray pasteboard instead of the wedge.</summary>
+    internal static bool ShowsPage;
+
+    private static void PaintPage(IntPtr dc, Native.RECT c)
+    {
+        var page = new Native.RECT { Left = c.W / 4, Top = c.H / 4, Right = c.W * 3 / 4, Bottom = c.H * 3 / 4 };
+        foreach (var part in new[] { new KeyValuePair<Native.RECT, int>(c, 60), new KeyValuePair<Native.RECT, int>(page, 255) })
+        {
+            Native.RECT r = part.Key;
+            IntPtr br = HarnessNative.CreateSolidBrush(HarnessNative.Bgr(part.Value, part.Value, part.Value));
+            HarnessNative.FillRect(dc, ref r, br);
+            HarnessNative.DeleteObject(br);
+        }
+    }
+
     // ------------------------------------------------------------- construction
 
     public SyntheticApp(string title, Rectangle rect, int viewports)
@@ -219,7 +265,7 @@ internal sealed class SyntheticApp : IDisposable
     /// <summary>The first ShowWindow of a process obeys whoever started it, and a
     /// launcher that starts programs hidden has said "hide". The second does as it
     /// is told.</summary>
-    private static void Reveal(IntPtr h)
+    internal static void Reveal(IntPtr h)
     {
         HarnessNative.ShowWindow(h, HarnessNative.SW_SHOW);
         HarnessNative.ShowWindow(h, HarnessNative.SW_SHOW);
@@ -439,6 +485,211 @@ internal sealed class SyntheticApp : IDisposable
         _wedge[h] = true;
         Reveal(h);
         return h;
+    }
+}
+
+/// <summary>
+/// A dialog with the window classes, the styles, and the controls of one of
+/// Photoshop's, which paints its preview the way Photoshop does: straight into the
+/// view, with no window of its own. The controls are real windows at the recorded
+/// places. They paint nothing. The view paints what they look like, too, so that
+/// the whole dialog is known to the pixel.
+/// </summary>
+internal sealed class StandInDialog : IDisposable
+{
+    public const string DialogClass = "PSFloatC", ViewClass = "PSViewC";
+
+    /// <summary>In the title and in every control, to be looked for in the report,
+    /// where neither has any business.</summary>
+    public const string Secret = "nobody-reads-this";
+
+    public readonly IntPtr Handle, View;
+    public int Clicks;
+
+    /// <summary>Called when a click arrives. By then, it has raised the dialog, and
+    /// no other program has had a chance to do anything about it.</summary>
+    public Action Clicked;
+
+    private static readonly HarnessNative.WndProc _silent = Silent;      // must outlive every window
+    private static readonly Dictionary<IntPtr, IntPtr> _was = new Dictionary<IntPtr, IntPtr>();
+
+    private readonly MadeUpDialog _layout;
+    private readonly int _theme;
+    private readonly double _k;
+    private readonly List<IntPtr> _controls = new List<IntPtr>();
+    private Picture _content, _face, _plain;
+
+    /// <summary>Hidden until <see cref="Show"/>.</summary>
+    /// <param name="content">What the preview shows, from its top left corner. Larger
+    /// than the preview, if the dialog is to be resized. Null for a dialog without a
+    /// preview.</param>
+    public StandInDialog(IntPtr owner, MadeUpDialog layout, int theme, Picture content, int x, int y,
+                         string title = Secret)
+    {
+        SyntheticApp.EnsureClasses();
+        _layout = layout; _theme = theme; _content = content;
+        _k = Native.DpiOf(owner) / 96.0;
+        IntPtr inst = HarnessNative.GetModuleHandleW(null);
+        Handle = HarnessNative.CreateWindowExW(0x101, DialogClass, title, layout.Resizable ? 0x84CC0031 : 0x84C80031,
+            x, y, 300, 200, owner, IntPtr.Zero, inst, IntPtr.Zero);
+        View = HarnessNative.CreateWindowExW(0, ViewClass, "",
+            HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPSIBLINGS,
+            0, 0, 10, 10, Handle, IntPtr.Zero, inst, IntPtr.Zero);
+        foreach (var c in layout.Controls) Add(c.Class);
+        SyntheticApp.Dialogs[Handle] = this;
+        SyntheticApp.Dialogs[View] = this;
+        SetClient((int)Math.Round(layout.W * _k), (int)Math.Round(layout.H * _k));
+    }
+
+    private void Add(string cls)
+    {
+        IntPtr h = HarnessNative.CreateWindowExW(0, cls, Secret, HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE |
+            (cls == "ComboBox" ? 0x3u : cls == "ScrollBar" ? 0x1u : 0u), 0, 0, 1, 1, View, IntPtr.Zero,
+            HarnessNative.GetModuleHandleW(null), IntPtr.Zero);
+        _was[h] = Native.SetWindowLongPtr(h, HarnessNative.GWLP_WNDPROC,
+                                          Marshal.GetFunctionPointerForDelegate(_silent));
+        _controls.Add(h);
+    }
+
+    /// <summary>A control that leaves the painting to the view under it.</summary>
+    private static IntPtr Silent(IntPtr h, uint msg, IntPtr wp, IntPtr lp)
+    {
+        if (msg == HarnessNative.WM_ERASEBKGND) return new IntPtr(1);
+        if (msg == HarnessNative.WM_PAINT)
+        {
+            HarnessNative.PAINTSTRUCT ps;
+            HarnessNative.BeginPaint(h, out ps);
+            HarnessNative.EndPaint(h, ref ps);
+            return IntPtr.Zero;
+        }
+        return HarnessNative.CallWindowProcW(_was[h], h, msg, wp, lp);
+    }
+
+    /// <summary>The preview on the screen, whatever the dialog's size and place are
+    /// now. It keeps its distances to the edges, as the one in Image Size does.</summary>
+    public Native.RECT Preview
+    {
+        get
+        {
+            Native.RECT c = Native.ClientRectOnScreen(Handle), r = Inside(c.W, c.H);
+            r.Left += c.Left; r.Right += c.Left; r.Top += c.Top; r.Bottom += c.Top;
+            return r;
+        }
+    }
+
+    private Native.RECT Inside(int w, int h)
+    {
+        Native.RECT r = MadeUpDialog.Scaled(_layout.Preview, _k);
+        if (r.IsEmpty) return r;
+        r.Right += w - (int)Math.Round(_layout.W * _k);
+        r.Bottom += h - (int)Math.Round(_layout.H * _k);
+        return r;
+    }
+
+    /// <summary>Put everything where it belongs in a client area of the present
+    /// size: what is to the right of the preview moves along with the right
+    /// edge.</summary>
+    internal void Arrange()
+    {
+        Native.RECT c = Native.ClientRectOnScreen(Handle);
+        if (c.IsEmpty) return;
+        int wider = c.W - (int)Math.Round(_layout.W * _k);
+        HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
+        for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
+        {
+            Native.RECT r = MadeUpDialog.Scaled(_layout.Controls[i].Rect, _k);
+            HarnessNative.MoveWindow(_controls[i], r.Left + wider, r.Top, r.W, r.H, false);
+        }
+        Draw(c.W, c.H, wider);
+    }
+
+    private void Draw(int w, int h, int wider)
+    {
+        // The controls and everything else, as made up, and then the preview.
+        Picture plain = _plain ?? (_plain = _layout.Paint(_theme, _k, null));
+        var face = new Picture(w, h, Picture.Gray(_theme));
+        for (int y = 0; y < Math.Min(h, plain.H); y++)
+            for (int x = 0; x < plain.W; x++)
+                if (x + wider >= 0 && x + wider < w) face.Px[y * w + x + wider] = plain.Px[y * plain.W + x];
+        Native.RECT r = Inside(w, h);
+        if (_content != null && !r.IsEmpty)
+            for (int y = 0; y < Math.Min(r.H, _content.H); y++)
+                Array.Copy(_content.Px, y * _content.W, face.Px, (r.Top + y) * w + r.Left, Math.Min(r.W, _content.W));
+        _face = face;
+        HarnessNative.InvalidateRect(View, IntPtr.Zero, false);
+        HarnessNative.UpdateWindow(View);
+    }
+
+    internal void Paint(IntPtr window, IntPtr dc)
+    {
+        Picture p = _instead ?? _face;
+        if (window != View || p == null) return;
+        var head = new int[10];                   // a BITMAPINFOHEADER: 32 bits, the top row first
+        head[0] = 40; head[1] = p.W; head[2] = -p.H; head[3] = 1 | 32 << 16;
+        HarnessNative.SetDIBitsToDevice(dc, 0, 0, (uint)p.W, (uint)p.H, 0, 0, 0, (uint)p.H, p.Px, head, 0);
+    }
+
+    /// <summary>The client area as it is painted, to compare the screen with.</summary>
+    public Picture Face { get { return _face; } }
+
+    /// <summary>Let this be seen instead of the dialog, controls and all; or the
+    /// dialog again, with null.</summary>
+    public void ShowsInstead(Picture p) { _instead = p; Arrange(); }
+    private Picture _instead;
+
+    /// <summary>Let the preview show something else, and draw it now.</summary>
+    public void Shows(Picture content) { _content = content; Arrange(); }
+
+    public void SetClient(int w, int h)
+    {
+        Native.RECT outer = Native.RectOf(Handle), c = Native.ClientRectOnScreen(Handle);
+        HarnessNative.MoveWindow(Handle, outer.Left, outer.Top, w + outer.W - c.W, h + outer.H - c.H, true);
+        Arrange();
+    }
+
+    public void MoveTo(int x, int y)
+    {
+        Native.RECT outer = Native.RectOf(Handle);
+        HarnessNative.MoveWindow(Handle, x, y, outer.W, outer.H, true);
+    }
+
+    /// <summary>Three controls right on the preview, as when the page of a dialog is
+    /// turned.</summary>
+    public void PutControlsOnPreview()
+    {
+        Native.RECT c = Native.ClientRectOnScreen(Handle), r = Inside(c.W, c.H);
+        for (int i = 0; i < 3; i++)
+        {
+            Add("Button");
+            HarnessNative.MoveWindow(_controls[_controls.Count - 1], r.Left + 20, r.Top + 20 + 40 * i, 120, 26, false);
+        }
+        _content = null;
+        Draw(c.W, c.H, c.W - (int)Math.Round(_layout.W * _k));
+    }
+
+    public void Show()
+    {
+        SyntheticApp.Reveal(Handle);
+        HarnessNative.UpdateWindow(View);
+    }
+
+    /// <summary>Show it, and do nothing else for a while: an application that is busy
+    /// with something else before it paints.</summary>
+    public void ShowAndPaintLater(int ms)
+    {
+        SyntheticApp.Reveal(Handle);
+        System.Threading.Thread.Sleep(ms);
+    }
+
+    public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
+
+    public void Dispose()
+    {
+        if (!Native.IsWindow(Handle)) return;
+        HarnessNative.DestroyWindow(Handle);
+        SyntheticApp.Dialogs.Remove(Handle);
+        SyntheticApp.Dialogs.Remove(View);
+        foreach (IntPtr h in _controls) _was.Remove(h);
     }
 }
 
