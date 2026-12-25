@@ -1,0 +1,940 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vixen420
+//
+// Abode Night View is free software: you may redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option) any
+// later version. It comes with ABSOLUTELY NO WARRANTY. See the file LICENSE, or
+// <https://www.gnu.org/licenses/>, for the full text.
+
+// ============================================================================
+//  Abode Night View - where the preview picture is in a dialog
+// ----------------------------------------------------------------------------
+//  Photoshop paints the preview of a filter, or of Image Size, straight into the
+//  dialog. It is not a window, so there is nothing to ask for its rectangle. It
+//  has to be found in the picture of the dialog: a solid rectangle that is not
+//  background, not a control, and not a part of the interface.
+//
+//  When in doubt, leave it. A preview that stays bright is an annoyance. A color
+//  field that is dimmed shows wrong colors to somebody who is choosing one.
+//
+//  Everything in this file is a function of numbers: an array of pixels, the
+//  rectangles of the visible controls, and a time in milliseconds. There is no
+//  window, no clock, and no thread in it, so the self-test can put it through
+//  made-up dialogs in every theme and through any sequence of events. The numbers
+//  of real windows come from PreviewWatch.cs.
+//
+//      PreviewFinder   one picture of a dialog in, rectangles and reasons out
+//      DialogCovers    what is covered in one open dialog, and when to look again
+// ============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+/// <summary>A visible standard control, relative to the dialog's client area.</summary>
+internal struct DialogControl
+{
+    public Native.RECT Rect;
+    public bool ScrollBar;
+}
+
+/// <summary>What a solid rectangle in a dialog was taken for. Only Picture is
+/// dimmed.</summary>
+internal enum PreviewKind
+{
+    Picture,
+
+    /// <summary>A picture perhaps, but with nothing bright enough in it.</summary>
+    Dark,
+
+    /// <summary>Black throughout: a black picture, or one the graphics card draws,
+    /// which reads as black.</summary>
+    Black,
+
+    /// <summary>Not a rectangle, once what merely touches it is taken away.</summary>
+    Shape,
+
+    /// <summary>A scroll bar at its edge.</summary>
+    List,
+
+    /// <summary>An outline with mostly background inside.</summary>
+    Frame,
+
+    /// <summary>An area with controls on it.</summary>
+    Panel,
+
+    /// <summary>Flat colors: a swatch, an icon, a graph.</summary>
+    Flat,
+
+    /// <summary>Colors in even steps: a field to choose a color from, a
+    /// gradient.</summary>
+    Color,
+}
+
+/// <summary>A rectangle that was large and solid enough to be asked about.</summary>
+internal sealed class PreviewCandidate
+{
+    public Native.RECT Rect;
+    public PreviewKind Kind;
+
+    /// <summary>How much of it is bright, in percent, counted in small tiles.</summary>
+    public int Bright;
+
+    /// <summary>How much of it is not background, in percent.</summary>
+    public int Inside;
+
+    /// <summary>The other numbers behind the decision, for the report.</summary>
+    public string Numbers = "";
+
+    public string Reason
+    {
+        get
+        {
+            switch (Kind)
+            {
+                case PreviewKind.Picture: return "a picture";
+                case PreviewKind.Dark: return "not dimmed: dark already";
+                case PreviewKind.Black: return "not dimmed: reads as black, as a picture drawn by the graphics card does";
+                case PreviewKind.Shape: return "not dimmed: not a solid rectangle";
+                case PreviewKind.List: return "not dimmed: a scroll bar at its edge, so a list";
+                case PreviewKind.Frame: return "not dimmed: a frame, mostly background inside";
+                case PreviewKind.Panel: return "not dimmed: controls on it";
+                case PreviewKind.Flat: return "not dimmed: flat colors, like a swatch or a graph";
+                case PreviewKind.Color: return "not dimmed: colors in even steps, like a color field";
+            }
+            return "not dimmed";
+        }
+    }
+}
+
+/// <summary>What one look at a dialog found.</summary>
+internal sealed class PreviewReading
+{
+    /// <summary>Why nothing could be looked for, or null.</summary>
+    public string Failure;
+
+    /// <summary>The background color, 0xRRGGBB, and how clear it was in percent.</summary>
+    public int Background, BackgroundShare;
+
+    /// <summary>How many of the controls can be seen in the picture.</summary>
+    public int ControlsSeen;
+
+    public readonly List<PreviewCandidate> Candidates = new List<PreviewCandidate>();
+}
+
+// ---------------------------------------------------------------------------
+//  Finding it
+// ---------------------------------------------------------------------------
+internal static class PreviewFinder
+{
+    // Lengths are for 100 % scaling and grow with it.
+
+    /// <summary>Nothing narrower or lower than this is a preview.</summary>
+    public const int MinSide = 40;
+
+    /// <summary>Below this, a rectangle is as likely a swatch, an icon, or a button,
+    /// and has to be full of detail to count as a picture.</summary>
+    public const int SmallSide = 100;
+
+    /// <summary>The level that counts as bright. White under the default strength
+    /// comes out at 115, so anything above that stands out next to a dimmed
+    /// page.</summary>
+    public const int BrightLevel = 120;
+
+    /// <summary>The share of bright tiles, in percent, from which a picture is
+    /// worth dimming. Of the preview in Image Size, that is a patch of about
+    /// 57 by 57 pixels.</summary>
+    public const int BrightShare = 3;
+
+    private const int Tile = 8;              // tiles, not pixels: light text on a dark list is not a bright area
+    private const int Tolerance = 3;         // per channel, still the background color
+    private const int ClearShare = 50;       // percent of the places looked at
+    private const int Samples = 20000;       // per candidate; enough for a share in percent
+    private const int MostCandidates = 12;
+
+    /// <summary>
+    /// Look for preview pictures in the picture of a dialog's client area.
+    /// </summary>
+    /// <param name="px">0x..RRGGBB, row by row, <paramref name="w"/> by
+    /// <paramref name="h"/>. It is only read.</param>
+    /// <param name="isNew">The dialog has just appeared, and has yet to prove that it
+    /// has drawn itself.</param>
+    public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew)
+    {
+        var found = new PreviewReading();
+        double k = Math.Max(1.0, dpi / 96.0);
+
+        var taken = new bool[w * h];
+        foreach (var c in controls)
+            for (int y = Math.Max(0, c.Rect.Top); y < Math.Min(h, c.Rect.Bottom); y++)
+                for (int x = Math.Max(0, c.Rect.Left); x < Math.Min(w, c.Rect.Right); x++)
+                    taken[y * w + x] = true;
+
+        found.Background = BackgroundOf(px, w, h, controls, taken, k, out found.BackgroundShare);
+        if (found.BackgroundShare < ClearShare)
+        { found.Failure = "no clear background color"; return found; }
+        if (found.Background == 0)
+        { found.Failure = "reads as black, as a dialog drawn by the graphics card does"; return found; }
+
+        // A window that has just appeared can hold what is on the screen under it, up
+        // to the moment it draws itself: another picture, on another background. The
+        // controls tell. Once nearly all of them can be seen where they are, and at
+        // least half of them on the background, the rest is the dialog's own as well.
+        int onIt = 0;
+        foreach (var c in controls)
+        {
+            int around;
+            if (!IsDrawn(px, w, h, taken, c.Rect, k, out around)) continue;
+            found.ControlsSeen++;
+            if (Near(around, found.Background)) onIt++;
+        }
+        if (isNew && (controls.Count == 0 || found.ControlsSeen * 5 < controls.Count * 4 || onIt * 2 < controls.Count))
+        {
+            found.Failure = string.Format(CultureInfo.InvariantCulture,
+                "not drawn yet: {0} of {1} controls can be seen, {2} on the background", found.ControlsSeen, controls.Count, onIt);
+            return found;
+        }
+
+        Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background);
+        return found;
+    }
+
+    /// <summary>
+    /// Look at every solid thing in <paramref name="area"/>, whose background color
+    /// is given.
+    ///
+    /// A flat box may hold a picture in turn: a small document in the middle of the
+    /// preview, on a pasteboard of another gray than the dialog. So the inside of
+    /// one is searched as well, once, and the picture is then what is on it. Not on
+    /// white, though. That is a list or a graph in a light theme, or a page, and a
+    /// part of a page is not dimmed.
+    /// </summary>
+    private static void Search(int[] px, int w, bool[] taken, IList<DialogControl> controls, double k,
+                               PreviewReading found, Native.RECT area, int background)
+    {
+        bool within = background != found.Background;
+        int side = (int)Math.Round(MinSide * k);
+        var blobs = Blobs(px, w, taken, area, background);
+        blobs.RemoveAll(delegate(Blob b) { return b.Box.W < side || b.Box.H < side; });
+        blobs.Sort(delegate(Blob a, Blob b)        // the largest first, and always in the same order
+        {
+            int by = ((long)b.Box.W * b.Box.H).CompareTo((long)a.Box.W * a.Box.H);
+            if (by == 0) by = a.Box.Top.CompareTo(b.Box.Top);
+            return by != 0 ? by : a.Box.Left.CompareTo(b.Box.Left);
+        });
+
+        foreach (var b in blobs)
+        {
+            if (found.Candidates.Count >= MostCandidates) return;
+            double[] edges;
+            Native.RECT box = b.Box;
+            bool solid = Trim(b, k, ref box, out edges);
+            if (box.W < side || box.H < side) continue;
+            if (within && 10L * box.W * box.H >= 9L * area.W * area.H) continue;      // the flat box itself
+            int main, share; bool drawn;
+            PreviewCandidate c = Judge(px, w, taken, controls, k, found.Background, background, box, edges,
+                                       out main, out share, out drawn);
+            if (!solid && c.Kind != PreviewKind.Frame) c.Kind = PreviewKind.Shape;
+            found.Candidates.Add(c);
+
+            bool flat = (c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Panel) && share >= 30;
+            bool pasteboard = c.Kind == PreviewKind.Picture && drawn && share >= 50;
+            if (within || White(main) || !flat && !pasteboard) continue;
+            int first = found.Candidates.Count;
+            Search(px, w, taken, controls, k, found, box, main);
+            for (int i = first; pasteboard && i < found.Candidates.Count; i++)
+                if (found.Candidates[i].Kind == PreviewKind.Picture) c.Kind = PreviewKind.Flat;
+        }
+    }
+
+    // --------------------------------------------------------- background
+
+    /// <summary>
+    /// The most frequent color around the visible controls and along the edge of
+    /// the client area. Not directly around: an application that paints its own
+    /// text fields draws the border of one there.
+    /// </summary>
+    private static int BackgroundOf(int[] px, int w, int h, IList<DialogControl> controls,
+                                    bool[] taken, double k, out int share)
+    {
+        var count = new Dictionary<int, int>();
+        int all = 0;
+        foreach (int d in new[] { 3, 6 })
+        {
+            int away = (int)Math.Round(d * k);
+            foreach (var c in controls)
+                all += Along(px, w, h, taken, count, c.Rect.Left - away, c.Rect.Top - away,
+                             c.Rect.Right + away - 1, c.Rect.Bottom + away - 1);
+        }
+        foreach (int d in new[] { 1, 4 })
+            all += Along(px, w, h, taken, count, d, d, w - 1 - d, h - 1 - d);
+
+        int best = 0, most = 0;
+        foreach (var kv in count) if (kv.Value > most) { most = kv.Value; best = kv.Key; }
+        share = all == 0 ? 0 : (int)(100L * most / all);
+        return best;
+    }
+
+    /// <summary>Count the colors along the outline of a rectangle.</summary>
+    private static int Along(int[] px, int w, int h, bool[] taken, Dictionary<int, int> count,
+                             int left, int top, int right, int bottom)
+    {
+        int n = 0;
+        for (int x = left; x <= right; x++)
+        { n += Count(px, w, h, taken, count, x, top); n += Count(px, w, h, taken, count, x, bottom); }
+        for (int y = top + 1; y < bottom; y++)
+        { n += Count(px, w, h, taken, count, left, y); n += Count(px, w, h, taken, count, right, y); }
+        return n;
+    }
+
+    private static int Count(int[] px, int w, int h, bool[] taken, Dictionary<int, int> count, int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= w || y >= h || taken[y * w + x]) return 0;
+        int c = px[y * w + x] & 0xFFFFFF, was;
+        count.TryGetValue(c, out was);
+        count[c] = was + 1;
+        return 1;
+    }
+
+    /// <summary>Is there one even color around this control, and something else in its
+    /// place? Not necessarily the background: controls can stand on a panel of
+    /// another shade.</summary>
+    private static bool IsDrawn(int[] px, int w, int h, bool[] taken, Native.RECT r, double k, out int around)
+    {
+        int away = (int)Math.Round(6 * k), most = 0, even = 0, inside = 0;
+        var count = new Dictionary<int, int>();
+        int all = Along(px, w, h, taken, count, r.Left - away, r.Top - away, r.Right + away - 1, r.Bottom + away - 1);
+        around = 0;
+        foreach (var kv in count) if (kv.Value > most) { most = kv.Value; around = kv.Key; }
+        foreach (var kv in count) if (Near(kv.Key, around)) even += kv.Value;
+        if (all == 0 || even * 5 < all * 3) return false;
+
+        for (int y = Math.Max(0, r.Top); y < Math.Min(h, r.Bottom); y++)
+            for (int x = Math.Max(0, r.Left); x < Math.Min(w, r.Right); x++)
+                if (!Near(px[y * w + x], around) && ++inside >= 4) return true;
+        return false;
+    }
+
+    internal static bool Near(int a, int b)
+    {
+        int r = ((a >> 16) & 255) - ((b >> 16) & 255);
+        int g = ((a >> 8) & 255) - ((b >> 8) & 255);
+        int l = (a & 255) - (b & 255);
+        return r <= Tolerance && r >= -Tolerance && g <= Tolerance && g >= -Tolerance &&
+               l <= Tolerance && l >= -Tolerance;
+    }
+
+    // -------------------------------------------------- connected content
+
+    /// <summary>A stretch of content in one row, from Left up to but not including
+    /// Right.</summary>
+    private struct Run { public int Y, Left, Right, Label; }
+
+    private sealed class Blob
+    {
+        public Native.RECT Box;
+        public readonly List<Run> Runs = new List<Run>();
+    }
+
+    /// <summary>
+    /// Everything in the area that is neither background nor under a control, in
+    /// connected pieces. Pixels that touch at a corner are connected.
+    /// </summary>
+    private static List<Blob> Blobs(int[] px, int w, bool[] taken, Native.RECT area, int background)
+    {
+        var runs = new List<Run>();
+        var parent = new List<int>();
+        int above = 0, aboveEnd = 0;
+        for (int y = area.Top; y < area.Bottom; y++)
+        {
+            int start = runs.Count, p = above, row = y * w;
+            for (int x = area.Left; x < area.Right; )
+            {
+                if (taken[row + x] || Near(px[row + x], background)) { x++; continue; }
+                int left = x;
+                while (x < area.Right && !taken[row + x] && !Near(px[row + x], background)) x++;
+
+                int label = -1;
+                while (p < aboveEnd && runs[p].Right < left) p++;
+                int q = p;
+                for (; q < aboveEnd && runs[q].Left <= x; q++)
+                    label = label < 0 ? Root(parent, runs[q].Label) : Join(parent, label, runs[q].Label);
+                if (q > p) p = q - 1;      // that one may touch the next stretch as well
+                if (label < 0) { label = parent.Count; parent.Add(label); }
+                runs.Add(new Run { Y = y, Left = left, Right = x, Label = label });
+            }
+            above = start; aboveEnd = runs.Count;
+        }
+
+        var byRoot = new Dictionary<int, Blob>();
+        var blobs = new List<Blob>();
+        foreach (var r in runs)
+        {
+            int root = Root(parent, r.Label);
+            Blob b;
+            if (!byRoot.TryGetValue(root, out b))
+            {
+                b = new Blob { Box = new Native.RECT { Left = r.Left, Top = r.Y, Right = r.Right, Bottom = r.Y + 1 } };
+                byRoot[root] = b;
+                blobs.Add(b);
+            }
+            b.Box.Left = Math.Min(b.Box.Left, r.Left);
+            b.Box.Right = Math.Max(b.Box.Right, r.Right);
+            b.Box.Bottom = r.Y + 1;
+            b.Runs.Add(r);
+        }
+        return blobs;
+    }
+
+    private static int Root(List<int> parent, int i)
+    {
+        while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+        return i;
+    }
+
+    private static int Join(List<int> parent, int a, int b)
+    {
+        a = Root(parent, a); b = Root(parent, b);
+        if (a < b) { parent[b] = a; return a; }
+        parent[a] = b;
+        return b;
+    }
+
+    /// <summary>
+    /// Take away what only touches the rectangle, such as a label, a focus ring, or
+    /// a line around it: move each side inward until six lines in a row are covered
+    /// for two fifths at least. The rest of an edge may have the background color; a
+    /// picture is allowed to.
+    /// </summary>
+    /// <param name="box">The box around the piece; the rectangle afterward, if there
+    /// is one.</param>
+    /// <param name="edges">How much of the left, top, right, and bottom edge is
+    /// content, from 0 to 1.</param>
+    /// <returns>False when there is no solid rectangle in it.</returns>
+    private static bool Trim(Blob b, double k, ref Native.RECT box, out double[] edges)
+    {
+        int deep = (int)Math.Round(6 * k);
+        Native.RECT now = box;
+        edges = null;
+        while (true)
+        {
+            var row = new int[now.H];
+            var column = new int[now.W + 1];
+            foreach (var r in b.Runs)
+            {
+                if (r.Y < now.Top || r.Y >= now.Bottom) continue;
+                int left = Math.Max(r.Left, now.Left), right = Math.Min(r.Right, now.Right);
+                if (left >= right) continue;
+                row[r.Y - now.Top] += right - left;
+                column[left - now.Left]++; column[right - now.Left]--;
+            }
+            for (int x = 1; x < now.W; x++) column[x] += column[x - 1];
+
+            int l = Solid(column, now.W, now.H, deep, false), t = Solid(row, now.H, now.W, deep, false);
+            int e = Solid(column, now.W, now.H, deep, true), u = Solid(row, now.H, now.W, deep, true);
+            bool none = l < 0 || t < 0 || e <= l || u <= t;
+            if (edges == null || !none)
+                edges = none ? new[] { (double)column[0] / now.H, (double)row[0] / now.W,
+                                       (double)column[now.W - 1] / now.H, (double)row[now.H - 1] / now.W }
+                             : new[] { (double)column[l] / now.H, (double)row[t] / now.W,
+                                       (double)column[e] / now.H, (double)row[u] / now.W };
+            if (none) return false;
+            if (l == 0 && t == 0 && e == now.W - 1 && u == now.H - 1) { box = now; return true; }
+
+            now = new Native.RECT { Left = now.Left + l, Top = now.Top + t,
+                                    Right = now.Left + e + 1, Bottom = now.Top + u + 1 };
+        }
+    }
+
+    /// <summary>The first line, from one end or the other, with which enough covered
+    /// lines in a row begin; -1 if there is none.</summary>
+    private static int Solid(int[] line, int n, int length, int deep, bool fromTheEnd)
+    {
+        for (int i = 0, run = 0; i < n; i++)
+        {
+            run = line[fromTheEnd ? n - 1 - i : i] * 5 >= length * 2 ? run + 1 : 0;
+            if (run == deep) return fromTheEnd ? n - 1 - (i - deep + 1) : i - deep + 1;
+        }
+        return -1;
+    }
+
+    // ----------------------------------------------------- picture or not
+
+    /// <param name="theme">The background color of the dialog.</param>
+    /// <param name="background">The color around this rectangle, which is another one
+    /// inside a flat box.</param>
+    /// <param name="main">Its most frequent color, and in <paramref name="share"/> how
+    /// much of it has that, in percent.</param>
+    /// <param name="drawn">It is drawn in flat colors.</param>
+    private static PreviewCandidate Judge(int[] px, int w, bool[] taken, IList<DialogControl> controls, double k,
+                                          int theme, int background, Native.RECT box, double[] edges,
+                                          out int main, out int share, out bool drawn)
+    {
+        // Tiles: how much is bright, and how much is white paper.
+        int tile = (int)Math.Round(Tile * k), tiles = 0, bright = 0, paper = 0;
+        for (int top = box.Top; top < box.Bottom; top += tile)
+            for (int left = box.Left; left < box.Right; left += tile)
+            {
+                long luma = 0, spread = 0; int n = 0;
+                for (int y = top; y < Math.Min(box.Bottom, top + tile); y++)
+                    for (int x = left; x < Math.Min(box.Right, left + tile); x++)
+                    {
+                        int c = px[y * w + x], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                        luma += (54 * r + 183 * g + 19 * b) >> 8;
+                        spread += Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
+                        n++;
+                    }
+                tiles++;
+                if (luma >= (long)BrightLevel * n) bright++;
+                if (luma >= 240L * n && spread <= 24L * n) paper++;
+            }
+
+        // Single pixels, evenly spread: what it is drawn with. The step shares no
+        // factor with the width, or it would run down the same columns and see
+        // only one phase of a dot pattern.
+        long area = (long)box.W * box.H;
+        int step = (int)Math.Max(1, area / Samples);
+        while (SharesFactor(step, box.W)) step++;
+        var colors = new Dictionary<int, int>();
+        int apart = (int)Math.Round(8 * k), centers = 0, straight = 0;
+        int seen = 0, inside = 0, black = 0, flat = 0, smooth = 0, pure = 0, colored = 0;
+        for (long i = 0; i < area; i += step)
+        {
+            int x = box.Left + (int)(i % box.W), y = box.Top + (int)(i / box.W), at = y * w + x;
+            seen++;
+            if (taken[at]) continue;
+            int c = px[at] & 0xFFFFFF;
+            if (!Near(c, background)) inside++;
+            int right = px[x + 1 < box.Right ? at + 1 : at] & 0xFFFFFF;
+            int below = px[y + 1 < box.Bottom ? at + w : at] & 0xFFFFFF;
+            if (c == 0) black++;
+            if (c == right && c == below) flat++;
+            if (Step(c, right) <= 8 && Step(c, below) <= 8) smooth++;
+            int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            int high = Math.Max(r, Math.Max(g, b)), low = Math.Min(r, Math.Min(g, b));
+            if (high >= 40 && 100 * (high - low) >= 93 * high) pure++;
+            if (high - low >= 32) colored++;
+            int was;
+            colors.TryGetValue(c, out was);
+            colors[c] = was + 1;
+
+            if (x - apart < box.Left || x + apart >= box.Right || y - apart < box.Top || y + apart >= box.Bottom) continue;
+            centers++;
+            if (Straight(px[at - apart], c, px[at + apart]) && Straight(px[at - apart * w], c, px[at + apart * w]))
+                straight++;
+        }
+
+        main = 0; share = 0;
+        foreach (var kv in colors) if (kv.Value > share) { share = kv.Value; main = kv.Key; }
+        share = 100 * share / seen;
+        var most = new List<int>(colors.Values);
+        most.Sort();
+        int four = 0;
+        for (int i = most.Count - 1; i >= 0 && i >= most.Count - 4; i--) four += most[i];
+
+        int Inside = 100 * inside / seen;
+        var found = new PreviewCandidate { Rect = box, Bright = 100 * bright / tiles, Inside = Inside };
+        int Paper = 100 * paper / tiles, Colored = 100 * colored / seen,
+            Four = 100 * four / seen, Flat = 100 * flat / seen, Smooth = 100 * smooth / seen,
+            Even = centers == 0 ? 0 : 100 * straight / centers, Pure = 100 * pure / seen;
+        found.Numbers = string.Format(CultureInfo.InvariantCulture,
+            "edges {0:0}/{1:0}/{2:0}/{3:0}, inside {4}, paper {5}, colored {6}, one color {7}, four {8}, flat {9}, " +
+            "smooth {10}, even {11}, pure {12}",
+            100 * edges[0], 100 * edges[1], 100 * edges[2], 100 * edges[3], Inside, Paper, Colored, share, Four,
+            Flat, Smooth, Even, Pure);
+
+        // A computed field changes in even steps along straight lines, with kinks
+        // where it changes direction if it runs through the hues. A blurred picture
+        // is as smooth, but bends everywhere.
+        bool computed = Smooth >= 97 && (Even >= 60 && Pure >= 3 || Even >= 90 && Flat < 90);
+
+        // Drawn in flat colors, as an interface is, and as line art on a page can be.
+        // In a dark theme, the page is the one that is black, white, and gray, with
+        // some white paper or in one light tone all over. In a light theme that
+        // proves nothing, because lists and graphs are drawn on white there, too:
+        // only a page that is nearly blank is told from them.
+        drawn = Flat >= (Colored < 10 ? 90 : 85) || Four >= 90 && Flat >= 80;
+        bool page = Luma(theme) >= 150 ? Paper >= 90
+                                       : Colored < 10 && (Paper >= BrightShare || share >= 95);
+        bool small = box.W < SmallSide * k || box.H < SmallSide * k;
+
+        if (edges[0] + edges[1] + edges[2] + edges[3] < 3.0) found.Kind = PreviewKind.Shape;
+        else if (HasScrollBar(box, controls, k)) found.Kind = PreviewKind.List;
+        else if (Inside < 50) found.Kind = PreviewKind.Frame;
+        else if (HasControls(box, controls)) found.Kind = PreviewKind.Panel;
+        else if (black >= seen * 0.995) found.Kind = PreviewKind.Black;
+        else if (found.Bright < BrightShare) found.Kind = PreviewKind.Dark;
+        else if (computed) found.Kind = PreviewKind.Color;
+        else if (small && Four >= 60 || drawn && !page) found.Kind = PreviewKind.Flat;
+        else found.Kind = PreviewKind.Picture;
+        return found;
+    }
+
+    private static bool HasScrollBar(Native.RECT box, IList<DialogControl> controls, double k)
+    {
+        int reach = (int)Math.Round(4 * k);
+        foreach (var c in controls)
+        {
+            if (!c.ScrollBar) continue;
+            int across = Math.Min(box.Right, c.Rect.Right) - Math.Max(box.Left, c.Rect.Left);
+            int down = Math.Min(box.Bottom, c.Rect.Bottom) - Math.Max(box.Top, c.Rect.Top);
+            if (c.Rect.H >= c.Rect.W ? across >= -reach && down * 2 >= box.H
+                                     : down >= -reach && across * 2 >= box.W) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Are there controls on this rectangle? At least three, or some that take up a
+    /// fifth of it: a single small one may lie on a preview, such as the zoom
+    /// percentage while the pointer is over it.
+    /// </summary>
+    internal static bool HasControls(Native.RECT box, IList<DialogControl> controls)
+    {
+        int on = 0; long under = 0;
+        foreach (var c in controls)
+        {
+            int x = (c.Rect.Left + c.Rect.Right) / 2, y = (c.Rect.Top + c.Rect.Bottom) / 2;
+            if (x < box.Left || x >= box.Right || y < box.Top || y >= box.Bottom) continue;
+            on++; under += (long)c.Rect.W * c.Rect.H;
+        }
+        return on >= 3 || under * 5 >= (long)box.W * box.H;
+    }
+
+    private static int Luma(int c)
+    { return (54 * ((c >> 16) & 255) + 183 * ((c >> 8) & 255) + 19 * (c & 255)) >> 8; }
+
+    private static bool White(int c) { return Near(c, 0xFFFFFF) || Luma(c) >= 240; }
+
+    /// <summary>The middle one of three colors is halfway between the others, but for
+    /// rounding.</summary>
+    private static bool Straight(int a, int middle, int b)
+    {
+        for (int s = 0; s <= 16; s += 8)
+            if (Math.Abs(((a >> s) & 255) + ((b >> s) & 255) - 2 * ((middle >> s) & 255)) > 2) return false;
+        return true;
+    }
+
+    /// <summary>The largest difference in one channel.</summary>
+    private static int Step(int a, int b)
+    {
+        int r = Math.Abs(((a >> 16) & 255) - ((b >> 16) & 255));
+        int g = Math.Abs(((a >> 8) & 255) - ((b >> 8) & 255));
+        int l = Math.Abs((a & 255) - (b & 255));
+        return Math.Max(r, Math.Max(g, l));
+    }
+
+    private static bool SharesFactor(int a, int b)
+    {
+        while (b != 0) { int t = a % b; a = b; b = t; }
+        return a > 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+//  Keeping it covered
+// ---------------------------------------------------------------------------
+/// <summary>One covered picture, relative to the dialog's client area.</summary>
+internal sealed class PreviewCover
+{
+    /// <summary>Tells the covers of one dialog apart, so that an overlay stays with
+    /// its picture when another one comes or goes.</summary>
+    public int Id;
+
+    public Native.RECT Rect;
+
+    /// <summary>Two looks at this dialog have found it. False while it is only
+    /// remembered from the last dialog of the same shape.</summary>
+    public bool Found;
+
+    /// <summary>The layout has changed since it was found, so it has to be found
+    /// again to stay.</summary>
+    public bool Moved;
+
+    /// <summary>When a look first did not find anything there any more, or null.</summary>
+    public int? MissingSince;
+}
+
+/// <summary>
+/// What is covered in one open dialog, and when to look at it again.
+///
+/// Three rules carry it. Nothing is covered on the strength of a single look,
+/// because the dialog may still be drawing itself. Once covered, a picture stays
+/// covered while something solid is in its place, however dark it has become: a
+/// preview that is redrawn must not blink. And what is covered has to be there:
+/// when controls take its place, or the place is empty for a while, the cover
+/// goes.
+/// </summary>
+internal sealed class DialogCovers
+{
+    /// <summary>Between two looks, the second of which is to confirm the first, and
+    /// how long that pace is kept up for a dialog that never holds still.</summary>
+    public const int SoonMs = 30, SoonForMs = 2000;
+
+    /// <summary>Between looks at a dialog that holds still, while it is new and
+    /// after that.</summary>
+    public const int LaterMs = 400, NewForMs = 6000, SeldomMs = 1500;
+
+    /// <summary>How long a covered place may be empty. A preview that is drawn anew
+    /// is erased first. After a change of layout, that is a poor explanation.</summary>
+    public const int EmptyMs = 1500, EmptyAfterChangeMs = 300;
+
+    /// <summary>For how long a new dialog has to prove that it has drawn itself
+    /// before it is searched, and how long a cover that is only remembered stays
+    /// without a look that could be used. The second has to be the longer one: a
+    /// dialog in which few controls can be seen would lose its cover, and get it
+    /// back a moment later, each time it is opened.</summary>
+    public const int UndrawnMs = 2000, FaithMs = 3000;
+
+    public readonly List<PreviewCover> Covers = new List<PreviewCover>();
+
+    private readonly bool _stretches;
+    private string _shape;
+    private int _w, _h, _ids;
+    private int _changedAt, _unsettledAt;
+    private int? _background, _unreadSince;
+    private bool _settled;
+    private PreviewReading _last;
+
+    /// <param name="stretches">The dialog can be resized by hand, and its preview
+    /// then grows with it. One that cannot only changes its size to make room for
+    /// more controls.</param>
+    public DialogCovers(bool stretches, int now) { _stretches = stretches; Unsettle(now); _changedAt = now; }
+
+    /// <summary>The layout the covers belong to, as given to <see cref="Layout"/>.</summary>
+    public string Shape { get { return _shape; } }
+
+    /// <summary>True once two looks in a row have agreed, until one does not.</summary>
+    public bool Settled { get { return _settled; } }
+
+    /// <summary>
+    /// The client area has this size now. Called on every move of the window, so
+    /// that a preview being stretched stays covered in between two looks: its
+    /// distances to the edges of the dialog stay the same.
+    /// </summary>
+    /// <returns>True when it had another size before.</returns>
+    public bool Resize(int w, int h, int now)
+    {
+        if (w == _w && h == _h) return false;
+        bool first = _w == 0;
+        // Of two previews side by side, nobody can say which one gets the room.
+        bool stretch = _stretches && Covers.Count == 1;
+        for (int i = Covers.Count - 1; i >= 0; i--)
+        {
+            PreviewCover c = Covers[i];
+            c.Moved = true;
+            if (stretch) { c.Rect.Right += w - _w; c.Rect.Bottom += h - _h; }
+            if (c.Rect.Right > w || c.Rect.Bottom > h || c.Rect.IsEmpty) Covers.RemoveAt(i);
+        }
+        _w = w; _h = h;
+        if (!first) { _last = null; _changedAt = now; Unsettle(now); }
+        return true;
+    }
+
+    /// <summary>
+    /// The dialog has this shape now: its class, its size, and where its controls
+    /// are. A shape seen before is covered at once where its picture was. A cover
+    /// with controls on it now is dropped at once: something else is there.
+    /// </summary>
+    /// <param name="remembered">Where pictures were in a dialog of this shape, or
+    /// null.</param>
+    /// <returns>True when it had another shape before.</returns>
+    public bool Layout(string shape, IList<DialogControl> controls, IList<Native.RECT> remembered, int now)
+    {
+        if (shape == _shape) return false;
+        _shape = shape;
+        _last = null; _changedAt = now;
+        Unsettle(now);
+
+        for (int i = Covers.Count - 1; i >= 0; i--)
+        {
+            Covers[i].Moved = true;
+            if (PreviewFinder.HasControls(Covers[i].Rect, controls)) Covers.RemoveAt(i);
+        }
+        if (remembered == null) return true;
+
+        var kept = new List<PreviewCover>();
+        foreach (var r in remembered)
+        {
+            PreviewCover was = At(r);
+            if (was != null) Covers.Remove(was);
+            kept.Add(new PreviewCover { Id = was != null ? was.Id : ++_ids, Rect = r });
+        }
+        Covers.Clear();
+        Covers.AddRange(kept);
+        return true;
+    }
+
+    /// <summary>
+    /// A look has found this. Changes what is covered once two looks in a row, at
+    /// the same layout, agree.
+    /// </summary>
+    public void Take(PreviewReading found, int now)
+    {
+        if (found.Failure != null)
+        {
+            // It says nothing about the picture. But a cover that has not been found
+            // in this layout does not stay on faith forever.
+            _last = null;
+            if (!_unreadSince.HasValue) _unreadSince = now;
+            if (unchecked(now - _unreadSince.Value) >= FaithMs) Covers.RemoveAll(c => !Sure(c));
+            return;
+        }
+        _unreadSince = null;
+        // The first one that could be searched: the second is to follow at once,
+        // however long it took to get here.
+        if (!_background.HasValue) Unsettle(now);
+        // The background of a dialog does not change. If it seems to have changed,
+        // the dialog had not drawn itself before, and nothing from then counts.
+        else if (!PreviewFinder.Near(_background.Value, found.Background))
+        {
+            _last = null;
+            foreach (var c in Covers) c.Moved = true;
+        }
+        _background = found.Background;
+
+        bool agree = _last != null && Same(Pictures(_last), Pictures(found));
+        _last = found;
+        if (!agree)
+        {
+            if (_settled) Unsettle(now);
+            return;
+        }
+        _settled = true;
+
+        var pictures = Pictures(found);
+        var missing = new List<PreviewCover>(Covers);
+        foreach (var r in pictures)
+        {
+            PreviewCover c = At(r);
+            if (c == null) { c = new PreviewCover { Id = ++_ids }; Covers.Add(c); }
+            else missing.Remove(c);
+            c.Rect = r;
+            c.Found = true; c.Moved = false; c.MissingSince = null;
+        }
+        foreach (var c in missing)
+        {
+            // An empty place is waited for: a preview is erased before it is drawn
+            // anew, and one that is only remembered may not have been drawn yet. Not
+            // when something else is there, unless the cover has been found in this
+            // very layout, and not when a picture has turned up that overlaps it.
+            bool wait = Sure(c) || !Anything(found, c.Rect);
+            foreach (var r in pictures) if (Common(c.Rect, r) > 0) wait = false;
+            if (MissingFor(c, now) >= (c.Moved ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
+        }
+    }
+
+    private static int MissingFor(PreviewCover c, int now)
+    {
+        if (!c.MissingSince.HasValue) c.MissingSince = now;
+        return unchecked(now - c.MissingSince.Value);
+    }
+
+    /// <summary>
+    /// How long after one look the next one is due.
+    ///
+    /// A new dialog in which nothing has been found yet is looked at again after a
+    /// quarter of the time it has been open: a preview that takes a second to be
+    /// drawn is then covered a quarter of a second later at most, and a dialog
+    /// without one costs a few looks.
+    /// </summary>
+    /// <param name="took">What the last look cost, in milliseconds. A large dialog
+    /// is looked at less often, so that looking, once the dialog holds still, stays
+    /// below a twentieth of one processor core.</param>
+    public int Pause(int now, int took)
+    {
+        if (!_settled && unchecked(now - _unsettledAt) < SoonForMs) return Math.Max(SoonMs, 2 * took);
+
+        int age = unchecked(now - _changedAt);
+        bool missing = false;
+        foreach (var c in Covers) if (c.MissingSince.HasValue) missing = true;
+        if (missing) return Math.Max(EmptyAfterChangeMs / 3, 20 * took);
+        if (age >= NewForMs) return Math.Max(SeldomMs, 20 * took);
+        if (Covers.Count == 0) return Math.Max(Math.Min(LaterMs, Math.Max(SoonMs, age / 4)), 4 * took);
+        return Math.Max(LaterMs, 20 * took);
+    }
+
+    private void Unsettle(int now) { _settled = false; _unsettledAt = now; }
+
+    /// <summary>Found by looking, in the layout the dialog has now.</summary>
+    private static bool Sure(PreviewCover c) { return c.Found && !c.Moved; }
+
+    /// <summary>
+    /// The places where there is a picture, no two of which overlap: two covers on
+    /// one spot would dim it twice.
+    ///
+    /// What was found to be a picture counts, and so does whatever fills at least
+    /// half of a place that is covered. That was a picture a moment ago, and dark,
+    /// flat, or ragged is what it is now. Where the cover is only remembered, or the
+    /// layout has changed, a list or a color field in its place is no picture.
+    ///
+    /// In an unchanged layout, a covered place can grow, but it does not shrink. The
+    /// box a preview is shown in stays as it is; the picture in it can become
+    /// smaller, and so can what is seen of it, when a part of its edge takes on the
+    /// background color.
+    /// </summary>
+    private List<Native.RECT> Pictures(PreviewReading found)
+    {
+        var list = new List<Native.RECT>();
+        foreach (var c in found.Candidates)
+        {
+            bool picture = c.Kind == PreviewKind.Picture;
+            PreviewCover cover = At(c.Rect);
+            // A flat box around the covered picture is not the picture.
+            bool still = cover != null && Fills(c, cover.Rect) &&
+                         (Sure(cover) || c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
+                          c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
+            if (!picture && !still) continue;
+
+            Native.RECT place = cover == null ? c.Rect
+                              : picture ? Sure(cover) ? Both(cover.Rect, c.Rect) : c.Rect
+                              : Sure(cover) || c.Kind == PreviewKind.Shape ? cover.Rect : c.Rect;
+            bool free = true;
+            foreach (var other in list) if (Common(other, place) > 0) free = false;
+            if (free) list.Add(place);
+        }
+        return list;
+    }
+
+    private PreviewCover At(Native.RECT r)
+    {
+        foreach (var c in Covers) if (SamePlace(c.Rect, r)) return c;
+        return null;
+    }
+
+    private static bool Anything(PreviewReading found, Native.RECT place)
+    {
+        foreach (var c in found.Candidates) if (Fills(c, place)) return true;
+        return false;
+    }
+
+    /// <summary>It lies in this place, and it is more than an outline.</summary>
+    private static bool Fills(PreviewCandidate c, Native.RECT place)
+    { return c.Inside >= 50 && 2 * Common(c.Rect, place) >= (long)c.Rect.W * c.Rect.H; }
+
+    /// <summary>At least half of the smaller one is common to both, so that a
+    /// picture which has become smaller inside its box is still at its place.</summary>
+    internal static bool SamePlace(Native.RECT a, Native.RECT b)
+    { return 2 * Common(a, b) >= Math.Min((long)a.W * a.H, (long)b.W * b.H); }
+
+    private static long Common(Native.RECT a, Native.RECT b)
+    {
+        long w = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+        long h = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+        return w <= 0 || h <= 0 ? 0 : w * h;
+    }
+
+    private static Native.RECT Both(Native.RECT a, Native.RECT b)
+    {
+        return new Native.RECT { Left = Math.Min(a.Left, b.Left), Top = Math.Min(a.Top, b.Top),
+                                 Right = Math.Max(a.Right, b.Right), Bottom = Math.Max(a.Bottom, b.Bottom) };
+    }
+
+    private static bool Same(List<Native.RECT> a, List<Native.RECT> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++) if (!a[i].Same(b[i])) return false;
+        return true;
+    }
+}

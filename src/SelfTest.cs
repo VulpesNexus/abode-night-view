@@ -98,6 +98,10 @@ internal static class SelfTest
         Console.WriteLine();
         Tracking();
         Console.WriteLine();
+        FindingPreviews();
+        Console.WriteLine();
+        CoveringPreviews();
+        Console.WriteLine();
         Notification();
         Console.WriteLine();
         MenuState();
@@ -147,6 +151,405 @@ internal static class SelfTest
               "and a burst of them does not use the time up", TrackingRules.HoldMs + " ms");
         Check(!TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, TrackingRules.HoldMs),
               "a view that stays away is let go", null);
+    }
+
+    // ------------------------------------------------- previews in dialogs
+
+    static readonly int[] DarkThemes = { 50, 83 }, LightThemes = { 184, 240 };
+
+    /// <summary>
+    /// The finder on dialogs that are painted here, in Photoshop's four interface
+    /// colors and at three scalings. It has to give the preview to the pixel, and
+    /// nothing else. MadeUpDialogs.cs says what of them is recorded and what is
+    /// invented.
+    /// </summary>
+    static void FindingPreviews()
+    {
+        Console.WriteLine("  Finding the preview in a dialog");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        foreach (var make in new Func<MadeUpDialog>[] { MadeUpDialog.ImageSize, MadeUpDialog.Blur })
+        {
+            Find("a manga page", make(), (w, h, theme) => Picture.Manga(w, h), true);
+            Find("a blank white page", make(), (w, h, theme) => Picture.Blank(w, h), true);
+            Find("night with a small light patch", make(), (w, h, theme) => Picture.Night(w, h, 0.08), true);
+            Find("a photo", make(), (w, h, theme) => Picture.Photo(w, h), true);
+            Find("a colorful picture after a strong blur", make(), (w, h, theme) => Picture.Blurred(w, h), true);
+            Find("a photo with the dialog's own color along its edges", make(),
+                 (w, h, theme) => Picture.WallAtTheEdge(w, h, Picture.Gray(theme)), true);
+            Find("a page in one light tone", make(), (w, h, theme) => new Picture(w, h, Picture.Gray(190)), true, DarkThemes);
+
+            Find("night with a tiny light patch", make(), (w, h, theme) => Picture.Night(w, h, 0.005), false, says: "Dark");
+            Find("nothing but black, as where the graphics card draws", make(), (w, h, theme) => new Picture(w, h, 0), false, says: "Black");
+        }
+
+        Find(null, MadeUpDialog.LayerStyle(), null, false, says: "List Flat Flat");
+        for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Color Flat");
+        Find(null, MadeUpDialog.Swatches(), null, false, says: "Flat Color Dark");
+        Find(null, MadeUpDialog.Thumbnails(), null, false, says: "List");
+        Find(null, MadeUpDialog.Card(), null, false, says: "Panel");
+        Find(null, MadeUpDialog.Curves(), null, false, says: "Flat Flat");
+        Find(null, MadeUpDialog.Levels(), null, false, says: "Flat");
+        Find(null, MadeUpDialog.CanvasSize(), null, false, says: "Flat");
+        Find(null, MadeUpDialog.Groups(), null, false, says: "Frame Frame");
+        Find(null, MadeUpDialog.OnlyControls(), null, false, says: "");
+        Find(null, MadeUpDialog.Progress(), null, false, says: "");
+
+        // What an application may draw against or around the preview.
+        MadeUpDialog size = MadeUpDialog.ImageSize();
+        Find("a manga page, with a line around it, a focus ring, and a label touching it", size,
+             (w, h, theme) => Picture.Manga(w, h), true, null, (p, theme, k) =>
+             {
+                 int line = Picture.Gray(theme < 128 ? theme + 30 : theme - 40), r = (int)(10 * k), one = (int)k;
+                 p.Fill(4, 4, one, p.H - 8, line); p.Fill(4, 4, p.W / 2, one, line); p.Fill(4, r * 3, r - 4, one, line);
+                 p.Fill((int)(311 * k) + 1, (int)(60 * k), (int)(5 * k), (int)(120 * k), 0x3080F0);
+             });
+        // A small document: the page is in the middle of the box, on another gray.
+        Native.RECT inner = MadeUpDialog.Rect(100, 90, 120, 170);
+        Find("a small page on a pasteboard of its own", size, (w, h, theme) => new Picture(w, h, Picture.Gray(theme < 128 ? 38 : 205)),
+             true, null, (p, theme, k) => Put(p, inner, k), inner);
+        Find("a small page in an outline", size, null, true, null, (p, theme, k) =>
+             {
+                 Native.RECT o = MadeUpDialog.Scaled(size.Preview, k);
+                 p.Outline(o.Left, o.Top, o.W, o.H, Picture.Gray(theme < 128 ? theme + 30 : theme - 40));
+                 Put(p, inner, k);
+             }, inner);
+
+        // One bit, or outlines on white: the page of a dark theme. In a light theme
+        // this is what a list and a graph look like, and it is left alone.
+        Func<int, int, int, Picture> ink = (w, h, theme) =>
+        {
+            Picture p = Picture.Manga(w, h);
+            for (int i = 0; i < p.Px.Length; i++) p.Px[i] = (p.Px[i] & 255) > 150 ? 0xFFFFFF : 0;
+            return p;
+        };
+        Find("a page in black and white only, in a dark theme", size, ink, true, DarkThemes);
+        Find("a page in black and white only, in a light theme", size, ink, false, LightThemes);
+        MadeUpDialog list = MadeUpDialog.LayerStyle();
+        list.Controls.RemoveAll(c => c.Class == "ScrollBar");
+        Find("its list without the scroll bar", list, null, false, says: "Dark Flat Flat");
+
+        // A window that has not drawn itself yet holds what is under it on the
+        // screen: here the pasteboard of a document, with the page on it.
+        var under = new Picture(640, 374, Picture.Gray(60));
+        under.Put(Picture.Manga(380, 300), 120, 40);
+        PreviewReading early = PreviewFinder.Find(under.Px, 640, 374, size.ControlsAt(1), 96, true);
+        Check(early.Failure != null && early.Failure.StartsWith("not drawn yet"),
+              "a dialog that has not drawn itself yet is not mistaken for what is under it", early.Failure);
+        Picture whole = size.Paint(50, 1, Picture.Manga(301, 354));
+        PreviewReading done = PreviewFinder.Find(whole.Px, 640, 374, size.ControlsAt(1), 96, true);
+        Check(done.Failure == null && done.ControlsSeen == size.Controls.Count, "in one that has, every control can be seen",
+              done.ControlsSeen + " of " + size.Controls.Count);
+        foreach (var c in size.Controls)             // labels that say nothing
+            if (c.Class == "Static") whole.Fill(c.Rect.Left, c.Rect.Top, c.Rect.W, c.Rect.H, Picture.Gray(50));
+        PreviewReading silent = PreviewFinder.Find(whole.Px, 640, 374, size.ControlsAt(1), 96, true);
+        PreviewReading older = PreviewFinder.Find(whole.Px, 640, 374, size.ControlsAt(1), 96, false);
+        Check(silent.Failure != null && older.Failure == null && older.Candidates.Count == 1,
+              "one whose controls hardly show is searched all the same once it is no longer new", silent.Failure);
+
+        // Nothing to go by.
+        var any = new Random(6);
+        var noise = new Picture(300, 200, 0);
+        for (int i = 0; i < noise.Px.Length; i++) noise.Px[i] = any.Next(0x1000000);
+        var nothing = new List<DialogControl>();
+        PreviewReading r1 = PreviewFinder.Find(noise.Px, 300, 200, nothing, 96, false);
+        PreviewReading r2 = PreviewFinder.Find(new int[300 * 200], 300, 200, nothing, 96, false);
+        Check(r1.Failure != null && r1.Candidates.Count == 0, "a dialog without a clear background color is given up", r1.Failure);
+        Check(r2.Failure != null && r2.Failure.Contains("graphics card"),
+              "and so is one that reads as black, which the report explains", r2.Failure);
+
+        Picture big = MadeUpDialog.ImageSize().Paint(50, 2, Picture.Manga(602, 708));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 10; i++) PreviewFinder.Find(big.Px, big.W, big.H, MadeUpDialog.ImageSize().ControlsAt(2), 192, true);
+        Console.WriteLine("         Image Size at 200 %: " + sw.ElapsedMilliseconds / 10 + " ms to search");
+    }
+
+    static void Put(Picture p, Native.RECT inner, double k)
+    {
+        Native.RECT r = MadeUpDialog.Scaled(inner, k);
+        p.Put(Picture.Manga(r.W, r.H), r.Left, r.Top);
+    }
+
+    /// <param name="shows">What the preview shows, or null for a dialog that has
+    /// none.</param>
+    /// <param name="dimmed">Whether exactly the preview, or <paramref name="where"/>,
+    /// has to be found. Otherwise nothing may be.</param>
+    /// <param name="says">What everything in it is taken for, in the first theme at
+    /// 100 %, or null if that does not matter. The report gives it as the
+    /// reason.</param>
+    static void Find(string shows, MadeUpDialog d, Func<int, int, int, Picture> preview, bool dimmed, int[] themes = null,
+                     Action<Picture, int, double> retouch = null, Native.RECT where = default(Native.RECT), string says = null)
+    {
+        string wrong = null, reasons = null;
+        int looks = 0;
+        foreach (int theme in themes ?? MadeUpDialog.Themes)
+            foreach (double k in new[] { 1, 1.5, 2 })
+            {
+                Native.RECT box = MadeUpDialog.Scaled(d.Preview, k);
+                Picture p = d.Paint(theme, k, preview == null ? null : preview(box.W, box.H, theme));
+                if (retouch != null) retouch(p, theme, k);
+                Native.RECT want = where.IsEmpty ? box : MadeUpDialog.Scaled(where, k);
+
+                PreviewReading r = PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)(96 * k), true);
+                int pictures = 0; bool exact = false; string saw = r.Failure, kinds = "";
+                foreach (var c in r.Candidates)
+                {
+                    saw = (saw == null ? "" : saw + "; ") + c.Rect + " " + c.Kind;
+                    kinds += (kinds == "" ? "" : " ") + c.Kind;
+                    if (c.Kind != PreviewKind.Picture) continue;
+                    pictures++;
+                    exact = c.Rect.Same(want);
+                }
+                if (looks++ == 0 && says != null && kinds != says) wrong = "taken for: " + saw + ", not for: " + says;
+                if (reasons == null) reasons = saw ?? "nothing to consider";
+                if (r.Failure == null && (dimmed ? pictures == 1 && exact : pictures == 0)) continue;
+                if (wrong == null) wrong = "theme " + theme + " at " + k * 100 + " %: " + (saw ?? "nothing");
+            }
+        Check(wrong == null, d.Name + (shows == null ? "" : ", " + shows) + (dimmed ? ": found exactly" : ": left alone"),
+              wrong ?? (dimmed ? looks + " times" : reasons));
+    }
+
+    /// <summary>
+    /// What is covered in an open dialog, and when it is looked at again, through
+    /// sequences of events that would take minutes with real windows. The clock
+    /// starts just before the tick count wraps, as it does every 49.7 days.
+    /// </summary>
+    static void CoveringPreviews()
+    {
+        Console.WriteLine("  Keeping a preview covered");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
+        Native.RECT a = MadeUpDialog.Rect(10, 10, 300, 350), none = new Native.RECT();
+        var ok = MadeUpDialog.ImageSize().ControlsAt(1);
+        int t = int.MaxValue - 100;
+
+        // --- two looks ---------------------------------------------------
+        var d = new DialogCovers(true, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, null, t);
+        d.Take(See(PreviewKind.Picture, a), t);
+        Check(d.Covers.Count == 0, "one look covers nothing: the dialog may still be drawing itself", null);
+        Check(d.Pause(t, 5) == DialogCovers.SoonMs, "the second one follows at once", d.Pause(t, 5) + " ms");
+        d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(10, 10, 300, 200)), t += 40);
+        Check(d.Covers.Count == 0, "two looks that differ cover nothing either", null);
+        d.Take(See(PreviewKind.Picture, a), t += 40);
+        d.Take(See(PreviewKind.Picture, a), t += 40);
+        Check(Covered(d, a), "two that agree do", Covers(d));
+        int id = d.Covers.Count == 0 ? 0 : d.Covers[0].Id;
+
+        // --- it stays ----------------------------------------------------
+        string left = null;
+        foreach (PreviewKind kind in new[] { PreviewKind.Dark, PreviewKind.Black, PreviewKind.Flat, PreviewKind.Color, PreviewKind.List })
+            for (int i = 0; i < 4; i++)
+            {
+                d.Take(See(kind, a), t += 5000);
+                if (!Covered(d, a) || d.Covers[0].Id != id) left = left ?? kind.ToString();
+            }
+        Check(left == null, "a covered picture stays covered, whatever it shows from then on", left);
+        Settle(d, See(PreviewKind.Picture, MadeUpDialog.Rect(10, 60, 300, 300)), ref t);
+        Check(Covered(d, a), "also where a part of it has the dialog's own color for a while", Covers(d));
+        Settle(d, See(PreviewKind.Dark, MadeUpDialog.Rect(100, 90, 80, 120)), ref t);
+        Check(Covered(d, a), "or where a smaller picture is in its box", Covers(d));
+        for (int i = 0; i < 3; i++) d.Take(See(PreviewKind.Shape, MadeUpDialog.Rect(10, 10, 300, 330)), t += 2000);
+        Check(Covered(d, a), "or where so much of its edge has that color that it is no rectangle any more", Covers(d));
+        d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(60, 80, 90, 90)), t += 2000);
+        Check(d.Settled, "a picture that is moved about in its box is no reason to look more often", null);
+        d.Take(new PreviewReading { Failure = "no clear background color" }, t += 40);
+        d.Take(new PreviewReading { Failure = "no clear background color" }, t += 9000);
+        Check(Covered(d, a), "a look that failed says nothing about it", Covers(d));
+
+        // --- it goes -----------------------------------------------------
+        Settle(d, See(PreviewKind.Picture, none), ref t);
+        d.Take(See(PreviewKind.Picture, none), t += DialogCovers.EmptyMs - 41);
+        Check(Covered(d, a), "an empty place is waited for: a preview is erased before it is drawn anew", Covers(d));
+        Check(d.Pause(t, 5) <= 100, "and watched closely", d.Pause(t, 5) + " ms");
+        d.Take(See(PreviewKind.Picture, a), t += 40);
+        d.Take(See(PreviewKind.Picture, a), t += 40);
+        Settle(d, See(PreviewKind.Picture, none), ref t);
+        d.Take(See(PreviewKind.Picture, none), t += DialogCovers.EmptyMs - 41);
+        Check(Covered(d, a), "each time anew, once it has been seen again", Covers(d));
+        d.Take(See(PreviewKind.Picture, none), t += 100);
+        Check(d.Covers.Count == 0, "a place that stays empty is uncovered", Covers(d));
+
+        // --- resized by hand ---------------------------------------------
+        d = Covering(true, a, ok, ref t);
+        d.Resize(800, 500, t += 10);
+        Check(Covered(d, MadeUpDialog.Rect(10, 10, 460, 476)),
+              "a dialog resized by hand stretches the cover before the next look", Covers(d));
+        d.Resize(700, 400, t += 10);
+        d.Layout("A2", ok, null, t);
+        d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(10, 10, 356, 372)), t += 40);
+        d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(10, 10, 356, 372)), t += 40);
+        Check(Covered(d, MadeUpDialog.Rect(10, 10, 356, 372)), "and two looks later it is exact again", Covers(d));
+        d.Resize(300, 200, t += 10);
+        Check(d.Covers.Count == 0 || d.Covers[0].Rect.Right <= 300 && !d.Covers[0].Rect.IsEmpty,
+              "a cover never reaches out of the dialog", Covers(d));
+
+        d = Covering(false, a, ok, ref t);
+        d.Resize(640, 600, t += 10);
+        Check(Covered(d, a), "in a dialog that only makes room for more controls, it keeps its place", Covers(d));
+
+        d = new DialogCovers(true, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, null, t);
+        Native.RECT before = MadeUpDialog.Rect(10, 10, 150, 200), after = MadeUpDialog.Rect(170, 10, 150, 200);
+        Settle(d, See(PreviewKind.Picture, before, after), ref t);
+        Check(d.Covers.Count == 2, "two pictures side by side are both covered", Covers(d));
+        d.Resize(800, 500, t += 10);
+        Check(d.Covers.Count == 2 && d.Covers[0].Rect.Right <= d.Covers[1].Rect.Left,
+              "and do not run into each other when the dialog is resized", Covers(d));
+        Settle(d, See(PreviewKind.Picture, MadeUpDialog.Rect(10, 10, 310, 200), before, after), ref t);
+        Check(Covered(d, MadeUpDialog.Rect(10, 10, 310, 200)), "nor is a spot ever covered twice", Covers(d));
+
+        // --- another layout ----------------------------------------------
+        var here = new List<DialogControl>();
+        for (int i = 0; i < 3; i++) here.Add(new DialogControl { Rect = MadeUpDialog.Rect(40, 40 + 30 * i, 100, 20) });
+        d.Layout("B", here, null, t += 10);
+        Check(d.Covers.Count == 0, "controls that take its place uncover it at once", Covers(d));
+
+        d = Covering(false, a, ok, ref t);
+        d.Layout("B", ok, null, t += 10);
+        Settle(d, See(PreviewKind.Picture, none), ref t);
+        Check(Covered(d, a), "after another change of layout, an empty place is waited for as well", Covers(d));
+        d.Take(See(PreviewKind.Picture, none), t += DialogCovers.EmptyAfterChangeMs);
+        Check(d.Covers.Count == 0, "but not for long", DialogCovers.EmptyAfterChangeMs + " ms");
+
+        d = Covering(false, a, ok, ref t);
+        d.Layout("B", ok, null, t += 10);
+        Settle(d, See(PreviewKind.List, a), ref t);
+        Check(d.Covers.Count == 0, "and a list or a color field in its place then uncovers it", Covers(d));
+
+        d = Covering(false, a, ok, ref t);
+        Native.RECT beside = MadeUpDialog.Rect(260, 10, 300, 350);
+        Settle(d, See(PreviewKind.Picture, beside), ref t);
+        Check(Covered(d, beside), "a picture that has moved takes its cover along: two on one spot would dim it twice", Covers(d));
+
+        // --- found before it was drawn -----------------------------------
+        d = Covering(false, a, ok, ref t);
+        PreviewReading other = See(PreviewKind.Picture, none);
+        other.Background = 0x323232;
+        Settle(d, other, ref t);
+        d.Take(other, t += DialogCovers.EmptyAfterChangeMs);
+        Check(d.Covers.Count == 0, "what was found on another background color was not in this dialog", Covers(d));
+
+        // --- remembered --------------------------------------------------
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, new List<Native.RECT> { a }, t);
+        Check(Covered(d, a), "a dialog of a shape seen before is covered before the first look", Covers(d));
+        Settle(d, See(PreviewKind.Dark, a), ref t);
+        Check(Covered(d, a), "and stays so, although this time the picture is dark", Covers(d));
+
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, new List<Native.RECT> { a }, t);
+        Settle(d, See(PreviewKind.Picture, none), ref t);
+        Check(Covered(d, a), "nothing drawn there yet is no reason to uncover it", Covers(d));
+        Settle(d, See(PreviewKind.Frame, a), ref t);
+        Check(Covered(d, a), "nor is its empty outline", Covers(d));
+        Settle(d, See(PreviewKind.Color, a), ref t);
+        Check(d.Covers.Count == 0, "but a color field there is: what was remembered was another dialog", Covers(d));
+
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, new List<Native.RECT> { a }, t);
+        d.Take(new PreviewReading { Failure = "not drawn yet" }, t += 40);
+        d.Take(new PreviewReading { Failure = "not drawn yet" }, t += DialogCovers.UndrawnMs);
+        Check(Covered(d, a), "a dialog that takes its time to draw itself keeps what is remembered", Covers(d));
+        Settle(d, See(PreviewKind.Picture, none), ref t);
+        Check(Covered(d, a), "also when its preview is drawn last", Covers(d));
+        d.Layout("B", ok, null, t);
+        d.Take(new PreviewReading { Failure = "reads as black" }, t += 40);
+        d.Take(new PreviewReading { Failure = "reads as black" }, t += DialogCovers.FaithMs);
+        Check(d.Covers.Count == 0, "but one that cannot be read at all does not keep it on faith", Covers(d));
+
+        // --- how often ---------------------------------------------------
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, null, t);
+        int opened = t, looks = 0, longest = 0;
+        for (; t - opened < 6000; looks++)
+        {
+            d.Take(See(PreviewKind.Picture, none), t);
+            int pause = d.Pause(t, 5), age = t - opened;
+            if (pause > Math.Max(DialogCovers.SoonMs, age / 4)) longest = pause;
+            t += pause;
+        }
+        Check(longest == 0 && looks < 40, "a dialog without a preview is looked at less and less often",
+              looks + " times in 6 s, never later than a quarter of its age");
+        Check(d.Pause(t, 5) == DialogCovers.SeldomMs, "and then only now and then", d.Pause(t, 5) + " ms");
+
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, null, t);
+        opened = t; looks = 0;
+        int hasty = 0;
+        for (; t - opened < 20000; looks++)      // never the same twice
+        {
+            d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(10, 10, 300, 100 + looks % 200)), t);
+            int pause = d.Pause(t, 5);
+            if (t - opened > 2100 && pause < 300) hasty++;
+            t += pause;
+        }
+        Check(d.Covers.Count == 0 && hasty == 0, "one that never holds still is not chased for longer than two seconds",
+              looks + " looks in 20 s");
+
+        d = Covering(false, a, ok, ref t);
+        Check(d.Pause(t, 5) == DialogCovers.LaterMs, "a covered one is looked at now and then", d.Pause(t, 5) + " ms");
+        Check(d.Pause(t, 90) >= 1800, "and less often when a look is expensive", "after 90 ms, " + d.Pause(t, 90) + " ms");
+        t += DialogCovers.NewForMs;
+        Check(d.Pause(t, 5) == DialogCovers.SeldomMs, "seldom once it has been open for a while", d.Pause(t, 5) + " ms");
+        d.Take(See(PreviewKind.Picture, MadeUpDialog.Rect(320, 10, 200, 200), a), t);
+        Check(d.Pause(t, 5) == DialogCovers.SoonMs, "a look that finds something new is confirmed at once", d.Pause(t, 5) + " ms");
+        d = Covering(false, a, ok, ref t);
+        d.Layout("B", ok, null, t += DialogCovers.NewForMs);
+        Check(d.Pause(t, 5) == DialogCovers.SoonMs, "and so is another layout", d.Pause(t, 5) + " ms");
+        d = new DialogCovers(false, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", ok, null, t);
+        d.Take(new PreviewReading { Failure = "not drawn yet" }, t += 2 * DialogCovers.UndrawnMs);
+        d.Take(See(PreviewKind.Picture, a), t += 40);
+        Check(d.Pause(t, 5) == DialogCovers.SoonMs, "and so is the first picture of a dialog that took long to draw itself",
+              d.Pause(t, 5) + " ms");
+
+        t = int.MaxValue - 1000;
+        d = Covering(false, a, ok, ref t);
+        int young = d.Pause(unchecked(t + 3000), 5), old = d.Pause(unchecked(t + DialogCovers.NewForMs), 5);
+        Check(young == DialogCovers.LaterMs && old == DialogCovers.SeldomMs, "all of it also when the tick count wraps in between",
+              young + " ms, then " + old + " ms");
+    }
+
+    /// <summary>A look that found solid rectangles of one kind. An empty one is
+    /// left out.</summary>
+    static PreviewReading See(PreviewKind kind, params Native.RECT[] rects)
+    {
+        var r = new PreviewReading();
+        foreach (var x in rects)
+            if (!x.IsEmpty)
+                r.Candidates.Add(new PreviewCandidate { Kind = kind, Rect = x, Inside = kind == PreviewKind.Frame ? 5 : 90 });
+        return r;
+    }
+
+    /// <summary>Two looks in a row that find the same.</summary>
+    static void Settle(DialogCovers d, PreviewReading r, ref int t)
+    { d.Take(r, t += 40); d.Take(r, t += 40); }
+
+    static DialogCovers Covering(bool stretches, Native.RECT a, IList<DialogControl> controls, ref int t)
+    {
+        var d = new DialogCovers(stretches, t);
+        d.Resize(640, 374, t);
+        d.Layout("A", controls, null, t);
+        Settle(d, See(PreviewKind.Picture, a), ref t);
+        return d;
+    }
+
+    static bool Covered(DialogCovers d, Native.RECT r) { return d.Covers.Count == 1 && d.Covers[0].Rect.Same(r); }
+
+    static string Covers(DialogCovers d)
+    {
+        string s = "";
+        foreach (var c in d.Covers) s += (s == "" ? "" : ", ") + c.Rect;
+        return s == "" ? "nothing covered" : s;
     }
 
     // ------------------------------------------------------------- parsing
