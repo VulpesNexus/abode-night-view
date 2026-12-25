@@ -212,8 +212,17 @@ internal sealed class SyntheticApp : IDisposable
             HarnessNative.WS_CLIPSIBLINGS,
             rect.X, rect.Y, rect.Width, rect.Height, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
         _fill[Frame] = HarnessNative.Bgr(32, 32, 32);
-        HarnessNative.ShowWindow(Frame, HarnessNative.SW_SHOW);
+        Reveal(Frame);
         SetViewportCount(viewports);
+    }
+
+    /// <summary>The first ShowWindow of a process obeys whoever started it, and a
+    /// launcher that starts programs hidden has said "hide". The second does as it
+    /// is told.</summary>
+    private static void Reveal(IntPtr h)
+    {
+        HarnessNative.ShowWindow(h, HarnessNative.SW_SHOW);
+        HarnessNative.ShowWindow(h, HarnessNative.SW_SHOW);
     }
 
     /// <summary>Open or close documents. This is the tabbed/tiled case, mechanically.</summary>
@@ -353,6 +362,42 @@ internal sealed class SyntheticApp : IDisposable
             Native.SWP_NOOWNERZORDER);
     }
 
+    /// <summary>
+    /// Raise the frame with everything it owns: what a click into the application
+    /// that is already in front does to the z-order.
+    ///
+    /// Not to the top, as the click does it. Windows clamps that for a process
+    /// that is not in the foreground, the frame then stays where it was, and the
+    /// check passes without anything having happened. Just above
+    /// <paramref name="overlay"/> is allowed to anyone and is the same question:
+    /// does the overlay come along?
+    /// </summary>
+    public void RaiseOver(IntPtr overlay)
+    {
+        Native.SetWindowPos(Frame, Native.GetWindow(overlay, Native.GW_HWNDPREV), 0, 0, 0, 0,
+            Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// Give the frame an owner, or none. With an overlay as the owner, that overlay
+    /// cannot be owned by the frame in turn, and Windows turns the link down with
+    /// error 87: the same answer it gives for a frame that has just been closed and
+    /// for one of a program with administrator rights, but on demand.
+    /// </summary>
+    public void SetOwner(IntPtr owner)
+    {
+        Native.SetWindowLongPtr(Frame, Native.GWLP_HWNDPARENT, owner);
+    }
+
+    /// <summary>Move the frame by one pixel and back. Each call is a burst of the
+    /// window events that make the program look again.</summary>
+    public void Nudge()
+    {
+        Native.RECT r = Native.RectOf(Frame);
+        HarnessNative.MoveWindow(Frame, r.Left + 1, r.Top, r.W, r.H, false);
+        HarnessNative.MoveWindow(Frame, r.Left, r.Top, r.W, r.H, false);
+    }
+
     public void Minimize() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_MINIMIZE); }
     public void Restore() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_RESTORE); Layout(); }
     public void HideFrame() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_HIDE); }
@@ -392,7 +437,7 @@ internal sealed class SyntheticApp : IDisposable
             r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero,
             HarnessNative.GetModuleHandleW(null), IntPtr.Zero);
         _wedge[h] = true;
-        HarnessNative.ShowWindow(h, HarnessNative.SW_SHOW);
+        Reveal(h);
         return h;
     }
 }

@@ -6,6 +6,20 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ---
 
+## 1.6.0
+
+The page stays covered while you work.
+
+### Fixed
+
+- **Clicking, zooming, and moving panels no longer make the dimming flicker.** Each overlay is tied to its application window so that Windows keeps it on top. When Windows refused that tie once, which it does for a window that is just closing, the overlay did without it until the program was restarted, and every click then showed the undimmed page for up to a quarter of a second. A refused tie is now asked for again a second later, and *--diagnostics* counts the refusals.
+
+- **Opening another document or application no longer uncovers the page you are on.** The new window could be given the overlay that lay on another page, which stayed bright until it got a new one.
+
+- **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.
+
+---
+
 ## 1.5.1
 
 A report made to be attached to a public issue no longer carries window titles, and the schedule respects what was set by hand.

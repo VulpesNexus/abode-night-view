@@ -29,10 +29,15 @@
 //                 which is the mechanism that keeps InDesign's menus and modal
 //                 dialogs undimmed.
 //    input        the overlay must never be what WindowFromPoint returns.
+//    steadiness   a click, a refused owner link, a second window, and a view that
+//                 is gone for a moment must not uncover the page.
 //
 //  Not shipped. Development tree only.
 //
 //  Usage:  Audit.exe [--exe=path\AbodeNightView.exe] [--strength=55] [--out=dir]
+//                    [--windows-only]   leave out what reads the screen or needs
+//                                       the foreground, so that a desktop nobody
+//                                       is looking at will do
 // ============================================================================
 
 using System;
@@ -128,12 +133,14 @@ internal static class Audit
         string exe = Path.Combine(
             Path.GetDirectoryName(typeof(Audit).Assembly.Location) ?? ".", "AbodeNightView.exe");
         int strength = 55;
+        bool windowsOnly = false;
         _outDir = Path.GetDirectoryName(typeof(Audit).Assembly.Location) ?? ".";
         foreach (var a in argv)
         {
             if (a.StartsWith("--exe=")) exe = a.Substring(6);
             else if (a.StartsWith("--strength=")) strength = int.Parse(a.Substring(11));
             else if (a.StartsWith("--out=")) _outDir = a.Substring(6);
+            else if (a == "--windows-only") windowsOnly = true;
         }
 
         if (FindWindowEx(IntPtr.Zero, IntPtr.Zero, null, "AbodeNV Overlay") != IntPtr.Zero)
@@ -160,12 +167,15 @@ internal static class Audit
             // Phase 1 -- capture the undimmed wedge BEFORE the overlay exists.
             Native.RECT client = Native.ClientRectOnScreen(_form.Handle);
             string off = Path.Combine(_outDir, "audit-off.png");
-            IntPtr blocker = CoveredBy(client, _form.Handle);
-            if (blocker != IntPtr.Zero)
-                Say("  [WARN] " + Native.ClassOf(blocker) + " is covering the target; the wedge " +
-                    "captures will be contaminated and Transfer.exe's fit will be meaningless.");
-            Shot(client, off);
-            Say("  wrote " + off + "  " + client);
+            if (!windowsOnly)
+            {
+                IntPtr blocker = CoveredBy(client, _form.Handle);
+                if (blocker != IntPtr.Zero)
+                    Say("  [WARN] " + Native.ClassOf(blocker) + " is covering the target; the wedge " +
+                        "captures will be contaminated and Transfer.exe's fit will be meaningless.");
+                Shot(client, off);
+                Say("  wrote " + off + "  " + client);
+            }
 
             // Phase 2 -- start Abode Night View against this window.
             //
@@ -216,28 +226,36 @@ internal static class Audit
             Pump(300);
 
             // Phase 3 -- photometry on the same rectangle.
-            string on = Path.Combine(_outDir, "audit-on.png");
-            IntPtr blocker2 = CoveredBy(client, _form.Handle);
-            Shot(client, on);
-            Say("  wrote " + on + "   overlay at " + Native.RectOf(ov) +
-                ", visible " + Native.IsWindowVisible(ov));
-            Check(blocker2 == IntPtr.Zero,
-                  "nothing else was covering the target while the wedge was photographed",
-                  blocker2 == IntPtr.Zero ? "Transfer.exe can be run on these two captures"
-                                          : Native.ClassOf(blocker2) + " was in the way");
-            Say("");
+            if (!windowsOnly)
+            {
+                string on = Path.Combine(_outDir, "audit-on.png");
+                IntPtr blocker2 = CoveredBy(client, _form.Handle);
+                Shot(client, on);
+                Say("  wrote " + on + "   overlay at " + Native.RectOf(ov) +
+                    ", visible " + Native.IsWindowVisible(ov));
+                Check(blocker2 == IntPtr.Zero,
+                      "nothing else was covering the target while the wedge was photographed",
+                      blocker2 == IntPtr.Zero ? "Transfer.exe can be run on these two captures"
+                                              : Native.ClassOf(blocker2) + " was in the way");
+                Say("");
+            }
 
             Geometry(ov);
             Say("");
-            Ownership(ov);
-            Say("");
-            InputTransparency(ov);
-            Say("");
+            if (!windowsOnly)
+            {
+                Ownership(ov);
+                Say("");
+                InputTransparency(ov);
+                Say("");
+            }
             Lifecycle(ov);
             Say("");
 
             _strength = strength;
             MultiTarget();
+            Say("");
+            Steadiness();
         }
         finally { }
 
@@ -936,6 +954,128 @@ internal static class Audit
         }
         finally { if (c != null) c.Dispose(); }
         StopNv();
+    }
+
+    /// <summary>
+    /// The page must not be bare for a moment, whatever the application does. Each
+    /// of these uncovered it once, and none of them is visible to a check that
+    /// looks at a settled state: they are sampled while they happen.
+    /// </summary>
+    static void Steadiness()
+    {
+        Say("  Steadiness");
+        Say("  ------------------------------------------------------------------");
+
+        StopNv();
+        Pump(200);
+        string harness = "--on --products=none " +
+                         "--adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass + ":owl " +
+                         "--region=canvas --strength=" + _strength + " --zmode=owned";
+        SyntheticApp a = null, b = null;
+        try
+        {
+            a = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1);
+            Pump(300);
+            _nv = Start(harness);
+            bool ready = Await(delegate(List<IntPtr> o) { return Covers(a.CanvasRect(0)); }, 15000);
+            Check(ready, "precondition: the page is covered", OverlayCount());
+            if (!ready) return;
+            IntPtr ov = OverlayOver(a.CanvasRect(0));
+
+            int bare = BareAfterClicks(a, ov);
+            Check(bare == 0, "raising the application, as a click does, leaves the page covered",
+                  "bare after " + bare + " of 20");
+
+            // --- a refused owner link --------------------------------------
+            //     The overlay goes back to the pool, which holds only this one, and
+            //     is made the owner of the frame. It is then the one the frame gets
+            //     back, and cannot be owned by it.
+            a.HideFrame();
+            Await(delegate(List<IntPtr> o) { return o.Count == 0; }, 5000);
+            a.SetOwner(ov);
+            a.ShowFrame();
+            bool refused = Await(delegate(List<IntPtr> o) { return Covers(a.CanvasRect(0)); }, 5000) &&
+                           OverlayOver(a.CanvasRect(0)) == ov &&
+                           Native.GetWindow(ov, Native.GW_OWNER) != a.Frame;
+            Check(refused, "precondition: Windows refused the owner link", null);
+            a.SetOwner(IntPtr.Zero);
+
+            // The same twenty again, while the link is missing. This is the flicker
+            // itself, and a check of it is worth nothing unless it can be seen here.
+            bare = BareAfterClicks(a, ov, 0);
+            Check(bare > 0, "precondition: without the link, the same clicks do uncover it",
+                  "bare after " + bare + " of 20");
+
+            var sw = Stopwatch.StartNew();
+            bool again = Await(delegate(List<IntPtr> o)
+            { return Native.GetWindow(ov, Native.GW_OWNER) == a.Frame; }, 4000);
+            Check(again, "a refused owner link is asked for again, and taken",
+                  again ? sw.ElapsedMilliseconds + " ms" : "still not owned after 4 s");
+            Pump(300);
+            bare = BareAfterClicks(a, ov);
+            Check(bare == 0, "and clicks leave the page covered again", "bare after " + bare + " of 20");
+
+            // --- a second application window -------------------------------
+            Native.RECT page = a.CanvasRect(0);
+            b = new SyntheticApp("Harness B", new Rectangle(1060, 120, 820, 640), 1);
+            int gaps = 0, looks = 0;
+            sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 1500)
+            {
+                Pump(1);
+                looks++;
+                if (!Native.IsWindowVisible(ov) || !Native.RectOf(ov).Same(page)) gaps++;
+            }
+            Check(gaps == 0 && Covers(b.CanvasRect(0)),
+                  "a second window gets an overlay of its own, not the one of the first",
+                  "moved away in " + gaps + " of " + looks + " looks");
+            b.Dispose(); b = null;
+            Await(delegate(List<IntPtr> o) { return o.Count == 1; }, 5000);
+
+            // --- the document view is rebuilt while the window is moving ----
+            ov = OverlayOver(a.CanvasRect(0));
+            a.SetViewportCount(0);
+            int hidden = 0; looks = 0;
+            sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 200)
+            {
+                a.Nudge();
+                Pump(1);
+                looks++;
+                if (!Native.IsWindowVisible(ov)) hidden++;
+            }
+            a.SetViewportCount(1);
+            Check(ov != IntPtr.Zero && hidden == 0,
+                  "a view that is rebuilt within a fifth of a second does not make it blink",
+                  "hidden in " + hidden + " of " + looks + " looks");
+            Check(Await(delegate(List<IntPtr> o) { return o.Count == 1 && Covers(a.CanvasRect(0)); }, 4000),
+                  "and it is on the new view afterward", First());
+
+            a.SetViewportCount(0);
+            Check(Await(delegate(List<IntPtr> o) { return o.Count == 0; }, 3000),
+                  "a document that is really closed takes its overlay along", OverlayCount());
+        }
+        finally
+        {
+            if (b != null) b.Dispose();
+            if (a != null) a.Dispose();
+        }
+        StopNv();
+    }
+
+    /// <summary>Raise the frame twenty times and count how often that put it over
+    /// the overlay. Looked at at once: the repair takes milliseconds, and those
+    /// are the flicker.</summary>
+    static int BareAfterClicks(SyntheticApp app, IntPtr ov, int pause = 40)
+    {
+        int bare = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            app.RaiseOver(ov);
+            if (!IsAbove(ov, app.Frame)) bare++;
+            Pump(pause);
+        }
+        return bare;
     }
 
     static string OverlayCount()

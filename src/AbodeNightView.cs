@@ -187,7 +187,6 @@ internal sealed class OverlaySlot
     public IntPtr Viewport = IntPtr.Zero;
     public Native.RECT LastRect;
     public bool Shown;
-    public string ZMode = "owned";      // may fall back per slot
     public bool InUse;
 
     /// <summary>
@@ -279,9 +278,16 @@ internal sealed class FrameTrack
 
     public List<IntPtr> Viewports = new List<IntPtr>();
     public List<Native.RECT> LastRects = new List<Native.RECT>();
-    public int Misses;
+    public int Misses, FirstMissAt;
     public int SinceFullScan = int.MaxValue;   // force a scan the first time
     public bool EverResolved;
+
+    /// <summary>
+    /// When this frame last turned down the owner link, or null. It is kept here
+    /// and not on the overlay because it is a fact about the window that refused:
+    /// the overlay is pooled, goes to other frames, and must not take it along.
+    /// </summary>
+    public int? LinkRefusedAt;
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +336,11 @@ internal sealed class AbodeNvContext : ApplicationContext
     private int _tipLive = -1, _tipDetected = -1;
     private int _rebuiltSlots;
 
+    // Refused owner links, for --diagnostics: a refusal shows as flicker and as
+    // nothing else, so the report has to be able to say that there were some.
+    private int _linkRefusals;
+    private string _lastRefusal;
+
     /// <summary>
     /// What the schedule last said, so it can be EDGE triggered. Null while
     /// there is no schedule. See NightSchedule: a level-triggered schedule
@@ -342,7 +353,6 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// the schedule for this launch, until the range next begins or ends.</summary>
     private bool _stateFromCommandLine;
 
-    private const int MissesBeforeHiding = 4;   // ~1 s at the 250 ms safety-net rate
     private const int FullScanEvery = 8;        // ~2 s; events do the real work
 
     public AbodeNvContext(string[] argv)
@@ -752,8 +762,11 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // panel toggle invalidates the cached handle and the next lookup
                 // can miss once while the application rebuilds its view; hiding on
                 // that first miss is visible as a flash. Hold the last good
-                // rectangles briefly instead.
-                if (ft.EverResolved && ft.LastRects.Count > 0 && ++ft.Misses <= MissesBeforeHiding)
+                // rectangles briefly instead; TrackingRules says how briefly.
+                int now = Environment.TickCount;
+                if (ft.Misses++ == 0) ft.FirstMissAt = now;
+                if (ft.EverResolved && ft.LastRects.Count > 0 &&
+                    TrackingRules.Hold(ft.Misses, unchecked(now - ft.FirstMissAt)))
                 {
                     for (int i = 0; i < ft.LastRects.Count; i++)
                     {
@@ -864,22 +877,28 @@ internal sealed class AbodeNvContext : ApplicationContext
         _liveOverlays = 0;
     }
 
-    private OverlaySlot SlotFor(IntPtr frame, IntPtr viewport)
+    /// <summary>The slot that is on this exact viewport already, or null.</summary>
+    private OverlaySlot SlotOn(IntPtr frame, IntPtr viewport)
     {
-        // Prefer the slot that was already on this exact viewport: keeping the same
-        // HWND on the same rectangle means no re-owning, no re-showing, and no
-        // one-frame gap when nothing has actually moved.
         foreach (var s in _slots)
             if (!s.InUse && s.Alive && s.Frame == frame && s.Viewport == viewport) return s;
+        return null;
+    }
+
+    /// <summary>A slot for a viewport that has none: one of the same frame, then a
+    /// spare, then one whose viewport is gone, then a new one.</summary>
+    private OverlaySlot SlotFor(IntPtr frame)
+    {
         foreach (var s in _slots)
             if (!s.InUse && s.Alive && s.Frame == frame) return s;
+        foreach (var s in _slots)
+            if (!s.InUse && s.Alive && s.Frame == IntPtr.Zero) return s;
         foreach (var s in _slots)
             if (!s.InUse && s.Alive) return s;
 
         bool captureOk;
         var made = new OverlaySlot(TintColor(), _strength, _visibleInCaptures, out captureOk);
         if (!captureOk && !_visibleInCaptures) _captureAffinityFailed = true;
-        made.ZMode = _wantZmode;
         _slots.Add(made);
         return made;
     }
@@ -898,23 +917,33 @@ internal sealed class AbodeNvContext : ApplicationContext
         }
         foreach (var s in _slots) s.InUse = false;
 
-        var used = new List<OverlaySlot>();
+        // An overlay that is on its viewport already stays there: the same window on
+        // the same rectangle means no re-owning, no re-showing, and no one-frame gap.
+        // So all of those are given out first. In one pass, a viewport that had just
+        // appeared took the first overlay in the pool, which was the one on another
+        // page, and that page was bare until it was given a replacement.
+        var chosen = new OverlaySlot[wanted.Count];
         for (int i = 0; i < wanted.Count; i++)
         {
-            FrameTrack ft = wanted[i].Key;
-            OverlaySlot slot = SlotFor(ft.Frame, viewports[i]);
-            slot.InUse = true;
-            used.Add(slot);
-            Place(slot, ft, viewports[i], wanted[i].Value);
+            chosen[i] = SlotOn(wanted[i].Key.Frame, viewports[i]);
+            if (chosen[i] != null) chosen[i].InUse = true;
         }
+        for (int i = 0; i < wanted.Count; i++)
+        {
+            if (chosen[i] != null) continue;
+            chosen[i] = SlotFor(wanted[i].Key.Frame);
+            chosen[i].InUse = true;
+        }
+        for (int i = 0; i < wanted.Count; i++)
+            Place(chosen[i], wanted[i].Key, viewports[i], wanted[i].Value);
 
         foreach (var s in _slots) if (!s.InUse) s.Release();
-        _liveOverlays = used.Count;
+        _liveOverlays = chosen.Length;
 
         // Keep the pool proportional to what is actually in use. One spare absorbs
         // the common churn (a dialog, a tab switch) without a create/destroy cycle;
         // beyond that the windows go away.
-        int keep = Math.Max(1, used.Count + 1);
+        int keep = Math.Max(1, chosen.Length + 1);
         for (int i = _slots.Count - 1; i >= 0 && _slots.Count > keep; i--)
         {
             if (_slots[i].InUse) continue;
@@ -942,46 +971,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         IntPtr after;
         bool zNeedsWork;
 
-        if (slot.ZMode == "owned")
+        if (_wantZmode == "owned" && TakeLink(slot, ft, ref reseatRequested))
         {
-            // Make the overlay an OWNED window of the application frame. Windows
-            // then keeps an owned window above its owner and raises the pair
-            // together, so activating the application cannot produce even the
-            // one-frame gap that chasing the z-order leaves behind. Ownership is
-            // not parenting: it sets the owner of a top-level window and does not
-            // attach input queues.
-            //
-            // Ask the window, not the bookkeeping field. Window handles are
-            // recycled, so a stale OwnedTo can match a BRAND NEW frame that Windows
-            // happened to hand a destroyed one's handle -- and the re-own would
-            // then be skipped for a window we do not actually own. One GetWindow
-            // call, on a path that already makes several.
-            if (Native.GetWindow(slot.Hwnd, Native.GW_OWNER) != ft.Frame)
-            {
-                Native.SetWindowLongPtr(slot.Hwnd, Native.GWLP_HWNDPARENT, ft.Frame);
-                if (Native.GetWindow(slot.Hwnd, Native.GW_OWNER) == ft.Frame)
-                    slot.OwnedTo = ft.Frame;
-                else
-                {
-                    // Refused. Drop whatever link is still installed rather than
-                    // chasing the z-order by hand with another frame's owner set.
-                    slot.Disown();
-                    slot.ZMode = "above";
-                }
-
-                // Take ownership and then SIT DOWN: place the overlay directly
-                // above the frame, below everything else the application owns.
-                //
-                // Otherwise a popup that already existed when we attached stays
-                // below us until the next time the user activates the application,
-                // because the re-seat is driven by the foreground event and no
-                // foreground event is coming -- the application is already
-                // foreground. Reproduced against Acrobat's floating page toolbar:
-                // start Abode NV while Acrobat is in front with the toolbar
-                // showing, and the toolbar is dimmed with the page.
-                reseatRequested = true;
-            }
-
             // Ownership is not the whole invariant, which is what this used to
             // assume by hard-coding zNeedsWork = false here.
             //
@@ -1015,13 +1006,15 @@ internal sealed class AbodeNvContext : ApplicationContext
                          || Sandwiched(slot.Hwnd, ft.Frame, ft.Pid)
                          || reseat;
         }
-        else if (slot.ZMode == "topmost")
+        else if (_wantZmode == "topmost")
         {
             after = Native.HWND_TOPMOST;
             zNeedsWork = !slot.Shown;
         }
         else
         {
+            // Asked for with --zmode=above, or this frame refuses the owner link
+            // for the moment.
             zNeedsWork = !IsAbove(slot.Hwnd, ft.Frame) || Sandwiched(slot.Hwnd, ft.Frame, ft.Pid);
             IntPtr above = Native.GetWindow(ft.Frame, Native.GW_HWNDPREV);
             after = above == IntPtr.Zero ? Native.HWND_TOP : above;
@@ -1040,6 +1033,60 @@ internal sealed class AbodeNvContext : ApplicationContext
 
             slot.LastRect = r; slot.Shown = true;
         }
+    }
+
+    /// <summary>
+    /// Make the overlay an OWNED window of the application frame, and say whether
+    /// it is one. Windows then keeps it above its owner and raises the pair
+    /// together, so activating the application cannot produce even the one-frame
+    /// gap that chasing the z-order leaves behind. Ownership is not parenting: it
+    /// sets the owner of a top-level window and does not attach input queues.
+    ///
+    /// Ask the window, not the bookkeeping field. Window handles are recycled, so
+    /// a stale OwnedTo can match a BRAND NEW frame that Windows happened to hand a
+    /// destroyed one's handle -- and the re-own would then be skipped for a window
+    /// we do not actually own. One GetWindow call, on a path that already makes
+    /// several.
+    /// </summary>
+    private bool TakeLink(OverlaySlot slot, FrameTrack ft, ref bool reseat)
+    {
+        if (Native.GetWindow(slot.Hwnd, Native.GW_OWNER) == ft.Frame) return true;
+
+        // Either of the two may have gone since this sync began, and that says
+        // nothing about whether the frame accepts links.
+        if (!slot.Alive || !Native.IsWindow(ft.Frame)) return false;
+
+        int now = Environment.TickCount;
+        if (!TrackingRules.MayAsk(ft.LinkRefusedAt, now)) return false;
+
+        Native.SetWindowLongPtr(slot.Hwnd, Native.GWLP_HWNDPARENT, ft.Frame);
+        int error = Marshal.GetLastWin32Error();
+        if (Native.GetWindow(slot.Hwnd, Native.GW_OWNER) != ft.Frame)
+        {
+            // Refused. Drop whatever link is still installed rather than chasing
+            // the z-order by hand with another frame's owner set, and ask again
+            // in a moment.
+            slot.Disown();
+            ft.LinkRefusedAt = now;
+            _linkRefusals++;
+            _lastRefusal = ft.Label + ", error " + error.ToString(CultureInfo.InvariantCulture) +
+                           ", at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            return false;
+        }
+        slot.OwnedTo = ft.Frame;
+        ft.LinkRefusedAt = null;
+
+        // Take ownership and then SIT DOWN: place the overlay directly above the
+        // frame, below everything else the application owns.
+        //
+        // Otherwise a popup that already existed when we attached stays below us
+        // until the next time the user activates the application, because the
+        // re-seat is driven by the foreground event and no foreground event is
+        // coming -- the application is already foreground. Reproduced against
+        // Acrobat's floating page toolbar: start Abode NV while Acrobat is in
+        // front with the toolbar showing, and the toolbar is dimmed with the page.
+        reseat = true;
+        return true;
     }
 
     private static uint _selfPid;
@@ -1657,6 +1704,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         sb.AppendLine("    z-order mode requested " + _wantZmode);
         sb.AppendLine("    overlays in use        " + _liveOverlays + " of " + _slots.Count + " in the pool");
         sb.AppendLine("    overlays rebuilt       " + _rebuiltSlots + " (owner window destroyed under us)");
+        sb.AppendLine("    owner links refused    " + _linkRefusals +
+                      (_lastRefusal == null ? "" : " (last: " + _lastRefusal + ")"));
         sb.AppendLine("    include in captures    " + _visibleInCaptures +
                       (_captureAffinityFailed ? " (exclusion unsupported on this build)" : ""));
         sb.AppendLine("    win-event hooks        " + (_hooks.Count + _procHooks.Count) +
@@ -1700,7 +1749,10 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var s in _slots)
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
                 "      0x{0:X8} {1,-6} zmode={2,-7} owner=0x{3:X8} rect={4}",
-                s.Hwnd.ToInt64(), s.InUse ? "in use" : "spare", s.ZMode,
+                s.Hwnd.ToInt64(), s.InUse ? "in use" : "spare",
+                // What it does right now: "above" under a requested "owned" means
+                // that the frame has refused the link, and that clicks may flicker.
+                _wantZmode == "owned" && s.InUse && s.OwnedTo != s.Frame ? "above" : _wantZmode,
                 s.OwnedTo.ToInt64(), s.Alive ? Native.RectOf(s.Hwnd).ToString() : "(dead)"));
 
         sb.AppendLine("    hotkeys");

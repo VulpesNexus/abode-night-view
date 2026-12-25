@@ -96,6 +96,8 @@ internal static class SelfTest
         Console.WriteLine();
         Schedule();
         Console.WriteLine();
+        Tracking();
+        Console.WriteLine();
         Notification();
         Console.WriteLine();
         MenuState();
@@ -111,6 +113,40 @@ internal static class SelfTest
         Console.WriteLine();
         Console.WriteLine("  " + _pass + " passed, " + _fail + " failed.");
         return _fail == 0 ? 0 : 1;
+    }
+
+    // ------------------------------------------------------------ tracking
+
+    /// <summary>
+    /// The two rules behind an overlay that does not flicker, on numbers alone.
+    /// Audit.exe checks the same two against real windows.
+    /// </summary>
+    static void Tracking()
+    {
+        Console.WriteLine("  Tracking rules");
+        Console.WriteLine("  --------------");
+
+        Check(TrackingRules.MayAsk(null, 0) && TrackingRules.MayAsk(null, int.MinValue),
+              "a frame that never refused the owner link is asked", null);
+        int refused = 1000000, wait = TrackingRules.AskAgainMs;
+        Check(!TrackingRules.MayAsk(refused, refused) && !TrackingRules.MayAsk(refused, refused + wait - 1),
+              "one that has just refused is left alone for a moment", wait + " ms");
+        Check(TrackingRules.MayAsk(refused, refused + wait) && TrackingRules.MayAsk(refused, refused + 3600000),
+              "and is asked again after that, however long ago it was", null);
+        int late = int.MaxValue - 100;
+        Check(!TrackingRules.MayAsk(late, unchecked(late + wait - 1)) &&
+              TrackingRules.MayAsk(late, unchecked(late + wait)),
+              "also when the tick count wraps in between", null);
+
+        bool few = true;
+        for (int n = 1; n <= TrackingRules.MissesToSitOut; n++) few = few && TrackingRules.Hold(n, 60000);
+        Check(few, "a few failed lookups are sat out at any pace",
+              TrackingRules.MissesToSitOut.ToString(CultureInfo.InvariantCulture));
+        Check(TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, 0) &&
+              TrackingRules.Hold(5000, TrackingRules.HoldMs - 1),
+              "and a burst of them does not use the time up", TrackingRules.HoldMs + " ms");
+        Check(!TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, TrackingRules.HoldMs),
+              "a view that stays away is let go", null);
     }
 
     // ------------------------------------------------------------- parsing
