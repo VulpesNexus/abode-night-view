@@ -322,8 +322,9 @@ foreach ($needed in 'Dim previews in dialogs', '--previews=off', 'no dialog is l
 # source. The program sends no message to anybody's window. Only two files look at
 # pixels: DialogPicture.cs copies the picture of one dialog, and Verify_Overlay.cs
 # photographs the screen when it is asked to by --verify, --baseline, or --shot.
-# What has been copied is overwritten in both places it was in, and of the three
-# files that handle it, none writes anything anywhere or reads a title.
+# What has been copied is overwritten in both places it was in, and so is what the
+# search has written down about it. Of the three files that handle it, none writes
+# anything anywhere or reads a title.
 #
 # A function can be imported under another name, as LoadImage is, so its own name
 # counts in quotation marks as well.
@@ -347,12 +348,14 @@ if (($readers -join ' ') -ne 'DialogPicture.cs Verify_Overlay.cs') {
 }
 $picture = [IO.File]::ReadAllText((Join-Path $root 'src\DialogPicture.cs'))
 $watch = [IO.File]::ReadAllText((Join-Path $root 'src\PreviewWatch.cs'))
+$finder = [IO.File]::ReadAllText((Join-Path $root 'src\Previews.cs'))
 if ($picture -cnotmatch '= GetDC\(dialog\);' -or $picture -cmatch 'GetDC\((?!dialog\)|IntPtr h\))') {
     throw "DialogPicture.cs reads something else than the dialog it is given"
 }
 if ($picture -cnotmatch 'BitBlt\(to, 0, 0, w, h, IntPtr\.Zero, 0, 0, BLACKNESS\);' -or
-    $watch -cnotmatch 'finally \{ Array\.Clear\(px, 0, w \* height\); \}') {
-    throw "the picture of a dialog is not overwritten after the search"
+    $watch -cnotmatch 'finally \{ Array\.Clear\(px, 0, w \* height\); \}' -or
+    $finder -cnotmatch 'finally \{ notes\.Overwrite\(\); \}') {
+    throw "the picture of a dialog, or what was written down about it, is not overwritten after the search"
 }
 $leaks = $code | Where-Object {
     'DialogPicture.cs', 'PreviewWatch.cs', 'Previews.cs' -contains $_.Filename -and

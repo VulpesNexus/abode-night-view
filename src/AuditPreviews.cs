@@ -46,12 +46,6 @@ internal static partial class Audit
     [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
     [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
-    [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr at, out MemoryRegion region, IntPtr size);
-    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr process, IntPtr at, byte[] to, IntPtr size, out IntPtr read);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct MemoryRegion
-    { public IntPtr Base, Allocation; public uint AllocationProtect, Partition; public IntPtr Size; public uint State, Protect, Type, Unused; }
 
     const string PreviewHarness = "--products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
                                   ":photoshop --region=canvas --zmode=owned --strength=";
@@ -679,55 +673,30 @@ internal static partial class Audit
 
     /// <summary>
     /// Is anything of the picture left in the memory of the program once the dialog has
-    /// closed? Twelve pixels in a row that occur nowhere else are looked for in all of
-    /// it.
+    /// closed? Neither the picture itself is to be there, nor what the search has written
+    /// down about it.
     /// </summary>
     static void NothingKept(SyntheticApp app)
     {
-        var any = new Random(77);
-        var mark = new int[12];
-        for (int i = 0; i < mark.Length; i++) mark[i] = any.Next(0x1000000);
-        Picture shown = Picture.Manga(1000, 1000);
-        for (int y = 40; y < 300; y += 20) Array.Copy(mark, 0, shown.Px, y * shown.W + 60, mark.Length);
-        using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, shown, 180, 150))
+        Traces left = new Traces(), mine = new Traces();
+        foreach (Picture shown in new[] { Picture.Bars(1000, 1000), Picture.ManyColors(1000, 1000) })
         {
-            d.Show();
-            Until(() => On(d) != IntPtr.Zero, 5000);
-            Pump(1500);
-        }
-        Pump(700);
-        int mine = TimesInMemory(Process.GetCurrentProcess(), mark), left = TimesInMemory(_nv, mark);
-        Check(mine > 0 && left == 0, "nothing of a picture is left in the memory of the program once its dialog has closed",
-              left + " of its rows, while this process has " + mine);
-    }
-
-    static int TimesInMemory(Process process, int[] row)
-    {
-        const int Piece = 1 << 24, Committed = 0x1000, Guarded = 0x100, NoAccess = 1, Image = 0x1000000;
-        int found = 0, tail = 4 * row.Length;
-        var bytes = new byte[Piece + tail];
-        var px = new int[bytes.Length / 4];
-        MemoryRegion m;
-        for (long at = 0; VirtualQueryEx(process.Handle, new IntPtr(at), out m, new IntPtr(Marshal.SizeOf(typeof(MemoryRegion)))) != IntPtr.Zero;
-             at = m.Base.ToInt64() + m.Size.ToInt64())
-        {
-            if (m.State != Committed || (m.Protect & (Guarded | NoAccess)) != 0 || m.Type == Image) continue;
-            for (long from = 0; from < m.Size.ToInt64(); from += Piece)
+            int at;
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, shown, 180, 150))
             {
-                IntPtr read;
-                long size = Math.Min(bytes.Length, m.Size.ToInt64() - from);
-                if (!ReadProcessMemory(process.Handle, new IntPtr(m.Base.ToInt64() + from), bytes, new IntPtr(size), out read)) continue;
-                int n = (int)(read.ToInt64() / 4);
-                Buffer.BlockCopy(bytes, 0, px, 0, 4 * n);
-                for (int i = 0; i + row.Length <= n; i++)
-                {
-                    int k = 0;
-                    while (k < row.Length && (px[i + k] & 0xFFFFFF) == row[k]) k++;
-                    if (k == row.Length) found++;
-                }
+                d.Show();
+                Until(() => On(d) != IntPtr.Zero, 5000);
+                Pump(1500);
+                at = d.Preview.Left - Native.ClientRectOnScreen(d.Handle).Left;
             }
+            Pump(700);
+            left.LookIn(_nv, at);
+            mine.LookIn(Process.GetCurrentProcess(), at);
+            GC.KeepAlive(shown);
         }
-        return found;
+        Check(mine.Colors > Picture.RareColors * 9 / 10 && left.None,
+              "nothing of a picture is left in the memory of the program once its dialog has closed",
+              left + ", while this process has " + mine.Colors + " of the colors");
     }
 
     static void SwitchedOff()
@@ -1031,5 +1000,98 @@ internal static partial class Audit
         r.Right = Math.Min(s.Right, r.Right); r.Bottom = Math.Min(s.Bottom, r.Bottom);
         Shot(r, Path.Combine(_outDir, name));
         Say("    wrote " + name);
+    }
+}
+
+/// <summary>
+/// What there is of two pictures in the memory of a process: of the one with many rare
+/// colors, how many of these; and of the one with bars, a map of what is black in it, one
+/// byte for each pixel, and the places where the white bars of a row begin and end.
+/// </summary>
+internal sealed class Traces
+{
+    [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr at, out MemoryRegion region, IntPtr size);
+    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr process, IntPtr at, byte[] to, IntPtr size, out IntPtr read);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryRegion
+    { public IntPtr Base, Allocation; public uint AllocationProtect, Partition; public IntPtr Size; public uint State, Protect, Type, Unused; }
+
+    /// <summary>Different colors, and rows of the bars.</summary>
+    public int Colors, Maps, Stretches;
+
+    /// <summary>A few of the colors are always there, by chance.</summary>
+    public bool None { get { return Colors < Picture.RareColors / 20 && Maps == 0 && Stretches == 0; } }
+
+    public override string ToString()
+    {
+        return Colors + " of " + Picture.RareColors + " colors, " + Wording.Count(Maps, "row", "rows") + " of a map, " +
+               Wording.Count(Stretches, "row", "rows") + " of stretches";
+    }
+
+    const int Piece = 1 << 20, Longest = 1 << 12;
+    readonly byte[] _bytes = new byte[Piece + Longest];
+    readonly int[] _numbers = new int[(Piece + Longest) / 4];
+    readonly bool[] _rare = new bool[1 << 24];                         // the colors that have not been found yet
+
+    public Traces() { for (int i = 0; i < Picture.RareColors; i++) _rare[Picture.RareColor(i)] = true; }
+
+    /// <param name="left">Where the picture begins in a row of the dialog.</param>
+    public void LookIn(Process process, int left)
+    {
+        const int Committed = 0x1000, Guarded = 0x100, NoAccess = 1, Image = 0x1000000;
+        MemoryRegion m;
+        for (long at = 0; VirtualQueryEx(process.Handle, new IntPtr(at), out m, new IntPtr(Marshal.SizeOf(typeof(MemoryRegion)))) != IntPtr.Zero;
+             at = m.Base.ToInt64() + m.Size.ToInt64())
+        {
+            if (m.State != Committed || (m.Protect & (Guarded | NoAccess)) != 0 || m.Type == Image) continue;
+            for (long from = 0; from < m.Size.ToInt64(); from += Piece)
+            {
+                IntPtr read;
+                long size = Math.Min(_bytes.Length, m.Size.ToInt64() - from);
+                Array.Clear(_bytes, 0, _bytes.Length);
+                if (!ReadProcessMemory(process.Handle, new IntPtr(m.Base.ToInt64() + from), _bytes, new IntPtr(size), out read)) continue;
+                Buffer.BlockCopy(_bytes, 0, _numbers, 0, _bytes.Length);
+                for (int i = 0; i < Piece / 4; i++)
+                {
+                    int n = _numbers[i], c = n & 0xFFFFFF;
+                    if (_rare[c] && (n == c || n >> 24 == -1)) { _rare[c] = false; Colors++; }
+                    if (n == left + Picture.BarWidths[0] && IsRowOfStretches(i, left)) Stretches++;
+                }
+                for (int i = 0; i < Piece; i++)
+                    if (_bytes[i] <= 1 && _bytes[i + Picture.BarWidths[0]] == 1 - _bytes[i] && IsRowOfMap(i)) Maps++;
+            }
+        }
+    }
+
+    /// <summary>Is there one byte for each pixel here, of one value where it is black and
+    /// of the other where it is white?</summary>
+    bool IsRowOfMap(int at)
+    {
+        int black = _bytes[at];
+        for (int bar = 0; bar < Picture.BarWidths.Length; bar++)
+            for (int i = 0; i < Picture.BarWidths[bar]; i++) if (_bytes[at++] != (bar % 2 == 0 ? black : 1 - black)) return false;
+        return true;
+    }
+
+    /// <summary>Are there both ends of one white bar after the other here, each time with
+    /// the same numbers in between? As stretches in a row, or as boxes, where the top is
+    /// between them.</summary>
+    bool IsRowOfStretches(int at, int left)
+    {
+        for (int step = 2; step <= 12; step++)
+        {
+            bool all = true;
+            int here = at, x = left + Picture.BarWidths[0];
+            for (int bar = 1; bar < Picture.BarWidths.Length - 1 && all; bar += 2)
+            {
+                int end = x + Picture.BarWidths[bar];
+                all = _numbers[here] == x && (_numbers[here + 1] == end || _numbers[here + 2] == end);
+                here += step;
+                x = end + Picture.BarWidths[bar + 1];
+            }
+            if (all) return true;
+        }
+        return false;
     }
 }

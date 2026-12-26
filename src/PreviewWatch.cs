@@ -380,7 +380,7 @@ internal sealed class PreviewWatch : IDisposable
                                         : PreviewFinder.Find(px, w, height, controls, dpi, isNew);
             }
             catch (Exception e) { found = new PreviewReading { Failure = "the search failed: " + e.GetType().Name }; }
-            finally { Array.Clear(px, 0, w * height); }                // the picture has done its work
+            finally { Array.Clear(px, 0, w * height); }                // the picture has done its work, and the finder has cleaned up
             took.Stop();
             try
             {

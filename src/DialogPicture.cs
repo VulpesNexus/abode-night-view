@@ -26,8 +26,9 @@
 //      the picture then, nothing is searched for in it (PreviewFinder.Find).
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
-//  and then it is overwritten with zeros. It is not kept, not written to a file,
-//  and not sent anywhere.
+//  and then it is overwritten with zeros, along with everything that the search has
+//  written down about it (PreviewFinder.Notes). It is not kept, not written to a
+//  file, and not sent anywhere.
 //
 //  GetDC and BitBlt take the picture from Windows, without a message to the
 //  application. That is why it is not done with PrintWindow, which asks the

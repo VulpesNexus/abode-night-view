@@ -169,6 +169,44 @@ internal static class PreviewFinder
     /// has drawn itself.</param>
     public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew)
     {
+        var notes = new Notes();
+        try { return Find(px, w, h, controls, dpi, isNew, notes); }
+        finally { notes.Overwrite(); }
+    }
+
+    /// <summary>
+    /// What a search writes down about the picture: where the background is, where every
+    /// stretch and every piece of the rest begins and ends, how much of each row and column
+    /// a piece fills, and the colors, in the order they were met. Each of these shows what
+    /// the picture looks like. So they are overwritten at the end, as the picture itself is.
+    ///
+    /// None of them grows, and none is small: a list that outgrows its array, and an array
+    /// that the garbage collector moves, leave a copy behind.
+    /// </summary>
+    private sealed class Notes
+    {
+        private const int Fewest = 85000;                      // bytes; from there on, an array stays where it is
+        private readonly List<Array> _arrays = new List<Array>();
+
+        /// <summary>How often each color occurs, for whoever counts at the moment.</summary>
+        public readonly Dictionary<int, int> Colors = new Dictionary<int, int>(2 * Samples);
+
+        public bool[] Map(int n) { return Keep(new bool[Math.Max(n, Fewest)]); }
+        public int[] Sums(int n) { return Keep(new int[Math.Max(n, Fewest / 4)]); }
+        public Run[] Runs(int n) { return Keep(new Run[Math.Max(n, Fewest / 20)]); }
+        public Blob[] Blobs(int n) { return Keep(new Blob[Math.Max(n, Fewest / 24)]); }
+
+        private T[] Keep<T>(T[] array) { _arrays.Add(array); return array; }
+
+        public void Overwrite()
+        {
+            foreach (Array a in _arrays) Array.Clear(a, 0, a.Length);
+            Colors.Clear();
+        }
+    }
+
+    private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew, Notes notes)
+    {
         var found = new PreviewReading();
         double k = Math.Max(1.0, dpi / 96.0);
 
@@ -178,7 +216,7 @@ internal static class PreviewFinder
                 for (int x = Math.Max(0, c.Rect.Left); x < Math.Min(w, c.Rect.Right); x++)
                     taken[y * w + x] = true;
 
-        found.Background = BackgroundOf(px, w, h, controls, taken, k, out found.BackgroundShare);
+        found.Background = BackgroundOf(px, w, h, controls, taken, k, notes.Colors, out found.BackgroundShare);
         if (found.BackgroundShare < ClearShare)
         { found.Failure = "no clear background color"; return found; }
         if (found.Background == 0)
@@ -192,7 +230,7 @@ internal static class PreviewFinder
         foreach (var c in controls)
         {
             int around;
-            if (!IsDrawn(px, w, h, taken, c.Rect, k, out around)) continue;
+            if (!IsDrawn(px, w, h, taken, c.Rect, k, notes.Colors, out around)) continue;
             found.ControlsSeen++;
             if (Near(around, found.Background)) onIt++;
         }
@@ -203,7 +241,7 @@ internal static class PreviewFinder
             return found;
         }
 
-        Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background);
+        Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background, notes);
         return found;
     }
 
@@ -219,13 +257,15 @@ internal static class PreviewFinder
     /// that is bright is in the pictures on it, the box is no pasteboard, but a night
     /// scene, and what was found there is a caption with speech balloons beside it.
     /// </summary>
+    /// <param name="notes">Where everything goes that is written down on the way.</param>
     private static void Search(int[] px, int w, bool[] taken, IList<DialogControl> controls, double k,
-                               PreviewReading found, Native.RECT area, int background)
+                               PreviewReading found, Native.RECT area, int background, Notes notes)
     {
         bool onABox = background != found.Background;
         int side = (int)Math.Round(MinSide * k);
-        var blobs = Blobs(px, w, taken, area, background, (int)Math.Round(Thick * k));
-        blobs.RemoveAll(delegate(Blob b) { return b.Box.W < side || b.Box.H < side; });
+        Run[] runs;
+        var blobs = Blobs(px, w, taken, area, background, (int)Math.Round(Thick * k), side, notes, out runs);
+        int[] row = notes.Sums(area.H), column = notes.Sums(area.W + 1);
         blobs.Sort(delegate(Blob a, Blob b)        // the largest first, and always in the same order
         {
             int by = ((long)b.Box.W * b.Box.H).CompareTo((long)a.Box.W * a.Box.H);
@@ -238,12 +278,12 @@ internal static class PreviewFinder
             if (found.Candidates.Count >= MostCandidates) return;
             double[] edges;
             Native.RECT box = b.Box;
-            bool solid = Trim(b, k, ref box, out edges);
+            bool solid = Trim(runs, b.First, k, row, column, ref box, out edges);
             if (box.W < side || box.H < side) continue;
             if (onABox && 10L * box.W * box.H >= 9L * area.W * area.H) continue;      // the flat box itself
             int main, share; bool drawn;
             PreviewCandidate c = Judge(px, w, controls, k, found.Background, background, box, edges,
-                                       out main, out share, out drawn);
+                                       notes.Colors, out main, out share, out drawn);
             if (!solid && c.Kind != PreviewKind.Frame) c.Kind = PreviewKind.Shape;
             found.Candidates.Add(c);
 
@@ -251,7 +291,7 @@ internal static class PreviewFinder
             bool pasteboard = c.Kind == PreviewKind.Picture && drawn && share >= 50;
             if (onABox || White(main) || !flat && !pasteboard) continue;
             int first = found.Candidates.Count;
-            Search(px, w, taken, controls, k, found, box, main);
+            Search(px, w, taken, controls, k, found, box, main, notes);
             var pictures = found.Candidates.GetRange(first, found.Candidates.Count - first);
             pictures.RemoveAll(x => x.Kind != PreviewKind.Picture);
             if (pictures.Count == 0) continue;
@@ -283,9 +323,9 @@ internal static class PreviewFinder
     /// text fields draws the border of one there.
     /// </summary>
     private static int BackgroundOf(int[] px, int w, int h, IList<DialogControl> controls,
-                                    bool[] taken, double k, out int share)
+                                    bool[] taken, double k, Dictionary<int, int> count, out int share)
     {
-        var count = new Dictionary<int, int>();
+        count.Clear();
         int all = 0;
         foreach (int d in new[] { 3, 6 })
         {
@@ -327,10 +367,11 @@ internal static class PreviewFinder
     /// <summary>Is there one even color around this control, and something else in its
     /// place? Not necessarily the background: controls can stand on a panel of
     /// another shade.</summary>
-    private static bool IsDrawn(int[] px, int w, int h, bool[] taken, Native.RECT r, double k, out int around)
+    private static bool IsDrawn(int[] px, int w, int h, bool[] taken, Native.RECT r, double k, Dictionary<int, int> count,
+                                out int around)
     {
         int away = (int)Math.Round(6 * k), most = 0, even = 0, inside = 0;
-        var count = new Dictionary<int, int>();
+        count.Clear();
         int all = Along(px, w, h, taken, count, r.Left - away, r.Top - away, r.Right + away - 1, r.Bottom + away - 1);
         around = 0;
         foreach (var kv in count) if (kv.Value > most) { most = kv.Value; around = kv.Key; }
@@ -355,30 +396,28 @@ internal static class PreviewFinder
     // -------------------------------------------------- connected content
 
     /// <summary>A stretch of content in one row, from Left up to but not including
-    /// Right.</summary>
-    private struct Run { public int Y, Left, Right, Label; }
+    /// Right, and which one is the next of the same piece, or -1.</summary>
+    private struct Run { public int Y, Left, Right, Label, Next; }
 
-    private sealed class Blob
-    {
-        public Native.RECT Box;
-        public readonly List<Run> Runs = new List<Run>();
-    }
+    /// <summary>A connected piece, and the first and the last of its stretches.</summary>
+    private struct Blob { public Native.RECT Box; public int First, Last; }
 
     /// <summary>
     /// Everything in the area that is neither background nor under a control, in
-    /// connected pieces.
+    /// connected pieces of a certain size at least.
     ///
     /// A picture can have the background color in it, and where it does so from edge to
     /// edge, it would fall into two: the border of a panel does it, once it has been
     /// blurred or scaled down to that very gray. So background only counts where it is
     /// a few pixels thick.
     /// </summary>
-    private static List<Blob> Blobs(int[] px, int w, bool[] taken, Native.RECT area, int background, int thick)
+    private static List<Blob> Blobs(int[] px, int w, bool[] taken, Native.RECT area, int background, int thick, int side,
+                                    Notes notes, out Run[] runs)
     {
         // Where a square of background of that size ends, to the right and downward; and
         // then, backward, whatever lies in one. Outside the area, all is background.
         int aw = area.W + 2 * thick, ah = area.H + 2 * thick;
-        var ground = new bool[aw * ah];
+        bool[] ground = notes.Map(aw * ah);
         var tall = new int[aw];
         for (int y = 0, i = 0; y < ah; y++)
         {
@@ -404,17 +443,27 @@ internal static class PreviewFinder
             }
         }
 
-        var runs = new List<Run>();
+        // What is under a control is left out as well. How many stretches remain? Each
+        // begins and ends at something that is not content, at the latest at the margin.
+        int many = 0;
+        for (int y = area.Top; y < area.Bottom; y++)
+            for (int x = area.Left, i = (y - area.Top + thick) * aw + thick; x < area.Right; x++, i++)
+            {
+                if (taken[y * w + x]) ground[i] = true;
+                else if (!ground[i] && ground[i - 1]) many++;
+            }
+
+        runs = notes.Runs(many);
         var parent = new List<int>();
-        int above = 0, aboveEnd = 0;
+        int n = 0, above = 0, aboveEnd = 0;
         for (int y = area.Top; y < area.Bottom; y++)
         {
-            int start = runs.Count, p = above, row = y * w, line = (y - area.Top + thick) * aw + thick - area.Left;
+            int start = n, p = above, line = (y - area.Top + thick) * aw + thick - area.Left;
             for (int x = area.Left; x < area.Right; )
             {
-                if (taken[row + x] || ground[line + x]) { x++; continue; }
+                if (ground[line + x]) { x++; continue; }
                 int left = x;
-                while (x < area.Right && !taken[row + x] && !ground[line + x]) x++;
+                while (!ground[line + x]) x++;
 
                 int label = -1;
                 while (p < aboveEnd && runs[p].Right < left) p++;
@@ -423,28 +472,27 @@ internal static class PreviewFinder
                     label = label < 0 ? Root(parent, runs[q].Label) : Join(parent, label, runs[q].Label);
                 if (q > p) p = q - 1;      // that one may touch the next stretch as well
                 if (label < 0) { label = parent.Count; parent.Add(label); }
-                runs.Add(new Run { Y = y, Left = left, Right = x, Label = label });
+                runs[n++] = new Run { Y = y, Left = left, Right = x, Label = label, Next = -1 };
             }
-            above = start; aboveEnd = runs.Count;
+            above = start; aboveEnd = n;
         }
 
-        var byRoot = new Dictionary<int, Blob>();
-        var blobs = new List<Blob>();
-        foreach (var r in runs)
+        Blob[] all = notes.Blobs(parent.Count);                 // by the label of the first stretch
+        for (int i = 0; i < n; i++)
         {
+            Run r = runs[i];
             int root = Root(parent, r.Label);
-            Blob b;
-            if (!byRoot.TryGetValue(root, out b))
-            {
-                b = new Blob { Box = new Native.RECT { Left = r.Left, Top = r.Y, Right = r.Right, Bottom = r.Y + 1 } };
-                byRoot[root] = b;
-                blobs.Add(b);
-            }
+            Blob b = all[root];
+            if (b.Box.IsEmpty) b = new Blob { Box = new Native.RECT { Left = r.Left, Top = r.Y, Right = r.Right }, First = i };
+            else runs[b.Last].Next = i;
+            b.Last = i;
             b.Box.Left = Math.Min(b.Box.Left, r.Left);
             b.Box.Right = Math.Max(b.Box.Right, r.Right);
             b.Box.Bottom = r.Y + 1;
-            b.Runs.Add(r);
+            all[root] = b;
         }
+        var blobs = new List<Blob>();
+        for (int i = 0; i < parent.Count; i++) if (all[i].Box.W >= side && all[i].Box.H >= side) blobs.Add(all[i]);
         return blobs;
     }
 
@@ -468,22 +516,26 @@ internal static class PreviewFinder
     /// for two fifths at least. The rest of an edge may have the background color; a
     /// picture is allowed to.
     /// </summary>
+    /// <param name="first">The first stretch of the piece.</param>
+    /// <param name="row">Room for the sums of the rows, and <paramref name="column"/> for
+    /// those of the columns.</param>
     /// <param name="box">The box around the piece; the rectangle afterward, if there
     /// is one.</param>
     /// <param name="edges">How much of the left, top, right, and bottom edge is
     /// content, from 0 to 1.</param>
     /// <returns>False when there is no solid rectangle in it.</returns>
-    private static bool Trim(Blob b, double k, ref Native.RECT box, out double[] edges)
+    private static bool Trim(Run[] runs, int first, double k, int[] row, int[] column, ref Native.RECT box, out double[] edges)
     {
         int deep = (int)Math.Round(6 * k);
         Native.RECT now = box;
         edges = null;
         while (true)
         {
-            var row = new int[now.H];
-            var column = new int[now.W + 1];
-            foreach (var r in b.Runs)
+            Array.Clear(row, 0, now.H);
+            Array.Clear(column, 0, now.W + 1);
+            for (int i = first; i >= 0; i = runs[i].Next)
             {
+                Run r = runs[i];
                 if (r.Y < now.Top || r.Y >= now.Bottom) continue;
                 int left = Math.Max(r.Left, now.Left), right = Math.Min(r.Right, now.Right);
                 if (left >= right) continue;
@@ -530,7 +582,7 @@ internal static class PreviewFinder
     /// <param name="drawn">It is drawn in flat colors.</param>
     private static PreviewCandidate Judge(int[] px, int w, IList<DialogControl> controls, double k,
                                           int theme, int background, Native.RECT box, double[] edges,
-                                          out int main, out int share, out bool drawn)
+                                          Dictionary<int, int> colors, out int main, out int share, out bool drawn)
     {
         // Tiles: how much is bright, and how much is white paper.
         int tile = (int)Math.Round(Tile * k), tiles = 0, bright = 0, paper = 0;
@@ -557,7 +609,7 @@ internal static class PreviewFinder
         long area = (long)box.W * box.H;
         int step = (int)Math.Max(1, area / Samples);
         while (SharesFactor(step, box.W)) step++;
-        var colors = new Dictionary<int, int>();
+        colors.Clear();
         int apart = (int)Math.Round(8 * k), centers = 0, straight = 0, down = 0;
         int seen = 0, inside = 0, black = 0, flat = 0, upright = 0, smooth = 0, pure = 0, colored = 0;
         for (long i = 0; i < area; i += step)

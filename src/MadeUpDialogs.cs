@@ -209,6 +209,41 @@ internal sealed class Picture
         return p;
     }
 
+    /// <summary>Each point has the gray, or the color, that this makes of its place.</summary>
+    public static Picture Of(int w, int h, Func<int, int, int> color)
+    {
+        var p = new Picture(w, h, 0);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) p.Px[y * w + x] = color(x, y);
+        return p;
+    }
+
+    /// <summary>The widths of black and white bars, by turns. No two are the same, so
+    /// that what a search writes down about a row of them occurs nowhere else.</summary>
+    public static readonly int[] BarWidths = { 23, 7, 19, 11, 29, 6, 17, 13, 21, 9, 27, 8, 31, 10, 15, 12, 43 };
+
+    /// <summary>These bars, upright, on black.</summary>
+    public static Picture Bars(int w, int h)
+    {
+        var p = new Picture(w, h, 0);
+        for (int i = 0, x = 0; i < BarWidths.Length; x += BarWidths[i++]) if (i % 2 == 1) p.Fill(x, 30, BarWidths[i], 290, Gray(255));
+        return p;
+    }
+
+    /// <summary>So many colors that hardly occur in a memory by chance.</summary>
+    public const int RareColors = 4096;
+
+    /// <summary>One of them. It is worked out each time, because a list of them would be
+    /// found there.</summary>
+    public static int RareColor(int i)
+    {
+        uint n = unchecked((uint)(i % RareColors + 1) * 2654435765u);
+        n = unchecked((n ^ n >> 13) * 0x5BD1E995u);
+        n ^= n >> 15;
+        return (int)(n & 0xBFFFFF | 0x400100);
+    }
+
+    public static Picture ManyColors(int w, int h) { return Of(w, h, (x, y) => RareColor(y * w + x)); }
+
     /// <summary>A photo in which every fifth column has the color of the
     /// dialog.</summary>
     public static Picture BehindBlinds(int w, int h, int color)

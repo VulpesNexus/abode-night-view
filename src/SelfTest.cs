@@ -100,6 +100,7 @@ internal static class SelfTest
         Console.WriteLine();
         FindingPreviews();
         FindingInOddDialogs();
+        NothingLeftBehind();
         Console.WriteLine();
         CoveringPreviews();
         Console.WriteLine();
@@ -404,6 +405,27 @@ internal static class SelfTest
         r = See(controls, p => { page(p); p.Put(Picture.Photo(240, 200), 295, 180); });
         Check(r.Failure != null, "nor one that has drawn half of them", Saw(r));
         Check(Dims(See(controls, page)), "with all of them where they belong, it is searched", null);
+    }
+
+    /// <summary>
+    /// A search writes a lot down about the picture, and all of it has to be overwritten
+    /// afterward: this looks for it in the memory of this very process. Audit.exe does the
+    /// same with the running program, once a dialog has closed.
+    /// </summary>
+    static void NothingLeftBehind()
+    {
+        var left = new Traces();                     // with all the memory it needs, or that would take the place of what is looked for
+        foreach (bool bars in new[] { true, false })
+        {
+            MadeUpDialog d = MadeUpDialog.ImageSize();
+            Picture shown = bars ? Picture.Bars(d.Preview.W, d.Preview.H) : Picture.ManyColors(d.Preview.W, d.Preview.H);
+            Picture p = d.Paint(50, 1, shown);
+            PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(1), 96, true);
+            Array.Clear(p.Px, 0, p.Px.Length);
+            Array.Clear(shown.Px, 0, shown.Px.Length);
+            left.LookIn(System.Diagnostics.Process.GetCurrentProcess(), d.Preview.Left);
+        }
+        Check(left.None, "a search leaves nothing behind in memory that shows what the picture looks like", left.ToString());
     }
 
     static void Put(Picture p, Native.RECT inner, double k)
