@@ -167,18 +167,25 @@ internal static class PreviewFinder
     private const int MostCandidates = 12;
     private const int FewestLines = 6;       // of a table; a page with a strip of four panels has five at most
     private const int ThinnestBar = 16;      // pixels, at any scaling: the one in the Color Picker has 19 at least
+    private const int Full = 70;             // percent of a column: a bar from black to white has the background color on its
+                                             // way, and with web colors only, that is up to a quarter of it
 
     /// <summary>
     /// Look for preview pictures in the picture of a dialog's client area.
     /// </summary>
     /// <param name="px">0x..RRGGBB, row by row, <paramref name="w"/> by
-    /// <paramref name="h"/>. It is only read.</param>
+    /// <paramref name="h"/>. It is only read, but for what is on no display.</param>
     /// <param name="isNew">The dialog has just appeared, and has yet to prove that it
     /// has drawn itself.</param>
-    public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew)
+    /// <param name="onDisplay">The parts of the dialog that are on a display, or null when all
+    /// of it is. The rest reads as black. It is overwritten with the background color, or
+    /// it would hang together with the preview, and be covered as a part of it once the
+    /// dialog is back.</param>
+    public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
+                                      IList<Native.RECT> onDisplay = null)
     {
         var notes = new Notes();
-        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, notes); }
+        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, notes); }
         finally { notes.Overwrite(); }
     }
 
@@ -193,6 +200,17 @@ internal static class PreviewFinder
         foreach (var c in controls)
             if (!c.Rect.IsEmpty && c.Rect.Left < w && c.Rect.Top < h && c.Rect.Right > 0 && c.Rect.Bottom > 0) list.Add(c);
         return list;
+    }
+
+    /// <summary>Is there something of this on a display?</summary>
+    private static bool IsOn(IList<Native.RECT> onDisplay, int left, int top, int right, int bottom)
+    {
+        for (int i = 0; i < onDisplay.Count; i++)
+        {
+            Native.RECT r = onDisplay[i];
+            if (left < r.Right && right > r.Left && top < r.Bottom && bottom > r.Top) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -226,7 +244,8 @@ internal static class PreviewFinder
         }
     }
 
-    private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew, Notes notes)
+    private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
+                                       IList<Native.RECT> onDisplay, Notes notes)
     {
         var found = new PreviewReading();
         double k = Math.Max(1.0, dpi / 96.0);
@@ -236,12 +255,18 @@ internal static class PreviewFinder
             for (int y = Math.Max(0, c.Rect.Top); y < Math.Min(h, c.Rect.Bottom); y++)
                 for (int x = Math.Max(0, c.Rect.Left); x < Math.Min(w, c.Rect.Right); x++)
                     taken[y * w + x] = true;
+        if (onDisplay != null)
+            for (int y = 0, i = 0; y < h; y++)
+                for (int x = 0; x < w; x++, i++) if (!IsOn(onDisplay, x, y, x + 1, y + 1)) taken[i] = true;
 
         found.Background = BackgroundOf(px, w, h, controls, taken, k, notes.Colors, out found.BackgroundShare);
         if (found.BackgroundShare < ClearShare)
         { found.Failure = "no clear background color"; return found; }
         if (found.Background == 0)
         { found.Failure = "reads as black, as a dialog drawn by the graphics card does"; return found; }
+        if (onDisplay != null)
+            for (int y = 0, i = 0; y < h; y++)
+                for (int x = 0; x < w; x++, i++) if (!IsOn(onDisplay, x, y, x + 1, y + 1)) px[i] = found.Background;
 
         // A window that has just appeared can hold what is on the screen under it, up
         // to the moment it draws itself: another picture, on another background. The
@@ -252,7 +277,7 @@ internal static class PreviewFinder
         int asked = 0, onIt = 0;
         foreach (var c in controls)
         {
-            if (c.ScrollBar) continue;
+            if (c.ScrollBar || onDisplay != null && !IsOn(onDisplay, c.Rect.Left, c.Rect.Top, c.Rect.Right, c.Rect.Bottom)) continue;
             asked++;
             int around;
             if (!IsDrawn(px, w, h, taken, c.Rect, k, notes.Colors, out around)) continue;
@@ -747,12 +772,16 @@ internal static class PreviewFinder
     /// </summary>
     private static bool IsPicker(int[] px, int w, int h, Native.RECT box, int background)
     {
-        int end = (box.Left + box.Right) / 2, from, to;
-        while (end < w && IsFull(px, w, end, box.Top, box.Bottom, background)) end++;
-        for (from = end; from < w && !IsFull(px, w, from, box.Top, box.Bottom, background); ) from++;
-        for (to = from; to < w && IsFull(px, w, to, box.Top, box.Bottom, background); ) to++;
-        int gap = from - end, wide = to - from;
+        int end = EndOf(px, w, (box.Left + box.Right) / 2, box, background), from = end;
+        while (from < w && Filled(px, w, from, box.Top, box.Bottom, background) < Full) from++;
+        int to = EndOf(px, w, from, box, background), gap = from - end, wide = to - from;
         if (wide < ThinnestBar || 10 * gap < 3 * wide || gap > wide) return false;
+
+        // After it, there is room, and nothing but the other mark: another picture can begin
+        // with a strip as narrow as that.
+        int free = to;
+        while (free < w && Filled(px, w, free, box.Top, box.Bottom, background) > 30) free++;
+        if (free - to > wide / 2) return false;
 
         // The field can be in two pieces: a gray one has the gray of the dialog in it, from
         // edge to edge. So the bar says how high it is, and the field has to go on along it.
@@ -763,17 +792,25 @@ internal static class PreviewFinder
         if (10 * (box.H - high) > box.H) return false;
         for (int y = top - 1; y >= 0 && top - y <= wide; y--) if (!Near(px[y * w + at], background)) top = y;
         for (int y = bottom; y < h && y - bottom < wide; y++) if (!Near(px[y * w + at], background)) bottom = y + 1;
-        return bottom - top >= 8 * wide && IsFull(px, w, (box.Left + end) / 2, top, bottom, background);
+        return bottom - top >= 8 * wide && Filled(px, w, (box.Left + end) / 2, top, bottom, background) >= Full;
     }
 
-    /// <summary>Is this column filled between two rows? Seven tenths will do: a bar from black
-    /// to white has the background color somewhere on its way, and with web colors only,
-    /// that is up to a quarter of it.</summary>
-    private static bool IsFull(int[] px, int w, int x, int top, int bottom, int background)
+    /// <summary>Where what stands in this column ends to the right: before three columns in a
+    /// row that are not full. A line around it can be a pixel or two away.</summary>
+    private static int EndOf(int[] px, int w, int x, Native.RECT box, int background)
+    {
+        int end = x;
+        for (; x < w && x - end < Thick; x++) if (Filled(px, w, x, box.Top, box.Bottom, background) >= Full) end = x + 1;
+        return end;
+    }
+
+    /// <summary>How much of this column, between two rows, is not background, in
+    /// percent.</summary>
+    private static int Filled(int[] px, int w, int x, int top, int bottom, int background)
     {
         int n = 0;
         for (int y = top; y < bottom; y++) if (!Near(px[y * w + x], background)) n++;
-        return 10 * n >= 7 * (bottom - top);
+        return 100 * n / (bottom - top);
     }
 
     private static bool InTheCorner(Native.RECT box, IList<DialogControl> controls)
@@ -968,13 +1005,18 @@ internal sealed class DialogCovers
     /// is final.</summary>
     public const int FinalMs = 1000;
 
+    /// <summary>For how long after a change of size controls in a covered place say nothing.
+    /// The application moves its controls a moment after that, and until then, the cover
+    /// that has grown with the dialog lies on some of them.</summary>
+    public const int RearrangeMs = 250;
+
     public readonly List<PreviewCover> Covers = new List<PreviewCover>();
 
     private readonly bool _stretches;
     private string _shape;
     private int _w, _h, _ids;
     private int _changedAt, _unsettledAt, _newAt;
-    private int? _background, _unreadSince;
+    private int? _background, _unreadSince, _resizedAt;
     private bool _settled;
     private PreviewReading _last;
 
@@ -1009,14 +1051,17 @@ internal sealed class DialogCovers
             if (c.Rect.Right > w || c.Rect.Bottom > h || c.Rect.IsEmpty) Covers.RemoveAt(i);
         }
         _w = w; _h = h;
-        if (!first) Change(now);
+        if (first) return true;
+        Change(now);
+        _resizedAt = now;
         return true;
     }
 
     /// <summary>
     /// The dialog has this shape now: its class, its size, and where its controls
     /// are. A shape seen before is covered at once where its picture was. A cover
-    /// with controls on it now is dropped at once: something else is there.
+    /// with controls on it now is dropped at once: something else is there. Not while
+    /// the dialog is being resized by hand; the next look says what is there then.
     /// </summary>
     /// <param name="remembered">Where pictures were in a dialog of this shape, or
     /// null.</param>
@@ -1027,10 +1072,11 @@ internal sealed class DialogCovers
         _shape = shape;
         Change(now);
 
+        bool rearranged = _stretches && _resizedAt.HasValue && unchecked(now - _resizedAt.Value) < RearrangeMs;
         for (int i = Covers.Count - 1; i >= 0; i--)
         {
             Covers[i].Moved = true;
-            if (PreviewFinder.HasControls(Covers[i].Rect, controls)) Covers.RemoveAt(i);
+            if (!rearranged && PreviewFinder.HasControls(Covers[i].Rect, controls)) Covers.RemoveAt(i);
         }
         if (remembered == null) return true;
 

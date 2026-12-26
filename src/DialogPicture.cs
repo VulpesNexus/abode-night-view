@@ -23,7 +23,8 @@
 //      those are. So a dialog that has appeared, or has another size than before, is
 //      not looked at until its application has painted it, however long that takes
 //      (PreviewWatch.IsToBePainted), and should the controls of a new one not be in
-//      the picture then, nothing is searched for in it (PreviewFinder.Find).
+//      the picture then, nothing is searched for in it (PreviewFinder.Find). What lies
+//      beyond the edge of the display reads as black, and the finder is told so.
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
 //  and then it is overwritten with zeros, along with everything that the search has

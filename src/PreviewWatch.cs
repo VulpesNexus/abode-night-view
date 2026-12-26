@@ -89,6 +89,7 @@ internal sealed class PreviewWatch : IDisposable
         public bool Painted;
         public int? PaintedAt;          // the first time
         public bool Touched;            // something in it has moved, appeared, or gone
+        public bool PartlyAway;         // at the last look, a part of it was on no display
         public Note Note;
     }
 
@@ -258,6 +259,7 @@ internal sealed class PreviewWatch : IDisposable
                 if (Layout(d)) { changed = true; if (d.Covers.Pause(now, 0) <= DialogCovers.SoonMs) d.DueAt = now; }
             }
             if (Native.IsCloaked(h)) continue;                         // on another virtual desktop
+            if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.DueAt = now; }
             if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;
         }
         if (next != null && !_looking && unchecked(now - next.DueAt) >= 0) changed |= Look(next);
@@ -369,6 +371,8 @@ internal sealed class PreviewWatch : IDisposable
         uint pid = d.Track.Pid;
         string shape = d.Covers.Shape;
         List<DialogControl> controls = d.Controls;
+        List<Native.RECT> onDisplay = OnDisplay(d.Client);
+        d.PartlyAway = onDisplay != null;
         ThreadPool.QueueUserWorkItem(delegate
         {
             var took = System.Diagnostics.Stopwatch.StartNew();
@@ -377,14 +381,14 @@ internal sealed class PreviewWatch : IDisposable
             {
                 string failure = DialogPicture.Read(h, pid, w, height, px);
                 found = failure != null ? new PreviewReading { Failure = failure }
-                                        : PreviewFinder.Find(px, w, height, controls, dpi, isNew);
+                                        : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay);
             }
             catch (Exception e) { found = new PreviewReading { Failure = "the search failed: " + e.GetType().Name }; }
             finally { Array.Clear(px, 0, w * height); }                // the picture has done its work, and the finder has cleaned up
             took.Stop();
             try
             {
-                _here.Post(delegate { _looking = false; Took(d, shape, found, (int)took.ElapsedMilliseconds); }, null);
+                _here.Post(delegate { _looking = false; Took(d, shape, found, onDisplay == null, (int)took.ElapsedMilliseconds); }, null);
             }
             catch (Exception) { }                                      // the program is exiting
         });
@@ -406,9 +410,31 @@ internal sealed class PreviewWatch : IDisposable
         return false;
     }
 
+    /// <summary>The parts of this client area that are on a display, relative to it, or null
+    /// when all of it is.</summary>
+    private static List<Native.RECT> OnDisplay(Native.RECT client)
+    {
+        var parts = new List<Native.RECT>();
+        long area = 0;
+        foreach (Screen s in Screen.AllScreens)
+        {
+            var r = new Native.RECT
+            {
+                Left = Math.Max(client.Left, s.Bounds.Left) - client.Left, Top = Math.Max(client.Top, s.Bounds.Top) - client.Top,
+                Right = Math.Min(client.Right, s.Bounds.Right) - client.Left, Bottom = Math.Min(client.Bottom, s.Bounds.Bottom) - client.Top,
+            };
+            if (r.IsEmpty) continue;
+            parts.Add(r);
+            area += (long)r.W * r.H;
+        }
+        return area >= (long)client.W * client.H ? null : parts;
+    }
+
     /// <summary>A look has come back, perhaps to a dialog that has closed, been
     /// resized, or been replaced in the meantime. Then it is worth nothing.</summary>
-    private void Took(OpenDialog d, string shape, PreviewReading found, int ms)
+    /// <param name="whole">All of the dialog was on a display. If not, what was found may be a
+    /// part of the preview, and is not remembered for the next dialog.</param>
+    private void Took(OpenDialog d, string shape, PreviewReading found, bool whole, int ms)
     {
         if (_disposed) return;
         _looks++; _longest = Math.Max(_longest, ms);
@@ -423,7 +449,7 @@ internal sealed class PreviewWatch : IDisposable
             string before = Signature(d.Covers);
             d.Covers.Take(found, now);
             changed = Signature(d.Covers) != before;
-            if (d.Covers.Settled) Remember(shape, d.Covers);
+            if (d.Covers.Settled && whole) Remember(shape, d.Covers);
 
             Note n = d.Note;
             n.Looks++; n.Longest = Math.Max(n.Longest, ms); n.Last = DateTime.Now; n.Found = found;

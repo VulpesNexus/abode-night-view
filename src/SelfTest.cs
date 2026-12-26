@@ -508,6 +508,7 @@ internal static class SelfTest
             Picture square = sharp ? Picture.Manga(257, 257) : Picture.Blurred(257, 257);
             string what = sharp ? "beside a page, " : "beside a blurred picture, ";
             Beside(right, square, what + "a bar as high as it is, 12 pixels away and 19 wide", true, p => p.Fill(289, 60, 19, 257, 0xD84030));
+            Beside(right, square, what + "the same with a line around it, a pixel away", true, p => { p.Fill(289, 60, 19, 257, 0xD84030); p.Outline(287, 58, 23, 261, 0x202020); });
             Beside(right, square, what + "one that is too thin", false, p => p.Fill(283, 60, 10, 257, 0xD84030));
             Beside(right, square, what + "one that is as close as a scroll bar", false, p => p.Fill(281, 60, 17, 257, 0xD84030));
             Beside(right, square, what + "one that is far away", false, p => p.Fill(317, 60, 19, 257, 0xD84030));
@@ -517,6 +518,13 @@ internal static class SelfTest
         }
         r = See(right, p => { p.Put(Picture.Blurred(257, 257), 20, 60); p.Put(Picture.Photo(100, 257), 315, 60); });
         Check(r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 2, "another picture beside it is none, either", Saw(r));
+        r = See(right, p =>
+        {
+            p.Put(Picture.Blurred(200, 257), 10, 60);
+            p.Put(Picture.Photo(190, 257), 222, 60);
+            p.Fill(244, 80, 168, 110, Picture.Gray(50));               // a panel in the very color of the dialog
+        });
+        Check(r.Candidates.Exists(c => c.Kind == PreviewKind.Picture && c.Rect.Left == 10), "nor one that begins with a strip as narrow as a bar", Saw(r));
         r = See(right, p => { p.Fill(20, 40, 340, 300, 0); p.Fill(60, 90, 120, 200, 0xFFFFFF); p.Fill(192, 90, 19, 200, 0xFFFFFF); });
         Check(Dims(r) && !r.IsColorPicker && r.Candidates[0].Rect.W == 340, "nor is a narrow panel beside a wide one on a black page", Saw(r));
 
@@ -538,6 +546,49 @@ internal static class SelfTest
                              Control(-80, 10, 80, 14), Control(10, -30, 60, 30), Control(540, 10, 60, 14), Control(55, 10067, 60, 14) };
         Check(PreviewFinder.InPicture(parked, 540, 380).Count == 2 && PreviewFinder.InPicture(parked, 540, 380)[1].Rect.Left == 530,
               "of the controls that Windows calls visible, only those count of which there is something in the dialog", null);
+
+        // Partly off the screen, where a dialog reads as black, and back: what was covered stays
+        // as it is, and a dialog that opens there has what can be seen of its preview covered.
+        foreach (var dialog in new[] { MadeUpDialog.ImageSize(), MadeUpDialog.Blur(), MadeUpDialog.Crystallize(), MadeUpDialog.ColorRange() })
+        {
+            string all = null, part = null;
+            foreach (var on in new[] { MadeUpDialog.Rect(0, 0, dialog.W, dialog.H * 2 / 3), MadeUpDialog.Rect(0, 0, dialog.W * 3 / 5, dialog.H),
+                                       MadeUpDialog.Rect(dialog.W / 5, 0, dialog.W * 4 / 5, dialog.H), MadeUpDialog.Rect(0, 60, dialog.W, dialog.H - 60) })
+            {
+                Picture whole = dialog.Paint(83, 1, Picture.Manga(dialog.Preview.W, dialog.Preview.H)), left = new Picture(whole.W, whole.H, 0);
+                for (int y = on.Top; y < on.Bottom; y++) for (int x = on.Left; x < on.Right; x++) left.Px[y * left.W + x] = whole.Px[y * left.W + x];
+                var parts = new[] { on };
+                int now = 0;
+                DialogCovers covers = Covering(dialog.Resizable, dialog.Preview, dialog.ControlsAt(1), ref now);
+                now += DialogCovers.FinalMs;
+                for (int i = 0; i < 8; i++)
+                {
+                    bool away = i > 1 && i < 6;
+                    covers.Take(away ? PreviewFinder.Find((int[])left.Px.Clone(), left.W, left.H, dialog.ControlsAt(1), 96, false, parts)
+                                     : PreviewFinder.Find(whole.Px, whole.W, whole.H, dialog.ControlsAt(1), 96, false), now += DialogCovers.SeldomMs);
+                    if (!Covered(covers, dialog.Preview)) all = all ?? on + ": " + Covers(covers);
+                }
+                bool view = dialog.Name == "Crystallize";             // its scroll bars say how far it goes
+                if (view && on.Top > 0) continue;                      // no dialog opens with its title bar above the screen
+                r = PreviewFinder.Find(left.Px, left.W, left.H, dialog.ControlsAt(1), 96, true, parts);
+                var there = new Native.RECT { Left = Math.Max(on.Left, dialog.Preview.Left), Top = Math.Max(on.Top, dialog.Preview.Top),
+                                              Right = Math.Min(on.Right, dialog.Preview.Right), Bottom = Math.Min(on.Bottom, dialog.Preview.Bottom) };
+                if (!Dims(r) || !view && Pictures(r) != there.ToString()) part = part ?? on + ": " + Saw(r) + ", not " + there;
+            }
+            Check(all == null, dialog.Name + ", partly off the screen and back: the cover stays as it is", all);
+            Check(part == null, "and when it opens there, what can be seen of the preview is found", part);
+        }
+
+        // With the edge of the screen twelve pixels beside the preview, what is beyond it is as
+        // black, as high, and as wide as a bar.
+        var aside = new List<DialogControl> { Control(20, 10, 100, 26), Control(20, 44, 100, 26), Control(20, 78, 100, 18), Control(20, 120, 100, 14) };
+        var edge = new Picture(540, 380, Picture.Gray(50));
+        var strokes = new Random(1);
+        foreach (var c in aside) edge.Text(c.Rect.Left + 2, c.Rect.Top, 96, c.Rect.H, Picture.Gray(214), strokes);
+        edge.Put(Picture.Blurred(250, 300), 259, 40);
+        edge.Fill(521, 0, 19, 380, 0);
+        r = PreviewFinder.Find(edge.Px, 540, 380, aside, 96, true, new[] { MadeUpDialog.Rect(0, 0, 521, 380) });
+        Check(Pictures(r) == "259,40 250x300", "the edge of the screen is not mistaken for the bar beside a color field", Saw(r));
 
         // Proof that a new dialog has drawn itself. The page is what lies under it.
         Action<Picture> page = p => p.Fill(20, 60, 230, 300, Picture.Gray(255));
@@ -750,6 +801,21 @@ internal static class SelfTest
         Check(d.Covers.Count == 0 || d.Covers[0].Rect.Right <= 300 && !d.Covers[0].Rect.IsEmpty,
               "a cover never reaches out of the dialog", Covers(d));
 
+        // The application moves its controls a moment later. The cover has grown over them.
+        foreach (bool byHand in new[] { true, false })
+        {
+            d = Covering(byHand, a, ok, ref t);
+            d.Resize(860, 534, t += 10);
+            if (!byHand) d.Covers[0].Rect = MadeUpDialog.Rect(10, 10, 520, 510);
+            d.Layout("B1", ok, null, t += 5);
+            Check((d.Covers.Count == 1) == byHand, byHand ? "controls that have yet to move do not uncover it" :
+                  "in a dialog that cannot be resized by hand, they do: that is another page of it", Covers(d));
+        }
+        d = Covering(true, a, ok, ref t);
+        d.Resize(860, 534, t += 10);
+        d.Layout("B1", ok, null, t += DialogCovers.RearrangeMs);
+        Check(d.Covers.Count == 0, "and so do controls that stay in its place", Covers(d));
+
         // The application paints a while after the last step. Until then, the old picture
         // is in the window, and it is larger here.
         d = Covering(true, a, ok, ref t);
@@ -795,7 +861,7 @@ internal static class SelfTest
         // --- another layout ----------------------------------------------
         var here = new List<DialogControl>();
         for (int i = 0; i < 3; i++) here.Add(new DialogControl { Rect = MadeUpDialog.Rect(40, 40 + 30 * i, 100, 20) });
-        d.Layout("B", here, null, t += 10);
+        d.Layout("B", here, null, t += DialogCovers.RearrangeMs);
         Check(d.Covers.Count == 0, "controls that take its place uncover it at once", Covers(d));
 
         d = Covering(false, a, ok, ref t);

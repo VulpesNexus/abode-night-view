@@ -584,13 +584,13 @@ internal static partial class Audit
     /// </summary>
     static void OtherWindows(SyntheticApp app)
     {
-        foreach (var layout in new[] { MadeUpDialog.Crystallize(), MadeUpDialog.Shear(), MadeUpDialog.FilterGallery(1100, 640), MadeUpDialog.ColorRange() })
+        foreach (var layout in new[] { MadeUpDialog.Crystallize(), MadeUpDialog.Shear(), MadeUpDialog.FilterGallery(1100, 600), MadeUpDialog.ColorRange() })
         {
             Picture shown = Picture.Blank(1400, 1000);                 // a page with a black border, in any of these sizes
             Native.RECT box = MadeUpDialog.Scaled(layout.Preview, Native.DpiOf(app.Frame) / 96.0);
             for (int i = 0; i < 3; i++) shown.Outline(6 + i, 6 + i, box.W - 12 - 2 * i, box.H - 12 - 2 * i, 0);
             Native.RECT r;
-            using (var d = new StandInDialog(app.Frame, layout, 50, shown, 200, 110))
+            using (var d = new StandInDialog(app.Frame, layout, 50, shown, 200, 40))
             {
                 d.Show();
                 double t = Until(() => On(d) != IntPtr.Zero, 5000);
@@ -611,6 +611,35 @@ internal static partial class Audit
             Check(gone >= 0 && gone <= 100, "and it takes its overlay along", gone < 0 ? AllRects() : Ms(gone));
             Pump(400);
         }
+        OffTheScreen(app);
+    }
+
+    /// <summary>A dialog that is dragged partly off the screen, and back. What is beyond the
+    /// edge of the screen reads as black.</summary>
+    static void OffTheScreen(SyntheticApp app)
+    {
+        Rectangle screen = Screen.PrimaryScreen.Bounds;
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, Picture.Manga(1000, 1000), 300, 200))
+        {
+            d.Show();
+            Until(() => On(d) != IntPtr.Zero, 5000);
+            Pump(DialogCovers.FinalMs + 300);
+            IntPtr ov = On(d);
+            Native.RECT r = Native.RectOf(d.Handle);
+            var on = new Watcher(() => ov != IntPtr.Zero && On(d) == ov);
+            foreach (var to in new[] { new Point(300, screen.Bottom - r.H * 2 / 3), new Point(screen.Left - r.W / 4, 200), new Point(300, screen.Top - r.H / 4),
+                                       new Point(screen.Right - r.W / 3, 200) })
+            {
+                d.MoveTo(to.X, to.Y);
+                Until(() => On(d) == ov, 1000);
+                Pump(1700, on);
+            }
+            d.MoveTo(300, 200);
+            Until(() => On(d) == ov, 1000);
+            Pump(1700, on);
+            Check(on.Missed == 0, "dragged partly off the screen and back, a dialog keeps its cover as it is", on + "; now " + AllRects());
+        }
+        Pump(400);
     }
 
     // --------------------------------------------------- what is left alone
