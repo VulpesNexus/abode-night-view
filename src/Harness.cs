@@ -123,6 +123,10 @@ internal static class HarnessNative
     /// <summary>To a stand-in dialog: become wParam pixels wider, and be busy for lParam
     /// milliseconds before painting that.</summary>
     public const uint WM_GROW = 0x8003;
+
+    /// <summary>To a stand-in dialog: move to wParam from the left edge of the desktop, and be
+    /// busy for lParam milliseconds before painting anything.</summary>
+    public const uint WM_COME = 0x8004;
     public const int GWLP_WNDPROC = -4;
     public const int SW_SHOW = 5, SW_SHOWNA = 8, SW_HIDE = 0, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public static readonly IntPtr IDC_ARROW = new IntPtr(32512);
@@ -217,6 +221,12 @@ internal sealed class SyntheticApp : IDisposable
         if (dialog != null && msg == HarnessNative.WM_GROW)
         {
             dialog.GrowAndPaintLater(wp.ToInt32(), lp.ToInt32());
+            return IntPtr.Zero;
+        }
+        if (dialog != null && msg == HarnessNative.WM_COME)
+        {
+            dialog.MoveTo(wp.ToInt32(), Native.RectOf(dialog.Handle).Top);
+            System.Threading.Thread.Sleep(lp.ToInt32());
             return IntPtr.Zero;
         }
         if (msg == HarnessNative.WM_PAINT)

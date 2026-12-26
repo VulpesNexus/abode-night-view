@@ -632,7 +632,7 @@ internal static class SelfTest
         Check(PreviewFinder.InPicture(parked, 540, 380).Count == 2 && PreviewFinder.InPicture(parked, 540, 380)[1].Rect.Left == 530,
               "of the controls that Windows calls visible, only those count of which there is something in the dialog", null);
 
-        // Partly off the screen, where a dialog reads as black, and back: what was covered stays
+        // Partly off the screen, where a dialog can read as black, and back: what was covered stays
         // as it is, also when nothing of it can be seen for a while. And a dialog that opens
         // there has what can be seen of its preview covered.
         foreach (var dialog in new[] { MadeUpDialog.ImageSize(), MadeUpDialog.Blur(), MadeUpDialog.Crystallize(), MadeUpDialog.ColorRange() })

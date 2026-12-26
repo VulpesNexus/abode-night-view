@@ -192,9 +192,9 @@ internal static class PreviewFinder
     /// <param name="isNew">The dialog has just appeared, and has yet to prove that it
     /// has drawn itself.</param>
     /// <param name="onDisplay">The parts of the dialog that are on a display, or null when all
-    /// of it is. The rest reads as black. It is overwritten with the background color, or
-    /// it would hang together with the preview, and be covered as a part of it once the
-    /// dialog is back.</param>
+    /// of it is. The rest may never have been painted, and can read as black or white. It is
+    /// overwritten with the background color, or it would hang together with the preview, and
+    /// be covered as a part of it once the dialog is back.</param>
     public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
                                       IList<Native.RECT> onDisplay = null)
     {

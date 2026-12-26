@@ -579,7 +579,7 @@ internal static partial class Audit
             // then, the dialog is blank, unless somebody touches its picture. Windows
             // fills it with a copy of the screen in that case, and with that, a part of
             // a window that lies over it.
-            other = Elsewhere(out dialog, true);
+            other = Elsewhere(out dialog, "late");
             Native.RECT c = Native.ClientRectOnScreen(dialog);
             using (Form over = RedWindow(c.Left + 40, c.Top + 60, 120, 90))
             {
@@ -615,6 +615,31 @@ internal static partial class Audit
             t = Until(() => OwnedBy(dialog) != IntPtr.Zero && Native.RectOf(OwnedBy(dialog)).W == r.W + wider, 5000);
             Check(t >= 0, "and its preview is covered at the new size after that",
                   t < 0 ? "want " + (r.W + wider) + " wide, have " + AllRects() : null);
+            other.Kill();
+            other.WaitForExit(3000);
+            Pump(600);
+
+            // And with what comes back from beyond the edge of the screen, where it was never
+            // painted.
+            other = Elsewhere(out dialog, "away");
+            Pump(1500);
+            PostMessageW(dialog, HarnessNative.WM_COME, new IntPtr(1200), new IntPtr(2200));
+            Until(() => Native.RectOf(dialog).Left > 1000, 1000);
+            var places = new List<Native.RECT>();
+            var sw2 = Stopwatch.StartNew();
+            while (sw2.ElapsedMilliseconds < 3400)
+            {
+                Pump(5);
+                IntPtr its = OwnedBy(dialog);
+                if (its == IntPtr.Zero) continue;
+                Native.RECT place = Native.RectOf(its);
+                if (!places.Exists(p => p.Same(place))) places.Add(place);
+            }
+            c = Native.ClientRectOnScreen(dialog);
+            Native.RECT whole = places.Count == 0 ? new Native.RECT() : places[places.Count - 1];
+            string seenAt = string.Join(", then ", places.ConvertAll(p => (p.Left - c.Left) + "," + (p.Top - c.Top) + " " + p.W + "x" + p.H).ToArray());
+            Check(whole.W > c.W / 2 && places.TrueForAll(p => TargetRegistry.Inside(p, whole, 0)),
+                  "nor is a part of one that has come back onto the screen, before it has been painted", "covered at " + seenAt);
         }
         finally
         {
@@ -710,24 +735,29 @@ internal static partial class Audit
         Click(c.Right - 8, c.Bottom - 6);
     }
 
-    /// <summary>Audit.exe --stand-in [--late]: a frame with an open dialog, until
-    /// somebody ends the process. A late one paints the dialog after 3.5 s, and has a
-    /// size of its own, or it would be covered from memory.</summary>
-    static int StandIn(bool late)
+    /// <summary>Audit.exe --stand-in [MODE]: a frame with an open dialog, until somebody ends
+    /// the process. With a mode, the dialog has a size of its own, or it would be covered from
+    /// memory. "late" paints it after 3.5 s, and "away" opens it with its left third beyond the
+    /// edge of the screen.</summary>
+    static int StandIn(string mode)
     {
         var app = new SyntheticApp("Harness elsewhere", new Rectangle(1040, 60, 800, 600), 1);
         Pump(200);
         var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(700, 500), 1200, 160);
         Native.RECT c = Native.ClientRectOnScreen(d.Handle);
-        if (late) { d.SetClient(c.W + 1, c.H + 1); d.ShowAndPaintLater(3500); }
-        else d.Show();
+        switch (mode)
+        {
+            case "late": d.SetClient(c.W + 1, c.H + 1); d.ShowAndPaintLater(3500); break;
+            case "away": d.SetClient(c.W + 2, c.H + 2); d.MoveTo(Screen.PrimaryScreen.Bounds.Left - c.W / 3, 160); d.Show(); break;
+            default: d.Show(); break;
+        }
         Application.Run();
         return 0;
     }
 
-    static Process Elsewhere(out IntPtr dialog, bool late = false)
+    static Process Elsewhere(out IntPtr dialog, string mode = "")
     {
-        Process p = Process.Start(new ProcessStartInfo(typeof(Audit).Assembly.Location, late ? "--stand-in --late" : "--stand-in")
+        Process p = Process.Start(new ProcessStartInfo(typeof(Audit).Assembly.Location, "--stand-in " + mode)
         { UseShellExecute = false, CreateNoWindow = true });
         IntPtr found = IntPtr.Zero;
         Until(delegate
@@ -939,7 +969,7 @@ internal static partial class Audit
     static Native.RECT _liquify;
 
     /// <summary>A dialog that is dragged partly off the screen, and back. What is beyond the
-    /// edge of the screen reads as black.</summary>
+    /// edge of the screen can read as black.</summary>
     static void OffTheScreen(SyntheticApp app)
     {
         Rectangle screen = Screen.PrimaryScreen.Bounds;
@@ -963,6 +993,25 @@ internal static partial class Audit
             Pump(1700, on);
             Check(on.Missed == 0, "dragged partly off the screen and back, a dialog keeps its cover as it is", on + "; now " + AllRects());
         }
+        Pump(400);
+
+        // One that opens there is covered as far as it can be seen. Opened again where all of it
+        // can be, it is not: what was a part is not remembered.
+        for (int i = 0; i < 2; i++)
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(400, 400), 300, 200))
+            {
+                Native.RECT c = Native.ClientRectOnScreen(d.Handle);
+                d.SetClient(c.W + 5, c.H + 7);       // a shape of its own
+                if (i == 0) d.MoveTo(screen.Left - c.W / 4, 200);
+                Native.RECT part = d.Preview;
+                part.Left = Math.Max(part.Left, screen.Left);
+                var right = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero || On(part) != IntPtr.Zero);
+                d.Show();
+                double t = Until(() => On(part) != IntPtr.Zero, 5000, right);
+                Pump(1000, right);
+                Check(t >= 0 && right.Missed == 0, i == 0 ? "a dialog that opens partly off the screen is covered as far as it can be seen"
+                                                          : "and opened again on it, all of its preview is covered, and never a part", t < 0 ? "want " + part + ", have " + AllRects() : right + ", " + Ms(t));
+            }
         Pump(400);
     }
 

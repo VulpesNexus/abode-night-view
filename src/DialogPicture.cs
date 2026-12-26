@@ -24,7 +24,8 @@
 //      not looked at until its application has painted it, however long that takes
 //      (PreviewWatch.IsToBePainted), and should the controls of a new one not be in
 //      the picture then, nothing is searched for in it (PreviewFinder.Find). What lies
-//      beyond the edge of the display reads as black, and the finder is told so;
+//      beyond the edge of the display may never have been painted. The finder is told
+//      where that is and leaves it out, and when it comes back, the program waits again;
 //    * without the windows in it that nobody knows to be painted. The graphics card can
 //      draw one past the picture of the dialog, as it does in Liquify, and what Windows
 //      hands out in its place is what the screen shows there: on Windows 11, that was

@@ -92,9 +92,9 @@ internal sealed class PreviewWatch : IDisposable
 
         public int DueAt;               // the next look
 
-        /// <summary>Has its application painted it since it appeared, and since its size
-        /// last changed? Until then, however long that takes, it is not looked
-        /// at.</summary>
+        /// <summary>Has its application painted it since it appeared, since its size last
+        /// changed, and since a part of it came back onto a display? Until then, however long
+        /// that takes, it is not looked at.</summary>
         public bool Painted;
         public int? PaintedAt;          // the first time
         public bool Touched;            // something in it has moved, appeared, or gone
@@ -279,7 +279,7 @@ internal sealed class PreviewWatch : IDisposable
                 if (Layout(d)) { changed = true; if (d.Covers.Pause(now, 0) <= DialogCovers.SoonMs) d.DueAt = now; }
             }
             if (Native.IsCloaked(h)) continue;                         // on another virtual desktop
-            if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.DueAt = now; }
+            if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = d.Painted = false; d.DueAt = now; }
             if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;
         }
         if (next != null && !_looking && unchecked(now - next.DueAt) >= 0) changed |= Look(next);
@@ -308,6 +308,8 @@ internal sealed class PreviewWatch : IDisposable
         parts.Sort(StringComparer.Ordinal);
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
+        // What comes back from beyond the edge of a display may never have been painted there.
+        if (d.PartlyAway && !client.Same(d.Client)) d.Painted = false;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
         d.Views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
         foreach (var c in controls) if (c.LeftOut) LeaveOut(d.Unpainted, c.Rect);
@@ -426,7 +428,8 @@ internal sealed class PreviewWatch : IDisposable
 
     /// <summary>
     /// Has the application yet to paint this dialog, or something in it? A new dialog is
-    /// not looked at before it has done so, and neither is one that has another size.
+    /// not looked at before it has done so, and neither is one that has another size, or
+    /// one that was partly beyond the edge of a display.
     /// Whoever touches the picture of such a window first makes Windows fill what has
     /// not been painted with a copy of what the screen shows in its place, and that can
     /// be the window of any other program, under the dialog or over it.

@@ -140,7 +140,7 @@ internal static partial class Audit
         try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch { }
 
         if (Array.IndexOf(argv, "--selftest") >= 0) return SelfTest.Run();
-        if (Array.IndexOf(argv, "--stand-in") >= 0) return StandIn(Array.IndexOf(argv, "--late") >= 0);
+        if (Array.IndexOf(argv, "--stand-in") >= 0) return StandIn(argv[argv.Length - 1]);
 
         string exe = Path.Combine(
             Path.GetDirectoryName(typeof(Audit).Assembly.Location) ?? ".", "AbodeNightView.exe");
