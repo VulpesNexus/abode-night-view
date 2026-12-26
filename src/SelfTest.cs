@@ -629,6 +629,7 @@ internal static class SelfTest
             foreach (int gap in new[] { 1, 2 })
                 Beside(right, square, what + "one with a gap from top to bottom, " + gap + " wide", true, p => { p.Fill(289, 60, 9, 257, 0xD84030); p.Fill(298 + gap, 60, 9, 257, 0xD84030); });
             Beside(right, square, what + "two uprights that are too wide for one, a pixel apart", false, p => { p.Fill(292, 60, 20, 257, 0xD84030); p.Fill(313, 60, 20, 257, 0xD84030); });
+            Beside(right, square, what + "a strip of another picture", false, p => p.Put(Picture.Photo(20, 257), 290, 60));
             Beside(right, square, what + "one that is too thin", false, p => p.Fill(283, 60, 10, 257, 0xD84030));
             Beside(right, square, what + "one that is as close as a scroll bar", false, p => p.Fill(281, 60, 17, 257, 0xD84030));
             Beside(right, square, what + "one that is far away", false, p => p.Fill(317, 60, 19, 257, 0xD84030));
@@ -636,6 +637,27 @@ internal static class SelfTest
             Beside(right, square, what + "one that is much higher", false, p => { p.Fill(20, 220, 257, 97, Picture.Gray(50)); p.Fill(289, 60, 19, 257, 0xD84030); }, 160);
             Beside(right, square, what + "a column of marks", false, p => { for (int y = 60; y < 317; y += 32) p.Fill(289, y, 19, 14, 0xD84030); });
         }
+        // A gradation that comes to the gray of the lightest interface near its right edge: there is
+        // a gap in it then, and a strip after that, also where it hardly changes any more. Nor is a
+        // cover taken away for it.
+        string taken = null;
+        foreach (double k in new[] { 1, 1.5, 2 })
+            foreach (var dialog in new[] { MadeUpDialog.ImageSize(), MadeUpDialog.Blur() })
+            {
+                Native.RECT box = MadeUpDialog.Scaled(dialog.Preview, k);
+                int when = 0;
+                DialogCovers covers = Covering(false, box, dialog.ControlsAt(k), ref when);
+                foreach (Picture shown in new[] { Picture.Manga(box.W, box.H), Picture.Of(box.W, box.H, (x, y) => Picture.Gray(40 + 215 * x / (box.W - 1))),
+                         Picture.Of(box.W, box.H, (x, y) => Picture.Gray((int)Math.Round(255 - 22 / (1 + Math.Exp((box.W - 39 * k - x) / (12 * k)))))) })
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Picture all = dialog.Paint(240, k, shown);
+                        r = PreviewFinder.Find(all.Px, all.W, all.H, dialog.ControlsAt(k), (int)(96 * k), false);
+                        covers.Take(r, when += DialogCovers.SeldomMs);
+                        if (r.IsColorPicker || !Covered(covers, box)) taken = taken ?? dialog.Name + " at " + k * 100 + " %: " + Saw(r) + ", " + Covers(covers);
+                    }
+            }
+        Check(taken == null, "a gradation through the gray of the dialog is no field with a bar beside it, and stays covered", taken);
         r = See(right, p => { p.Put(Picture.Blurred(257, 257), 20, 60); p.Put(Picture.Photo(100, 257), 315, 60); });
         Check(r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 2, "another picture beside it is none, either", Saw(r));
         r = See(right, p =>

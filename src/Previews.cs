@@ -935,6 +935,18 @@ internal static class PreviewFinder
         int to = EndOf(px, w, from, box, background), gap = from - end, wide = to - from;
         if (wide < ThinnestBar || 10 * gap < 3 * wide || gap > wide) return false;
 
+        // It has one color from left to right, and a clear one in most rows. A gradation that
+        // comes to the gray of the dialog near the edge of a preview has not, nor has the frame
+        // of a page after a blur.
+        int even = 0, clear = 0;
+        for (int y = box.Top; y < box.Bottom; y++)
+        {
+            int left = px[y * w + from + wide / 4], right = px[y * w + from + wide * 3 / 4];
+            if (Near(left, right)) even++;
+            if (Step(left, background) > 4 * Tolerance) clear++;
+        }
+        if (even * 10 < box.H * 9 || clear * 2 < box.H) return false;
+
         // After it, there is room, and nothing but the other mark: another picture can begin
         // with a strip as narrow as that.
         int free = to;
