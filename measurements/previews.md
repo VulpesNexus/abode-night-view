@@ -35,6 +35,19 @@ So a look that comes too early is a look at the screen, and it changes what is o
 
 In *Liquify* in Photoshop 2027, on Windows 11, the lock screen was read at the place of the window that the graphics card draws; who had touched it first is not known. With the places left out, by a clip region or by separate copies around them, not one pixel there was written, in all of 48 copies. The program makes separate copies. (Measured with programs of their own, which are not in the repository. The audit has the same case, with a page over the place, which the program would take for a preview.)
 
+### Reading a window can cost it what it draws next
+
+A stand-in with the layout of *Image Size* was made 260 pixels wider, and took some time within its paint message before it drew. One second later, the window of another program that lay over the new part in half of the cases was moved away, and the screen was compared with what the stand-in had drawn. This is how often the new part, or what had lain under that window, was not its own, of 8 times each:
+
+| it draws after | 0 ms | 20 ms | 40 ms | 60 ms | 80 ms | 120 ms | 160 ms | 200 ms |
+|---|---|---|---|---|---|---|---|---|
+| with a program that never reads a window | 0 | 0 | 0 | 0 | 0 | 0 | | |
+| with an earlier build, which waited for 30 ms | 0 | 2 | 4 | 6 | 2 | 0 | | |
+| with 150 ms | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 5 |
+| with 300 ms, as it is now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+It stays like that until the dialog draws itself again. A dialog that had just appeared was right every time, with each of them. (Windows 10. Measured with programs of their own, which are not in the repository.)
+
 ### An overlay outlives its owner
 
 Windows is documented to destroy a window's owned windows together with it. For an owned window that belongs to another process, that is not what happens:

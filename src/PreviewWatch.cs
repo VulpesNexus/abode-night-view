@@ -60,6 +60,13 @@ internal sealed class PreviewWatch : IDisposable
     /// that is asked for the second time.</summary>
     private const int TickMs = 20, QuietMs = 10;
 
+    /// <summary>For how long there has to be nothing left to paint once a dialog that has been
+    /// looked at has another size. Its application says so when it begins to paint, and Windows
+    /// can lose what it draws after that if somebody reads the window just then: the new part
+    /// stays a copy of the screen. With 150 ms, that still happened to applications that took as
+    /// long as that to draw. It has never been seen in a new dialog.</summary>
+    private const int ResizedMs = 300;
+
     /// <summary>Nothing larger is read: that is not a dialog but a place to work
     /// in.</summary>
     private const int MostPixels = 8000000;
@@ -100,8 +107,8 @@ internal sealed class PreviewWatch : IDisposable
         /// display. Its picture is not looked at before the second one, however long that
         /// takes: an application says so when it begins to paint, and by then, it is through as a
         /// rule.</summary>
-        public int Quiet;
-        public int PaintedAt;           // when that was last so for the second time
+        public int Quiet, QuietAt;      // and when that was so for the first time
+        public int? PaintedAt;          // when it was last so for the second time, or for ResizedMs
         public bool Proven;             // since then, a look has shown that it has drawn itself
         public int Odd;                 // the edges of it that had another color than the background
         public bool Touched;            // something in it has moved, appeared, or gone
@@ -290,7 +297,7 @@ internal sealed class PreviewWatch : IDisposable
             if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;
         }
         if (next != null && !_looking && unchecked(now - next.DueAt) >= 0) changed |= Look(next);
-        if (next != null && next.Quiet == 1) TickIn(QuietMs);
+        if (next != null && next.Quiet == 1 && !next.PaintedAt.HasValue) TickIn(QuietMs);
         else if (_open.Count > 0 && _timer.Interval != TickMs) TickIn(TickMs);
         if (changed) _changed();
     }
@@ -405,7 +412,9 @@ internal sealed class PreviewWatch : IDisposable
         }
         if (d.Quiet < 2)
         {
-            d.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1;
+            if (IsToBePainted(d)) d.Quiet = 0;
+            else if (d.Quiet == 0) { d.Quiet = 1; d.QuietAt = now; }
+            else if (!d.PaintedAt.HasValue || unchecked(now - d.QuietAt) >= ResizedMs) d.Quiet = 2;
             if (d.Quiet < 2)
             {
                 if (d.Quiet == 1) d.DueAt = now;
@@ -416,7 +425,7 @@ internal sealed class PreviewWatch : IDisposable
             d.PaintedAt = now;
             d.Proven = false;
         }
-        bool isNew = unchecked(now - d.PaintedAt) < DialogCovers.UndrawnMs;
+        bool isNew = unchecked(now - d.PaintedAt.Value) < DialogCovers.UndrawnMs;
         int w = d.Client.W, height = d.Client.H, dpi = d.Dpi, odd = d.Track.Adapter.OddEdges(d.Class) | d.Odd;
         _looking = true;
         if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];

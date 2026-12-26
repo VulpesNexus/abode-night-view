@@ -414,14 +414,17 @@ Assert-Text 'AbodeNightView.cs' 'if (Has(argv, "--verify") || Has(argv, "--watch
 
 $early = 'a dialog is looked at that is to be left alone, or before its application says that it has painted it'
 Assert-Lines '\bDialogPicture\.Read\b' @('string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);') $early
-Assert-Text 'PreviewWatch.cs' ('if (d.Quiet < 2) { d.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1; if (d.Quiet < 2) { if (d.Quiet == 1) d.DueAt = now; ' +
+Assert-Text 'PreviewWatch.cs' ('if (d.Quiet < 2) { if (IsToBePainted(d)) d.Quiet = 0; else if (d.Quiet == 0) { d.Quiet = 1; d.QuietAt = now; } ' +
+    'else if (!d.PaintedAt.HasValue || unchecked(now - d.QuietAt) >= ResizedMs) d.Quiet = 2; if (d.Quiet < 2) { if (d.Quiet == 1) d.DueAt = now; ' +
     'd.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" }; d.Note.Last = DateTime.Now; return changed; } d.PaintedAt = now; d.Proven = false; }') $early
 Assert-Text 'PreviewWatch.cs' 'if (isNew && !d.Proven) steps.Insert(0, PreviewFinder.PlacesOfProof(controls, w, height, dpi));' $early
 Assert-Lines '\bProven\s*=[^=]' @('d.Proven = false;', 'if (found.Failure == null) d.Proven = true;') $early
 Assert-Lines '\bQuiet\s*(=[^=]|\+\+|\+=)' @('if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Quiet = 0; }',
     'if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.Quiet = 0; d.DueAt = now; }',
     'if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;', 'if (d.Covers.Resize(client.W, client.H, now)) d.Quiet = 0;',
-    'd.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1;') $early
+    'if (IsToBePainted(d)) d.Quiet = 0;', 'else if (d.Quiet == 0) { d.Quiet = 1; d.QuietAt = now; }',
+    'else if (!d.PaintedAt.HasValue || unchecked(now - d.QuietAt) >= ResizedMs) d.Quiet = 2;') $early
+Assert-Text 'PreviewWatch.cs' 'private const int ResizedMs = 300;' $early
 Assert-Text 'PreviewWatch.cs' 'if (d.Alone != null) return d.Alone + ", which is left alone on purpose";' $early
 Assert-Text 'Targets.cs' '{ return cls.StartsWith("CR", StringComparison.Ordinal) ? "Camera Raw" : null; }' $early
 Assert-Text 'Targets.cs' 'public override bool HasOnlyViews(string dialogClass) { return dialogClass == "PSFilter_WindowClass"; }' $early
