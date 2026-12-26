@@ -651,17 +651,21 @@ internal static partial class Audit
             if (t < 0) { Check(false, "precondition: the next one is covered", null); return; }
             r = Native.RectOf(OwnedBy(dialog));
             Pump(300);
+            IntPtr frame = Native.GetWindow(dialog, Native.GW_OWNER);
+            var page = new Watcher(() => OwnedBy(frame) != IntPtr.Zero);
             PostMessageW(dialog, HarnessNative.WM_HANG, new IntPtr(9000), IntPtr.Zero);
             var sw = Stopwatch.StartNew();
-            t = Until(() => On(r) == IntPtr.Zero, 8000);
+            t = Until(() => On(r) == IntPtr.Zero, 8000, page);
             Say("    Windows calls it hung: " + Native.IsHungAppWindow(dialog) + "; its window is visible " +
                 Native.IsWindowVisible(dialog) + ", cloaked " + Native.IsCloaked(dialog) + "; stand-ins of Windows: " + Ghosts());
             Check(t >= 0, "a program that hangs has its preview uncovered", t < 0 ? "not within 8 s" : Ms(t));
             var none = new Watcher(() => OwnedBy(dialog) == IntPtr.Zero);
-            Pump((int)Math.Max(0, 8800 - sw.ElapsedMilliseconds), none);
+            Pump((int)Math.Max(0, 8800 - sw.ElapsedMilliseconds), none, page);
             Check(none.Missed == 0, "for as long as it hangs", none.ToString());
-            t = Until(() => OwnedBy(dialog) != IntPtr.Zero, 4000);
+            t = Until(() => OwnedBy(dialog) != IntPtr.Zero, 4000, page);
             Check(t >= 0, "and covered again once it answers", t < 0 ? "never" : Ms(sw.Elapsed.TotalMilliseconds) + " after it hung");
+            Pump(500, page);
+            Check(page.Missed == 0, "its document stays covered all the while, because nobody has moved its window", page.ToString());
             r = Native.RectOf(OwnedBy(dialog));
             Pump(300);
             PostMessageW(dialog, HarnessNative.WM_HANG, new IntPtr(7500), IntPtr.Zero);

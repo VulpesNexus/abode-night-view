@@ -144,7 +144,8 @@ src/
   UiState.cs              tray text, mode normalization, About and the license
                           notice - pure functions
   Schedule.cs             wall-clock range arithmetic - pure functions
-  Tracking.cs             when to ask again, and how long to wait - pure functions
+  Tracking.cs             when to ask again, how long to wait, and when a window
+                          that hangs has been moved away - pure functions
   Previews.cs             finding the preview in the picture of a dialog, and
                           keeping it covered - pure functions
   DialogPicture.cs        the picture of one dialog, for a moment: the only look

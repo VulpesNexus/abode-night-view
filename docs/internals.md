@@ -144,6 +144,8 @@ One global WinEvent hook (foreground, move/size, minimize) plus **one per tracke
 
 **A view that is gone for a moment is sat out.** An application that rebuilds its document view has none for a few milliseconds, and hiding the overlay on the first failed lookup is a flash. It is kept where it was for four failed lookups, and in any case for half a second. The time matters as much as the count: every window event is a lookup, and moving a window sends dozens of them.
 
+**A program that hangs keeps its overlays until somebody moves its window.** Once it has taken no message for five seconds, Windows shows a picture of the window in its place, a window of the class `Ghost`. The page glares in that as it did before, so nothing is uncovered. (A click on it raises it above the overlay, and the page is bright then.) But it can also be moved and minimized, while the window itself is still where it was to every query, and the overlays would stay behind on the bare desktop. So when there has been a ghost with the rectangle of the window and there is none any more, they are taken away until the program answers.
+
 ---
 
 ## Previews in dialogs

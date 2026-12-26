@@ -313,6 +313,10 @@ internal sealed class FrameTrack
     /// Navigator, and with the whole window dimmed.</summary>
     public bool HadDocument;
     public int? NoDocumentSince;
+
+    /// <summary>Its program hangs, and the picture that Windows shows of it was in its place, and
+    /// is somewhere else now.</summary>
+    public bool GhostSeen, HasLeft;
 }
 
 // ---------------------------------------------------------------------------
@@ -837,6 +841,9 @@ internal sealed class AbodeNvContext : ApplicationContext
 
             Native.RECT client = Native.ClientRectOnScreen(d.Frame);
             if (client.IsEmpty) continue;
+            bool hung = Native.IsHungAppWindow(d.Frame);
+            ft.HasLeft = TrackingRules.HasLeft(hung, Native.RectOf(d.Frame), hung ? Ghosts() : null, ref ft.GhostSeen);
+            if (ft.HasLeft) continue;
 
             string region = RegionFor(d.Adapter);
             var rects = new List<Native.RECT>();
@@ -907,6 +914,19 @@ internal sealed class AbodeNvContext : ApplicationContext
         RefreshTrayIfChanged();
     }
 
+    /// <summary>Where Windows shows a picture of a window that hangs. (The class is in no
+    /// documentation. Should it change, nothing is uncovered, as before.)</summary>
+    private static List<Native.RECT> Ghosts()
+    {
+        var list = new List<Native.RECT>();
+        Native.EnumWindows((h, lp) =>
+        {
+            if (Native.IsWindowVisible(h) && Native.ClassOf(h) == "Ghost") list.Add(Native.RectOf(h));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
     /// <summary>
     /// The page in Photoshop's Navigator, by its place and without a look at it.
     ///
@@ -945,7 +965,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 ft.HadDocument |= has;
                 document = ft.HadDocument && TrackingRules.Counts(has, ref ft.NoDocumentSince, Environment.TickCount);
             }
-            if (!document || docked && dimmed) continue;
+            if (!document || docked && (dimmed || ft.HasLeft)) continue;
             if (!docked)
             {
                 if (Native.IsCloaked(place.Top) || Native.IsHungAppWindow(place.Top)) continue;

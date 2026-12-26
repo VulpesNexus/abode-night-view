@@ -128,8 +128,9 @@ internal static class SelfTest
     // ------------------------------------------------------------ tracking
 
     /// <summary>
-    /// The two rules behind an overlay that does not flicker, on numbers alone.
-    /// Audit.exe checks the same two against real windows.
+    /// The two rules behind an overlay that does not flicker, and the one for a window that
+    /// hangs, on numbers alone. Audit.exe checks the same against real windows, but nobody can
+    /// move the picture of a hung one there.
     /// </summary>
     static void Tracking()
     {
@@ -157,6 +158,16 @@ internal static class SelfTest
               "and a burst of them does not use the time up", TrackingRules.HoldMs + " ms");
         Check(!TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, TrackingRules.HoldMs),
               "a view that stays away is let go", null);
+
+        // Each step: whether the window hangs, and where the pictures of hung windows are.
+        Native.RECT at = MadeUpDialog.Rect(160, 120, 1240, 760), moved = MadeUpDialog.Rect(510, 320, 1240, 760), minimized = MadeUpDialog.Rect(-32000, -32000, 160, 28);
+        bool seen = false;
+        Func<bool, Native.RECT[], bool> left = (hangs, there) => TrackingRules.HasLeft(hangs, at, new List<Native.RECT>(there), ref seen);
+        Check(!TrackingRules.HasLeft(false, at, null, ref seen) && !left(true, new Native.RECT[0]) && !left(true, new[] { moved }) && !left(true, new[] { moved, at }) && !left(true, new[] { at }),
+              "a window that hangs keeps its overlay, as long as what Windows shows of it is in its place", null);
+        Check(left(true, new[] { moved }) && left(true, new[] { minimized }) && left(true, new Native.RECT[0]), "and loses it when that is moved or minimized", null);
+        Check(!left(true, new[] { at }) && left(true, new[] { moved }) && !TrackingRules.HasLeft(false, at, null, ref seen) && !left(true, new[] { moved }),
+              "it is back when that is, or when the program answers", null);
 
         int? since = null;
         bool held = TrackingRules.Counts(true, ref since, late) && TrackingRules.Counts(false, ref since, late) &&

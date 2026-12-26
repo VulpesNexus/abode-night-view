@@ -15,6 +15,8 @@
 //  waiting.
 // ============================================================================
 
+using System.Collections.Generic;
+
 internal static class TrackingRules
 {
     // ------------------------------------------------------------- owner link
@@ -60,6 +62,25 @@ internal static class TrackingRules
     public static bool Hold(int misses, int msSinceFirstMiss)
     {
         return misses <= MissesToSitOut || msSinceFirstMiss < HoldMs;
+    }
+
+    // ------------------------------------------------------------ hung windows
+
+    /// <summary>
+    /// Has the picture been moved away that Windows shows in the place of a hung window?
+    ///
+    /// It shows one once a program has taken no message for five seconds, and that can be moved
+    /// and minimized. To every query, the window itself is still where it was, and what lies on it
+    /// would stay behind on the bare desktop. As long as nobody has moved the picture, the page
+    /// glares in it as it did before, so a program that hangs is no reason to uncover it.
+    /// </summary>
+    /// <param name="ghosts">Where Windows shows such pictures now, of whichever windows.</param>
+    /// <param name="seen">Whether there has been one in the place of this window since it hangs.</param>
+    public static bool HasLeft(bool hung, Native.RECT window, List<Native.RECT> ghosts, ref bool seen)
+    {
+        bool there = hung && ghosts.Exists(g => g.Same(window));
+        seen = hung && (seen || there);
+        return seen && !there;
     }
 
     /// <summary>
