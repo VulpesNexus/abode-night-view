@@ -121,7 +121,7 @@ From the first look after the call that changed the dialog, with looks about 2.5
 | it is covered in a dialog of a shape seen before, 3 of them | 13 ms, 0 to 50, each time before it was bright |
 | the overlay is gone after the dialog | 0 to 15 ms |
 
-With the build that asks twice, and the machine busy with other work, a cover came 109 to 748 ms after the preview had become bright, 40 times, with a median of 252 ms, and 607 to 1,438 ms after that in the *Filter Gallery*, 4 times. Photoshop takes longer to say that a dialog is painted then, and the program does not look before that.
+With the last build, in 2026 (27.11.2) and 2027, and the machine busy with other work, a cover came 67 to 535 ms after the preview had become bright, 105 times, with a median of 210 ms, and 179 to 1,187 ms after that in the large dialogs, 25 times, with a median of 458 ms. Photoshop takes longer to say that a dialog is painted then, and the program does not look before that. It took up to 3 s to draw a preview itself; the 40 that took one to two were covered 67 to 534 ms after that.
 
 *Color Range*, a third of whose controls are parked far below the dialog, was bright from 280 ms and covered from 344 ms on. Before such controls were left out, it took 3.4 s.
 
@@ -162,11 +162,14 @@ The slowest look at each dialog took 7 to 48 ms at 100 % and 14 to 47 ms at 150 
 
 ## 4. How often the search is right
 
-The first row is from Photoshop itself, the second one from pictures of its dialogs, and the others are from made-up ones:
+The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1), the next one from pictures of its dialogs, and the others are from made-up ones:
 
 | | tried | wrong |
 |---|---|---|
-| dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 42 in 2027, and 24 in the other three interface colors | 96 | 5 previews not found, all in the two light colors, and that in *Liquify*, which has been dimmed by its place since. One picture dimmed that is no preview, the chosen sky in *Sky Replacement*, which glares like one |
+| dialogs that a script opened with the program running beside it, of 86 kinds in each year, some of them in other interface colors as well | 300 | 5 previews not found: that of *Color Range* in the lightest color, 3 times, and a page in two flat colors in *Save for Web*, twice. Two pictures dimmed that are no previews, the chosen sky in *Sky Replacement* and the source in *Match Color*, which glare like one |
+| in some of these, looks at the older *Color Picker* with H, S, B, L, a, and b selected (111), at the table in *Save for Web* with nine numbers of colors from 2 to 256 (18), and at *Curves* of 2026 with the histograms of four photos and both grids, the curve being straight (28) | 157 | 0 |
+| the *Navigator*, after each change: docked, behind another tab, with and without a document, and in full screen mode (88), and floating (24) | 112 | 0 |
+| dialogs with the program as it comes, in which nothing may be dimmed | 8 | 0 |
 | dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, all of it on white paper, asked for the proof that they have | 6,221 | 0 |
 | 58 recorded layouts over windows with lines of text on white, cream, gray, and dark paper, and over lists and a plain color, asked for the same | 17,400 | 35; by the controls alone, as in an earlier build, 6,540 |
 | the same over gray and dark pages with photos between the lines | 3,480 | 1; by the controls alone, 867, and a photo was taken for a preview in 583 of them |
@@ -204,6 +207,6 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 ## 6. What this does not say
 
 - **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
-- **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it in 2027.
+- **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.

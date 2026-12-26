@@ -55,7 +55,7 @@ Two other places in Photoshop show the page as white as it is, next to a dimmed 
 - **Previews in dialogs.** The picture in *Image Size*, *Color Range*, the blur filters and most others, the *Filter Gallery*, *Liquify*, *Export As*, and the print dialog is dimmed like the document, and the rest of the dialog stays as it is. Lists, swatches, and whatever colors are chosen from are left alone, *Camera Raw* as a whole, and so is everything doubtful. To find the picture, the program has to look at the dialog; see the [Safety check](#safety-check).
 - **Navigator panel.** The page in it is dimmed by its place, docked or not. No picture of it is read.
 
-**The previews and the *Navigator* have been tried in Photoshop 2026 and 2027 by a script so far**, with made-up pages and at 100 % scaling; *Liquify*, *Save for Web*, *Export As*, and the *Navigator* in 2027 only. Nobody has worked with any of this by hand yet. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list of dialogs. If a preview stays bright although it is switched on, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
+**The previews and the *Navigator* have been tried in Photoshop 2026 and 2027 by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with any of this by hand yet. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list of dialogs. If a preview stays bright although it is switched on, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
 
 ---
 
