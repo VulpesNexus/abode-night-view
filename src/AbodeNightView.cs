@@ -709,7 +709,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // click.
                 if (_tracks.ContainsKey(hwnd)) { Sync(true); return; }
                 if (Tracked(hwnd)) { Invalidate(hwnd); Sync(false); }
-                else _previews.Touched(hwnd);
+                else if (_previews.Touched(hwnd)) Sync(false);
                 return;
 
             case Native.EVENT_OBJECT_SHOW:
@@ -731,7 +731,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // rectangles. Everything else moving inside Adobe is none of our
                 // business, and there is a great deal of it.
                 if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd))
-                { _previews.Touched(hwnd); return; }
+                { if (_previews.Touched(hwnd)) Sync(false); return; }
                 Sync(false);
                 return;
 

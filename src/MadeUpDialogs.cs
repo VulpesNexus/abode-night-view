@@ -1076,6 +1076,20 @@ internal sealed class MadeUpDialog
             "Button 233 10 78 26; Button 233 44 78 26; Button 233 78 78 18");
     }
 
+    /// <summary>With the picture in a window of its own, which is not painted, between the two
+    /// scroll bars of the other large filters. It can be resized as the Filter Gallery
+    /// can.</summary>
+    public static MadeUpDialog Liquify(int w, int h)
+    {
+        Func<string, int, int, int, int, string> at = (cls, x, y, wide, high) => cls + " " + x + " " + y + " " + wide + " " + high + ";";
+        return new MadeUpDialog("Liquify", w, h, true,
+            at("ScrollBar", 276, h - 25, w - 706, 16) + at("ScrollBar", w - 430, 9, 16, h - 34) + at("Liquify_D3D12Window", 44, 9, w - 474, h - 34) +
+            at("Edit", w - 287, 67, 62, 13) + at("Edit", w - 287, 102, 62, 13) + at("Edit", w - 102, 67, 62, 13) + at("Edit", w - 102, 102, 62, 13) +
+            at("Button", w - 394, 138, 101, 16) + at("Button", w - 103, 138, 73, 16) + at("ComboBox", w - 272, 306, 244, 21) +
+            at("Button", w - 312, h - 53, 100, 26) + at("Button", w - 202, h - 53, 100, 26))
+        { Class = "PSFilter_WindowClass", Preview = Rect(44, 9, w - 474, h - 34) };
+    }
+
     /// <summary>Smaller than Camera Raw is, and with a picture in it that a search would
     /// find.</summary>
     /// <param name="bars">With two scroll bars, as the Filter Gallery has them and Camera Raw

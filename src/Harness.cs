@@ -622,12 +622,18 @@ internal sealed class StandInDialog : IDisposable
     {
         Native.RECT c = Native.ClientRectOnScreen(Handle);
         if (c.IsEmpty || _busy) return;
-        int wider = c.W - (int)Math.Round(_layout.W * _k);
+        int wider = c.W - (int)Math.Round(_layout.W * _k), higher = c.H - (int)Math.Round(_layout.H * _k);
         if (View != Handle) HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
         for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
         {
-            Native.RECT r = MadeUpDialog.Scaled(_layout.Controls[i].Rect, _k);
-            HarnessNative.MoveWindow(_controls[i], r.Left + wider, r.Top, r.W, r.H, false);
+            MadeUpControl control = _layout.Controls[i];
+            Native.RECT r = MadeUpDialog.Scaled(control.Rect, _k), view = _layout.Preview;
+            // The preview, where it is a window, and the scroll bars at its edges are
+            // stretched. Everything else moves with the right edge.
+            bool itself = control.LeftOut && control.Rect.Same(view), side = control.Class == "ScrollBar" && control.Rect.Left == view.Right,
+                 under = control.Class == "ScrollBar" && control.Rect.Top == view.Bottom;
+            HarnessNative.MoveWindow(_controls[i], r.Left + (itself || under ? 0 : wider), r.Top + (under ? higher : 0),
+                                     r.W + (itself || under ? wider : 0), r.H + (itself || side ? higher : 0), false);
         }
         Draw(c.W, c.H, wider);
     }
@@ -742,6 +748,13 @@ internal sealed class StandInDialog : IDisposable
     private bool _busy;
 
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
+
+    /// <summary>Hide or show the first control of this class.</summary>
+    public void ShowControl(string cls, bool show)
+    {
+        IntPtr h = _controls[_layout.Controls.FindIndex(c => c.Class == cls)];
+        HarnessNative.ShowWindow(h, show ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE);
+    }
 
     public void Dispose()
     {

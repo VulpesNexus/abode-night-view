@@ -82,6 +82,9 @@ internal sealed class PreviewWatch : IDisposable
         public int Dpi;
         public string Alone;            // what it is, if it is left alone on purpose
 
+        /// <summary>The windows in it that are dimmed by their place, without a look.</summary>
+        public List<DialogControl> Views = new List<DialogControl>();
+
         public int DueAt;               // the next look
 
         /// <summary>Has its application painted it since it appeared, and since its size
@@ -103,7 +106,7 @@ internal sealed class PreviewWatch : IDisposable
         public DateTime Last;
         public PreviewReading Found;
         public List<Native.RECT> Covered = new List<Native.RECT>();
-        public List<DialogControl> LeftOut = new List<DialogControl>();
+        public List<DialogControl> LeftOut = new List<DialogControl>(), Views = new List<DialogControl>();
     }
 
     private readonly Action _changed;
@@ -178,11 +181,15 @@ internal sealed class PreviewWatch : IDisposable
 
     /// <summary>Something inside a window has moved, appeared, or gone. If that window
     /// is an open dialog, it may have another layout now.</summary>
-    public void Touched(IntPtr window)
+    /// <returns>True when it is dimmed by its place, so that the overlay has to follow at
+    /// once.</returns>
+    public bool Touched(IntPtr window)
     {
-        if (_open.Count == 0) return;
+        if (_open.Count == 0) return false;
         OpenDialog d;
         if (_open.TryGetValue(Native.GetAncestor(window, Native.GA_ROOT), out d)) d.Touched = true;
+        foreach (var o in _open.Values) if (o.Views.Exists(v => v.Window == window)) return true;
+        return false;
     }
 
     /// <summary>Follow no dialog any more. What is remembered of them stays.</summary>
@@ -229,17 +236,23 @@ internal sealed class PreviewWatch : IDisposable
             if (client.IsEmpty) continue;
             if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Painted = false; }
 
+            var places = new List<KeyValuePair<IntPtr, Native.RECT>>();
             foreach (var c in d.Covers.Covers)
-            {
-                var r = new Native.RECT
+                places.Add(new KeyValuePair<IntPtr, Native.RECT>(new IntPtr(c.Id), new Native.RECT
                 {
-                    Left = client.Left + Math.Max(0, c.Rect.Left), Top = client.Top + Math.Max(0, c.Rect.Top),
-                    Right = Math.Min(client.Right, client.Left + c.Rect.Right),
-                    Bottom = Math.Min(client.Bottom, client.Top + c.Rect.Bottom),
-                };
+                    Left = client.Left + c.Rect.Left, Top = client.Top + c.Rect.Top,
+                    Right = client.Left + c.Rect.Right, Bottom = client.Top + c.Rect.Bottom,
+                }));
+            foreach (var v in d.Views)
+                if (Native.IsWindowVisible(v.Window)) places.Add(new KeyValuePair<IntPtr, Native.RECT>(v.Window, Native.RectOf(v.Window)));
+            foreach (var place in places)
+            {
+                Native.RECT r = place.Value;
+                r.Left = Math.Max(r.Left, client.Left); r.Top = Math.Max(r.Top, client.Top);
+                r.Right = Math.Min(r.Right, client.Right); r.Bottom = Math.Min(r.Bottom, client.Bottom);
                 if (r.IsEmpty) continue;
                 wanted.Add(new KeyValuePair<FrameTrack, Native.RECT>(d.Track, r));
-                ids.Add(new IntPtr(c.Id));
+                ids.Add(place.Key);
             }
         }
     }
@@ -291,6 +304,7 @@ internal sealed class PreviewWatch : IDisposable
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
+        d.Views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
 
         int now = Environment.TickCount;
         if (d.Covers.Resize(client.W, client.H, now)) d.Painted = false;
@@ -299,6 +313,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
         d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi;
         d.Note.LeftOut = controls.FindAll(c => c.LeftOut);
+        d.Note.Views = d.Views;
         d.Note.Controls = controls.Count - d.Note.LeftOut.Count;
         return other;
     }
@@ -519,7 +534,8 @@ internal sealed class PreviewWatch : IDisposable
             sb.AppendLine(dialog + (n.Looks == 0 ? "; never looked at" : string.Format(CultureInfo.InvariantCulture,
                 "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}", Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last)));
             foreach (var c in n.LeftOut)
-                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} left out: not known to be painted, a {1}", c.Rect, c.Class));
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} left out: not known to be painted, a {1}{2}", c.Rect, c.Class,
+                    n.Views.Exists(v => v.Window == c.Window) ? "; DIMMED by its place, between two scroll bars" : ""));
             if (n.Found.BackgroundShare > 0) sb.AppendLine(string.Format(
                 CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} seen",
                 n.Found.Background >> 16, n.Found.Background >> 8 & 255, n.Found.Background & 255, n.Found.BackgroundShare,

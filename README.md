@@ -50,7 +50,7 @@ Photoshop starts switched off deliberately, and the ruler column is a consequenc
 
 ### Previews in dialogs
 
-*Image Size*, *Color Range*, the blur filters and most others, and the *Filter Gallery* in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, swatches, and whatever colors are chosen from are left alone, and so is everything doubtful.
+*Image Size*, *Color Range*, the blur filters and most others, the *Filter Gallery*, *Liquify*, and the print dialog in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, swatches, and whatever colors are chosen from are left alone, *Camera Raw* as a whole, and so is everything doubtful.
 
 *Dim previews in dialogs* in the tray menu switches it off. The dialogs of the other products are not looked at.
 

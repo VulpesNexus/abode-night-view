@@ -37,6 +37,10 @@ internal struct DialogControl
 {
     public Native.RECT Rect;
     public string Class;
+
+    /// <summary>Its handle, where it is a real one.</summary>
+    public IntPtr Window;
+
     public bool ScrollBar { get { return "ScrollBar".Equals(Class, StringComparison.OrdinalIgnoreCase); } }
 
     /// <summary>Not a control, but a window that nobody knows to be painted. Its place is left
@@ -866,6 +870,20 @@ internal static class PreviewFinder
             if (side.ScrollBar && IsView(ref box, int.MaxValue, int.MaxValue, controls, Math.Max(1.0, dpi / 96.0))) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Those of the windows that are left out of the picture which are a view of one all the
+    /// same, as the scroll bars around them say. The picture in Liquify is in such a window. It
+    /// is not looked at, so it is dimmed by its place, whatever is in it.
+    /// </summary>
+    public static List<DialogControl> ViewsByPlace(List<DialogControl> controls, int dpi)
+    {
+        return controls.FindAll(delegate(DialogControl c)
+        {
+            Native.RECT box = c.Rect;
+            return c.LeftOut && IsView(ref box, int.MaxValue, int.MaxValue, controls, Math.Max(1.0, dpi / 96.0));
+        });
     }
 
     /// <summary>

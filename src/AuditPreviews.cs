@@ -711,8 +711,58 @@ internal static partial class Audit
             Check(gone >= 0 && gone <= 100, "and it takes its overlay along", gone < 0 ? AllRects() : Ms(gone));
             Pump(400);
         }
+        ByItsPlace(app);
         OffTheScreen(app);
     }
+
+    /// <summary>
+    /// The picture in Liquify is in a window that the graphics card draws. That is not looked
+    /// at, so there is nothing to wait for: it is covered by its place.
+    /// </summary>
+    static void ByItsPlace(SyntheticApp app)
+    {
+        Times covered = new Times(), closed = new Times(), sizes = new Times();
+        double hidden = -1, back = -1;
+        for (int i = 0; i < 6; i++)
+        {
+            Native.RECT r;
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.Liquify(1000 + 2 * i, 560), 50, null, 120, 60))
+            {
+                d.Show();
+                covered.Add(Until(() => On(d) != IntPtr.Zero, 3000));
+                IntPtr ov = On(d);
+                if (i == 0)
+                {
+                    Check(Native.GetWindow(ov, Native.GW_OWNER) == d.Handle && IsAbove(ov, d.Handle),
+                          "the overlay on the picture in Liquify belongs to the dialog and is above it", null);
+                    Native.RECT c = Native.ClientRectOnScreen(d.Handle);
+                    for (int n = 1; n <= 10; n++)
+                    {
+                        d.SetClient(c.W + 12 * n, c.H + 7 * n);
+                        sizes.Add(Until(() => On(d) == ov, 1000));
+                        Pump(60);
+                    }
+                    r = d.Preview;
+                    d.ShowControl("Liquify_D3D12Window", false);
+                    hidden = Until(() => On(r) == IntPtr.Zero, 2000);
+                    d.ShowControl("Liquify_D3D12Window", true);
+                    back = Until(() => On(r) != IntPtr.Zero, 2000);
+                    _liquify = Native.ClientRectOnScreen(d.Handle);
+                }
+                r = d.Preview;
+            }
+            closed.Add(Until(() => On(r) == IntPtr.Zero, 2000));
+            Pump(350);
+        }
+        Check(covered.AtOnce, "that picture is covered exactly, by its place and at once", covered.ToString());
+        Check(sizes.AtOnce, "when the dialog is resized, the overlay follows at once", "10 steps, " + sizes);
+        Check(hidden >= 0 && hidden <= 100 && back >= 0 && back <= 100, "it goes with that window, and comes back with it",
+              hidden < 0 || back < 0 ? "never" : Ms(hidden) + " and " + Ms(back));
+        Check(closed.AtOnce, "and with the dialog", closed.ToString());
+        Pump(300);
+    }
+
+    static Native.RECT _liquify;
 
     /// <summary>A dialog that is dragged partly off the screen, and back. What is beyond the
     /// edge of the screen reads as black.</summary>
@@ -800,6 +850,9 @@ internal static partial class Audit
                   "and why other parts of dialogs are not", Line(report, "like the field in the Color Picker"));
             Check(report.Contains("left out: not known to be painted, a Liquify_D3D12Window"),
                   "what is left out of the picture of a dialog", Line(report, "left out"));
+            string view = Line(report, "DIMMED by its place"), whole = Line(report, " " + _liquify.W + "x" + _liquify.H + ",");
+            Check(view.Contains("Liquify_D3D12Window") && whole.Contains("never looked at"),
+                  "that the picture in Liquify is dimmed by its place, without a look", view + "  /  " + whole);
             string raw = Line(report, " " + _cameraRaw.W + "x" + _cameraRaw.H + ",");
             Check(raw.Contains("never looked at") && report.Contains("Camera Raw, which is left alone on purpose"),
                   "and that Camera Raw is left alone", raw);

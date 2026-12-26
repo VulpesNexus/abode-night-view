@@ -87,7 +87,7 @@ internal static class DialogPicture
         foreach (IntPtr h in Native.Descendants(dialog))
         {
             if (!Native.IsWindowVisible(h)) continue;
-            var c = new DialogControl { Class = Native.ClassOf(h), Rect = Native.RectOf(h) };
+            var c = new DialogControl { Window = h, Class = Native.ClassOf(h), Rect = Native.RectOf(h) };
             uint type = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64() & 0x1F;
             switch (c.Class.ToLowerInvariant())
             {

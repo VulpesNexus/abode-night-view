@@ -761,6 +761,26 @@ internal static class SelfTest
               !PreviewFinder.HasView(bars(new[] { new[] { 1606, 9, 1622, 988 }, new[] { 1869, 431, 1885, 960 } }), 96),
               "Camera Raw has none, and neither do lists", null);
 
+        // Such a window is a view of a picture all the same, if it has the two scroll bars, and
+        // is dimmed by its place. As recorded in Liquify, and at 150 %.
+        foreach (double k in new[] { 1, 1.5 })
+        {
+            List<DialogControl> liquify = MadeUpDialog.Liquify(1900, 997).ControlsAt(k), found = PreviewFinder.ViewsByPlace(liquify, (int)(96 * k));
+            Check(found.Count == 1 && found[0].Rect.Same(MadeUpDialog.Scaled(MadeUpDialog.Rect(44, 9, 1426, 963), k)),
+                  "the picture in Liquify is told by the scroll bars around it" + (k == 1 ? "" : ", at 150 % as well"),
+                  found.Count == 0 ? "nothing found" : found[0].Rect.ToString());
+        }
+        Check(PreviewFinder.ViewsByPlace(MadeUpDialog.WithAWindow().ControlsAt(1), 96).Count == 0 &&
+              PreviewFinder.ViewsByPlace(MadeUpDialog.CameraRaw(false).ControlsAt(1), 96).Count == 0 &&
+              PreviewFinder.ViewsByPlace(MadeUpDialog.FilterGallery().ControlsAt(1), 96).Count == 0,
+              "a window without them is none, and neither is a view that is painted", null);
+        var one = MadeUpDialog.Liquify(1900, 997).ControlsAt(1);
+        one.RemoveAt(0);
+        Check(PreviewFinder.ViewsByPlace(one, 96).Count == 0, "nor one with a scroll bar at its right only, as a list has it", null);
+        one = bars(new[] { new[] { 20, 220, 320, 236 }, new[] { 320, 20, 336, 220 } });
+        one.Add(new DialogControl { Rect = MadeUpDialog.Rect(20, 20, 300, 200), Class = "ListBox" });
+        Check(PreviewFinder.HasView(one, 96) && PreviewFinder.ViewsByPlace(one, 96).Count == 0, "nor a control of Windows with both", null);
+
         // What is left out reads as black. In a dialog that is new, it is no sign that
         // something has not been drawn, and beside a preview, it changes nothing.
         var d = MadeUpDialog.ImageSize();
@@ -770,6 +790,12 @@ internal static class SelfTest
         p.Fill(300, 300, 12 * 27, 40, 0);
         PreviewReading r2 = PreviewFinder.Find(p.Px, p.W, p.H, windows, 96, true);
         Check(Pictures(r2) == d.Preview.ToString(), "beside places that have been left out, a preview is found as ever", Saw(r2));
+        var under = new Picture(p.W, p.H, Picture.Gray(83));
+        under.Fill(10, 10, 276, 299, Picture.Gray(255));
+        under.Fill(300, 300, 12 * 27, 40, 0);
+        windows.RemoveAll(c => !c.LeftOut && c.Rect.Left < 480);
+        r2 = PreviewFinder.Find(under.Px, p.W, p.H, windows, 96, true);
+        Check(r2.Failure != null, "and in a dialog that has not drawn itself yet, they do not pass for controls that have", Saw(r2));
         windows = d.ControlsAt(1);
         windows.Add(new DialogControl { Rect = d.Preview, Class = "SomeWindow", LeftOut = true });
         p.Fill(d.Preview.Left, d.Preview.Top, d.Preview.W, d.Preview.H, 0);
