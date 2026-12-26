@@ -2000,47 +2000,37 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private void Announce(bool startup)
     {
-        // State first, and loudly. Starting up switched-off from a remembered .ini
-        // looks exactly like a broken build otherwise.
-        //
-        // The filter name used to sit in the middle of this line. It is gone:
-        // Neutral is the only mode this build renders, so the word was the same
-        // on every launch and the number beside it is the thing being reported.
-        var msg = new StringBuilder();
-        msg.AppendLine(TrayState.StatusLine(_enabled, _strength));
-        if (!_enabled) msg.AppendLine("Switch it on with " + ToggleKeyText() + ".");
-        if (_schedule.Active) msg.AppendLine("Schedule " + _schedule.Range + ". " +
-                                             _schedule.Status(DateTime.Now));
-        msg.AppendLine(DescribeTargetsShort());
-
         // Unset is the shipped state and is not a fault; only a combination the
         // user asked for and did not get is worth interrupting them about.
         int failed = 0;
         foreach (var b in _hotkeys.Bindings) if (b.Failed) failed++;
+        var remarks = new List<string>();
         if (startup)
         {
-            if (failed > 0) msg.Append("\n" + TrayState.ShortcutsUnavailable(failed));
+            if (failed > 0) remarks.Add(TrayState.ShortcutsUnavailable(failed));
             if (Config.DroppedHotkeys > 0)
-                msg.Append("\nThe old Ctrl+Alt shortcuts were withdrawn (they are AltGr on many " +
-                           "keyboards). Set your own through the tray icon's \"Shortcuts\" item.");
+                remarks.Add("The old Ctrl+Alt shortcuts were withdrawn (they are AltGr on many " +
+                            "keyboards). Set your own through the tray icon's \"Shortcuts\" item.");
             if (_captureAffinityFailed)
-                msg.Append("\nScreen-capture exclusion needs Windows 10 2004 or newer");
+                remarks.Add("Screen-capture exclusion needs Windows 10 2004 or newer");
             if (Config.MigratedFrom != null)
-                msg.Append("\nSettings imported from " + Config.MigratedFrom);
+                remarks.Add("Settings imported from " + Config.MigratedFrom);
             if (Config.SeededFrom != null)
-                msg.Append("\nSettings carried over from your previous copy");
-            if (_previewsAreNew && _dimPreviews)
-                msg.Append("\n" + TrayState.PreviewsAreNew(DialogProducts(" and ")));
+                remarks.Add("Settings carried over from your previous copy");
             if (Config.LoadFailed)
-                msg.Append("\nSettings could not be read, so changes will not be saved until a restart");
+                remarks.Add("Settings could not be read, so changes will not be saved until a restart");
         }
+        string text = TrayState.Notification(_enabled, _strength, ToggleKeyText(),
+            startup && _previewsAreNew && _dimPreviews ? TrayState.PreviewsAreNew(DialogProducts(" and ")) : null,
+            _schedule.Active ? "Schedule " + _schedule.Range + ". " + _schedule.Status(DateTime.Now) : null,
+            DescribeTargetsShort(), remarks);
 
         // The picture carries the state before the sentence under it has been
         // read: the plain artwork when the dimming is off, the same character in
         // sunglasses when it is on. Balloon falls back to a stock Windows icon by
         // itself if the artwork or the shell call is unavailable, and records
         // which path it took for --diagnostics.
-        Balloon.Show(_tray, 3500, "Abode Night View " + Diag.Version, msg.ToString(),
+        Balloon.Show(_tray, 3500, "Abode Night View " + Diag.Version, text,
                      Balloon.Art(_enabled),
                      _enabled && failed == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
     }

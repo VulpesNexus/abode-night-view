@@ -1538,6 +1538,23 @@ internal static class SelfTest
         string cutWordy = Balloon.Fit(wordy, 100);
         Check(cutWordy.Length <= 100 && !cutWordy.Contains("  "),
               "a cut lands on a word boundary when there is one", cutWordy.Length + " chars");
+
+        // 5. What is said at one launch only is not what is cut off, however much else
+        //    there is to say.
+        string news = TrayState.PreviewsAreNew("Photoshop"), targets = "";
+        foreach (string name in new[] { "Acrobat", "Illustrator 2026", "InCopy 2026", "InDesign 2026", "Photoshop 2026" })
+            targets += TrayState.Labeled(name, "unsupported version, cannot attach") + "\r\n";
+        var all = new List<string> { TrayState.ShortcutsUnavailable(9), "Settings carried over from your previous copy" };
+        var day = new NightSchedule { Active = true, From = ClockTime.Of(20, 0), To = ClockTime.Of(20, 0) };
+        foreach (bool isOn in new[] { true, false })
+        {
+            string longest = TrayState.Notification(isOn, 55, "Ctrl+Alt+Shift+Win+Page Down", news, "Schedule " + day.Range + ". " +
+                                                    day.Status(DateTime.Now), targets + TrayState.OverlaysActive(12), all);
+            Check(longest.Length > 400 && Balloon.Fit(longest, 255).Contains("\n" + news + "\n"),
+                  "what is new is said in full, " + (isOn ? "switched on" : "and switched off as well"), longest.Length + " chars to be cut");
+        }
+        string usual = TrayState.Notification(true, 55, "the tray icon", null, null, TrayState.OverlaysActive(1), new List<string>());
+        Check(usual == "[ON] 55% (k = 0.45)\n1 overlay is active", "and at any other launch, nothing takes its place", usual.Replace("\n", " / "));
     }
 
     static string[] Words(int n)

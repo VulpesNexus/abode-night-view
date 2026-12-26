@@ -95,7 +95,7 @@ The notification opens with the same state, on a line of its own:
 
 Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; the previews in dialogs are not counted.
 
-At the first launch after an update from 1.5.1 or earlier, it also says that the previews in dialogs are new, if Photoshop is ticked.
+At the first launch after an update from 1.5.1 or earlier, it also says that the previews in dialogs are new, if Photoshop is ticked. That comes right after the state, because Windows shows 255 characters of a notification, and with several products running, the end can be cut off.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray item, a double-click on the icon, or a shortcut. The clock does not raise one: a scheduled change at 03:00 is not worth waking anybody for.
 

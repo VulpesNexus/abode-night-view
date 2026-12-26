@@ -279,7 +279,37 @@ internal static class TrayState
                                                            : "needs " + products + " under Targets");
     }
 
-    /// <summary>The line of the first notification after an update, for somebody whose
+    /// <summary>
+    /// The notification. State first, and loudly: starting up switched off from a
+    /// remembered .ini looks exactly like a broken build otherwise.
+    ///
+    /// The filter name used to sit in the middle of that line. It is gone: Neutral is
+    /// the only mode this build renders, so the word was the same on every launch and
+    /// the number beside it is the thing being reported.
+    ///
+    /// Windows shows 255 characters, and Balloon.Fit cuts off the rest at the end. With
+    /// a schedule and two products running, that is reached. So what is news, and said
+    /// at one launch only, comes right after the state, ahead of everything whose length
+    /// depends on what is set and what is running.
+    /// </summary>
+    /// <param name="toggleKey">What to switch it on with.</param>
+    /// <param name="news">Or null, as at every launch but one.</param>
+    /// <param name="schedule">Or null.</param>
+    /// <param name="targets">What each running product is doing.</param>
+    /// <param name="remarks">What went wrong or was carried over at a launch.</param>
+    public static string Notification(bool enabled, int strength, string toggleKey, string news,
+                                      string schedule, string targets, System.Collections.Generic.List<string> remarks)
+    {
+        var sb = new StringBuilder(StatusLine(enabled, strength));
+        if (!enabled) sb.Append("\nSwitch it on with ").Append(toggleKey).Append('.');
+        if (news != null) sb.Append('\n').Append(news);
+        if (schedule != null) sb.Append('\n').Append(schedule);
+        sb.Append('\n').Append(targets);
+        if (remarks.Count > 0) sb.Append("\n\n").Append(string.Join("\n", remarks.ToArray()));
+        return sb.ToString();
+    }
+
+    /// <summary>The news of the first notification after an update, for somebody whose
     /// settings are from a version without the previews.</summary>
     public static string PreviewsAreNew(string products)
     {
