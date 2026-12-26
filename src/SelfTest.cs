@@ -2592,8 +2592,8 @@ internal static class SelfTest
             Check(Config.Int("strength", 55, 0, 90) == 35 && !Config.Bool("enabled", true) &&
                   NightSchedule.Load().Active && NightSchedule.Load().Range == "22:15 – 06:45",
                   "including the strength, the off state, and the schedule", NightSchedule.Load().Range);
-            Check(!Config.Has(ProductPrefs.PreviewsKey) && ProductPrefs.DimPreviews,
-                  "a setting that version did not have starts at its default: previews are dimmed", null);
+            Check(!Config.Has(ProductPrefs.PreviewsKey) && !ProductPrefs.DimPreviews && !ProductPrefs.DimNavigator,
+                  "settings that version did not have start at their default: nothing but documents is dimmed", null);
 
             Config.Save();
             Check(Config.LastSaveOk && File.Exists(newIni) && File.Exists(user) &&
@@ -3208,8 +3208,8 @@ internal static class SelfTest
                   Config.Str("mode", "neutral") == "neutral" &&
                   Config.Bool("enabled", true),
                   "clean first boot: the documented defaults are what loads", null);
-            Check(ProductPrefs.DimPreviews, "clean first boot: the previews in dialogs are dimmed", null);
-            Check(!ProductPrefs.DimNavigator, "clean first boot: the Navigator is not", null);
+            Check(!ProductPrefs.DimPreviews && !ProductPrefs.DimNavigator,
+                  "clean first boot: nothing but documents is dimmed, and no dialog is looked at", null);
             Check(ProductPrefs.Enabled(indesign) && !ProductPrefs.Enabled(photoshop),
                   "clean first boot: per-product defaults are the adapters' own", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas &&
@@ -3267,7 +3267,10 @@ internal static class SelfTest
             Check(looked == null, "previews with any value but one for on are left alone, and their dialogs not looked at", looked);
             File.WriteAllText(ini, "previews=On\n");
             Config.Load();
-            Check(ProductPrefs.DimPreviews, "and with one for on, they are dimmed", null);
+            Check(ProductPrefs.DimPreviews && !ProductPrefs.DimNavigator, "with one for on, they are dimmed, and only they", null);
+            File.WriteAllText(ini, "navigator=1\n");
+            Config.Load();
+            Check(!ProductPrefs.DimPreviews && ProductPrefs.DimNavigator, "and the Navigator likewise", null);
             File.WriteAllText(ini, "target.indesign=maybe\nregion.indesign=sideways\n");
             Config.Load();
             Check(ProductPrefs.Enabled(indesign) == indesign.DefaultEnabled,
@@ -3724,8 +3727,8 @@ internal static class SelfTest
               "each of them names the products it works in", TrayState.ViewItem(TrayState.NavigatorPanel, "Photoshop", true));
         Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false) == "Previews in dialogs (needs Photoshop under Targets)",
               "and says what it takes while its tick has no effect", TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false));
-        Check(TrayState.PreviewsAreNew.Contains("previews in dialogs"),
-              "and the first notification after an update calls them the same", TrayState.PreviewsAreNew);
+        Check(TrayState.PreviewsAreNew.Contains("previews can be dimmed") && TrayState.AlsoDimItem(true, false).Contains("dim (previews)"),
+              "and the first notification after an update says that they can be dimmed, in the same words", TrayState.PreviewsAreNew);
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
               TrayState.StatusLine(true, 55) == "[ON] 55% (k = 0.45)",
               "and there is no space between the number and the per-cent sign",

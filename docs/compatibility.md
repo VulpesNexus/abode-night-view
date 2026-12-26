@@ -138,6 +138,8 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 ## Previews in dialogs
 
+Off as it comes; *Previews in dialogs* under *Also dim* switches it on.
+
 | product | status | evidence |
 |---|---|---|
 | Photoshop | Tested by a script | **Tested** in 2026 (27.11.2) and 2027 (28.0.1) on Windows 11, at 100 % scaling, with made-up pages: a script opened 30 dialogs in 2026 and 27 in 2027, and seven to nine of these in each of the other three interface colors, and what was covered was compared with what is in them. Everything else was tested on stand-in windows with the same classes, sizes, and controls |
@@ -152,6 +154,8 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 ---
 
 ## The Navigator
+
+Off as it comes; *Navigator panel* under *Also dim* switches it on.
 
 | product | status | evidence |
 |---|---|---|
@@ -168,7 +172,7 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 **A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright. The next time, a dialog of the same shape is covered at once.
 
-**A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Previews in dialogs* on, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
+**A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Previews in dialogs* ticked, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
 
 **An Adobe application running as administrator flickers.** Windows does not let a program with normal rights tie its window to one of a program with administrator rights, so the overlay can only be put back on top after each click. Start both with the same rights. *--diagnostics* shows it as a growing number of refused owner links.
 

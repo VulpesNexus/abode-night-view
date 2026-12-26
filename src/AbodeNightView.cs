@@ -37,9 +37,10 @@
 //
 //  Document safety
 //      This process never opens, scripts, or messages an Adobe application. It
-//      calls window-query APIs to read geometry, and positions its own windows. To
-//      find the preview in an open dialog, it also looks at that dialog's picture,
-//      in memory and for a moment: DialogPicture.cs says exactly what it reads.
+//      calls window-query APIs to read geometry, and positions its own windows. Only
+//      with the previews in dialogs switched on, which they are not as it comes, does it
+//      also look at the picture of an open dialog, in memory and for a moment:
+//      DialogPicture.cs says exactly what it reads.
 //
 //  Usage
 //      AbodeNightView.exe [options]
@@ -50,8 +51,8 @@
 //        --region=canvas|document|client|window        applies to every product
 //        --region.photoshop=document                   applies to one product
 //        --products=indesign,illustrator               only these, this run
-//        --previews=on|off            dim the previews in dialogs, or look at none
-//        --navigator=on|off           dim the page in the Navigator panel
+//        --previews=on|off            dim the previews in dialogs as well, or look at none
+//        --navigator=on|off           dim the page in the Navigator panel as well
 //        --zmode=owned|above|topmost
 //        --capture=exclude            keep the overlays out of screenshots
 //        --pid=1234                   restrict to one process
@@ -395,10 +396,9 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         Config.Load();
         LoadConfig();
-        // Settings from a version that looked at nothing an application had drawn. Whoever
-        // had Photoshop ticked then is told that this one does.
-        _previewsAreNew = _dimPreviews && !Config.Has(ProductPrefs.PreviewsKey) &&
-                          _adapters.Exists(t => t.HasDialogs && ProductOn(t));
+        // Settings from a version that dimmed documents and nothing else. Whoever has Photoshop
+        // ticked in them is told once that there is something else to switch on.
+        _previewsAreNew = !Config.Has(ProductPrefs.PreviewsKey) && _adapters.Exists(t => t.HasDialogs && ProductOn(t));
 
         // Materialize the settings file on first run, and immediately after any
         // migration, so the migration is not re-done on every launch and so the
@@ -2125,7 +2125,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 remarks.Add("Settings could not be read, so changes will not be saved until a restart");
         }
         string text = TrayState.Notification(_enabled, _strength, ToggleKeyText(),
-            startup && _previewsAreNew && _dimPreviews ? TrayState.PreviewsAreNew : null,
+            startup && _previewsAreNew ? TrayState.PreviewsAreNew : null,
             _schedule.Active ? "Schedule " + _schedule.Range + ". " + _schedule.Status(DateTime.Now) : null,
             DescribeTargetsShort(), remarks);
 
@@ -2693,7 +2693,7 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
   AbodeNightView.exe --region=canvas     canvas only, for every product
   AbodeNightView.exe --region.photoshop=document
   AbodeNightView.exe --products=indesign,illustrator
-  AbodeNightView.exe --previews=off      leave the previews in Photoshop's dialogs alone
+  AbodeNightView.exe --previews=on       dim the previews in Photoshop's dialogs as well
   AbodeNightView.exe --navigator=on      dim the page in Photoshop's Navigator as well
   AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
   AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
@@ -2720,10 +2720,11 @@ and present on every keyboard at once. Set your own in tray icon > Shortcuts,
 or as hotkey.* in the .ini.
 
 The document is never touched. Abode Night View reads window geometry and paints
-its own windows; it never opens, scripts, or sends a message to Adobe. To find the
-preview in an open Photoshop dialog, it looks at the picture of that dialog, in
-memory only: nothing of it is kept, written, or sent. --previews=off, or the tray,
-switches that off. Disable the dimming for color-critical visual judgment.
+its own windows; it never opens, scripts, or sends a message to Adobe, and it looks
+at nothing that Adobe has drawn. The one exception has to be switched on, here or
+in the tray: to dim the preview in an open Photoshop dialog, it looks at the picture
+of that dialog, in memory only, and nothing of it is kept, written, or sent.
+Disable the dimming for color-critical visual judgment.
 ";
 
     [STAThread]

@@ -148,7 +148,7 @@ One global WinEvent hook (foreground, move/size, minimize) plus **one per tracke
 
 ## Previews in dialogs
 
-Photoshop paints the preview of a filter, or of *Image Size*, straight into the dialog. There is no window to ask for its rectangle, so this is the one place where the program looks at pixels to find out where an overlay belongs. The dimming itself is what it is everywhere else: a black layered window, blended by DWM. The numbers behind this section are in [*measurements/previews.md*](../measurements/previews.md).
+Photoshop paints the preview of a filter, or of *Image Size*, straight into the dialog. There is no window to ask for its rectangle, so this is the one place where the program looks at pixels to find out where an overlay belongs. It does so only with *Previews in dialogs* ticked, which it is not as it comes: without the tick, no dialog is followed, no timer runs, and nothing is looked at. The dimming itself is what it is everywhere else: a black layered window, blended by DWM. The numbers behind this section are in [*measurements/previews.md*](../measurements/previews.md).
 
 **Which windows.** The adapter names the classes and the style of a product's dialogs. For Photoshop, these are three classes, each with a title bar, recorded in Photoshop 2026 and 2027: `PSFloatC` for *Image Size*, most filters, and many others; `StandardMultiplugin_WindowClass` for the older filters, such as *Twirl* and *Crystallize*; and `PSFilter_WindowClass` for the *Filter Gallery*. Without a title bar, a `PSFloatC` is one of the small pickers for gradients, patterns, and contours, which are left alone. So are alerts (`PSDialogBox`) and standard dialogs (`#32770`). Photoshop 2027 uses the latter for *Levels*, *Curves*, and the other adjustments, and there is no preview in them. No other adapter names a class, so no dialog of another product is ever looked at.
 
@@ -199,7 +199,7 @@ A blur with a radius of some 30 pixels or more leaves so little of a picture tha
 
 ## The Navigator
 
-Photoshop's *Navigator* shows the whole page for as long as somebody works. It is a panel, so there are windows to go by, and nothing in it is read:
+Photoshop's *Navigator* shows the whole page for as long as somebody works. With *Navigator panel* ticked, which it is not as it comes, that is dimmed as well. It is a panel, so there are windows to go by, and nothing in it is read:
 
 ```
 OWL.Palette          one for each panel; of a tab group, only the one in front can be seen

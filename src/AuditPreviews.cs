@@ -46,8 +46,10 @@ internal static partial class Audit
     [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
 
-    const string PreviewHarness = "--products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
-                                  ":photoshop --region=canvas --zmode=owned --strength=";
+    /// <summary>Without a word about the previews and the Navigator, or with both switched
+    /// on.</summary>
+    const string AsItComes = "--products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
+                             ":photoshop --region=canvas --zmode=owned --strength=", PreviewHarness = "--previews=on " + AsItComes;
 
     static void Previews()
     {
@@ -62,6 +64,7 @@ internal static partial class Audit
         string ini = Path.Combine(_sandbox, "AbodeNightView.ini");
         File.WriteAllText(ini, "schema=3\r\ntarget.photoshop=1\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
 
+        NothingUnlessAsked();
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
         {
             Pump(300);
@@ -71,8 +74,6 @@ internal static partial class Audit
             bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
             Check(ready, "precondition: the page is covered", OverlayCount());
             if (!ready) return;
-            Check(Saved("previews=1"),
-                  "after an update, the previews are written down at the first start, so that they are announced only once", null);
             IntPtr page = OverlayOver(app.CanvasRect(0));
             // Bring it to the front as a person would. Windows leaves the dialog of an
             // application in the background under whatever is there already.
@@ -96,6 +97,67 @@ internal static partial class Audit
         SwitchedOff();
         StopNv();
         try { File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini")); } catch { }
+    }
+
+    // ---------------------------------------------------------- as it comes
+
+    /// <summary>
+    /// After an update, with nothing about previews or the Navigator in the settings: the
+    /// document is dimmed and nothing else, and no dialog is looked at.
+    /// </summary>
+    static void NothingUnlessAsked()
+    {
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 1))
+        {
+            app.PanelWidth = 420;
+            app.SetBounds(new Rectangle(60, 60, 1240, 760));
+            Native.RECT c = app.ClientRect;
+            using (var panel = new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
+            {
+                _nv = Start("--on " + AsItComes + _strength);
+                _nvPid = (uint)_nv.Id;
+                bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
+                Check(ready, "precondition: the document is covered", OverlayCount());
+                Check(Saved("previews=0") && Saved("navigator=0"),
+                      "both switches are written down at the first start after an update, so that they are announced only once", null);
+                Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
+                Pump(1500);
+                var alone = new Watcher(() => Overlays().Count == 1 && Covers(app.CanvasRect(0)));
+                foreach (var layout in new[] { MadeUpDialog.ImageSize(), MadeUpDialog.Crystallize(), MadeUpDialog.Liquify(900, 500) })
+                    using (var d = new StandInDialog(app.Frame, layout, 50, Picture.Manga(1000, 1000), 180, 110))
+                    {
+                        d.Show();
+                        Pump(900, alone);
+                    }
+                Check(alone.Missed == 0, "as it comes, nothing but the document is dimmed: no preview in a dialog, and not the Navigator", alone.ToString());
+                string report = Report(), line = Line(report, "previews in dialogs  ");
+                Check(line.Contains("off") && line.Contains("0 dialogs so far, 0 looks") && report.Contains("off (no panel is looked for)"),
+                      "and no dialog is followed or looked at", line);
+                Say("    it costs " + Cost(6000) + " % of one processor core");
+
+                // Switched on in the tray, one after the other.
+                Choose(TrayMenu(), 8, VK_RIGHT, VK_DOWN, VK_RETURN);
+                double t = Until(() => Covers(panel.Page), 3000);
+                Check(t >= 0 && Saved("navigator=1") && Saved("previews=0"), "ticked in the tray, the Navigator is dimmed, and only that is saved", t < 0 ? AllRects() : Ms(t));
+                int inside, line1;
+                using (Bitmap b = Photo(panel.View))
+                {
+                    int[] px = Pixels(b);
+                    int k = (int)Math.Round(255 * (1 - Math.Round(_strength * 2.55) / 255));
+                    int high = panel.Page.H;
+                    inside = Math.Abs((px[b.Width * (high - 1) + b.Width / 2] & 255) - k);
+                    line1 = 255 - (px[b.Width * high + b.Width / 2] & 255);
+                }
+                Check(inside <= 2 && line1 <= 1, "to the pixel: the last row of the page is dimmed, and the line under it is not",
+                      inside + " and " + line1 + " levels off");
+                KeepRect(panel.View, "audit-navigator.png");
+                Choose(TrayMenu(), 8, VK_RIGHT, VK_DOWN, VK_RETURN);
+                t = Until(() => !Covers(panel.Page), 3000);
+                Check(t >= 0 && Covers(app.CanvasRect(0)), "and with the tick gone, it is not", t < 0 ? AllRects() : Ms(t));
+            }
+        }
+        StopNv();
+        File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\ntarget.photoshop=1\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
     }
 
     // ------------------------------------------------------- on the preview
@@ -882,7 +944,7 @@ internal static partial class Audit
             Check(Saved("previews=0"), "and that is saved", null);
             Choose(TrayMenu(), 8, VK_RIGHT, VK_RETURN);
             t = Until(() => On(d) != IntPtr.Zero, 3000);
-            Check(t >= 0, "switched on again, it is covered", t < 0 ? AllRects() : Ms(t));
+            Check(t >= 0 && Saved("previews=1"), "switched on again, it is covered, and that is saved", t < 0 ? AllRects() : Ms(t));
 
             // Targets, and in there the first one, which is the only one that runs.
             Choose(TrayMenu(), 10, VK_RIGHT, VK_RETURN);
@@ -926,7 +988,7 @@ internal static partial class Audit
     static void SwitchedOff()
     {
         SwitchedOff("previews=off in the settings", "previews=off\r\n", "");
-        SwitchedOff("--previews=OFF", "", "--previews=OFF ");
+        SwitchedOff("--previews=OFF, and on in the settings", "previews=on\r\n", "--previews=OFF ");
     }
 
     static void SwitchedOff(string how, string settings, string argument)
@@ -935,7 +997,7 @@ internal static partial class Audit
         File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\n" + settings);
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
         {
-            _nv = Start("--on " + argument + PreviewHarness + _strength);
+            _nv = Start("--on " + argument + AsItComes + _strength);
             _nvPid = (uint)_nv.Id;
             Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
             // In front, or the overlay on the page would lie over the dialog.
@@ -1059,7 +1121,7 @@ internal static partial class Audit
         }, IntPtr.Zero);
     }
 
-    const int VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_UP = 0x26, VK_RIGHT = 0x27;
+    const int VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
 
     /// <summary>Press the arrow key up that many times, and then these keys, or Enter
     /// if there are none.</summary>

@@ -313,9 +313,14 @@ foreach ($needed in 'Abode Night View: [OFF]', 'Abode Night View: [ON] | {0}%', 
 }
 Write-Host "  switched off, the hover and the notification carry no strength" -ForegroundColor DarkGray
 
-# The previews in dialogs: the switch, and what is promised about it.
-foreach ($needed in 'Dim previews in dialogs', '--previews=off', 'no dialog is looked at') {
+# What can be dimmed besides the documents: the switches, and what is promised about them.
+# Both are off as it comes.
+foreach ($needed in 'Also dim', 'Previews in dialogs', 'Navigator panel', '--previews=on', '--navigator=on', 'no dialog is looked at') {
     if (-not $text.Contains($needed)) { throw "expected string missing from the binary: '$needed'" }
+}
+$prefs = [IO.File]::ReadAllText((Join-Path $root 'src\ProductPrefs.cs'))
+foreach ($switch in 'DimPreviews { get { return Config.Bool(PreviewsKey, false); } }', 'DimNavigator { get { return Config.Bool(NavigatorKey, false); } }') {
+    if (-not $prefs.Contains($switch)) { throw "something besides the documents is dimmed without being asked for: '$switch' is not in ProductPrefs.cs" }
 }
 
 # Promises that nobody would notice being broken, so they are looked for in the

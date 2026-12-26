@@ -323,9 +323,10 @@ internal static class TrayState
     }
 
     /// <summary>The news of the first notification after an update, for somebody whose
-    /// settings are from a version without the previews. The item in the tray menu that
-    /// switches it off again has the same words.</summary>
-    public const string PreviewsAreNew = "New: previews in dialogs are dimmed.";
+    /// settings are from a version without the previews. They are off until that person
+    /// switches them on, and nobody looks for a switch without knowing that there is
+    /// one.</summary>
+    public const string PreviewsAreNew = "New: previews can be dimmed, too.";
 
     public static string TargetsItem(int selected, int running)
     {

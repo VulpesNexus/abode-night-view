@@ -34,8 +34,8 @@ Targets (4 selected, 3 running)  >
 Region  >
       InDesign 2026  >   ✓ Canvas only / Document viewport / ...
 
-Also dim (previews)  >              <- reads "(nothing)" when neither is ticked
-    ✓ Previews in dialogs (needs Photoshop under Targets)    <- no effect until that is ticked
+Also dim (nothing)  >               <- names what is ticked, such as "(previews)"
+      Previews in dialogs (needs Photoshop under Targets)    <- no effect until that is ticked
       Navigator panel (needs Photoshop under Targets)
 
 Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
@@ -58,9 +58,9 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 
 *Strength* puts the setting above the slider and its consequence below it: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it. The percentage is what you chose; k is what the compositor multiplies by.
 
-*Also dim* has what can be dimmed besides the documents. Both follow the same switch, schedule, and strength as the documents, and both need the product they name to be ticked under *Targets*, for now Photoshop.
+*Also dim* has what can be dimmed besides the documents. Neither is ticked as it comes. Both follow the same switch, schedule, and strength as the documents, and both need the product they name to be ticked under *Targets*, for now Photoshop.
 
-*Previews in dialogs* dims the preview pictures in Photoshop's dialogs: *Image Size*, the blur filters, and others. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Switched off, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
+*Previews in dialogs* dims the preview pictures in Photoshop's dialogs: *Image Size*, the blur filters, and others. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Without the tick, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
 
 *Navigator panel* dims the page in Photoshop's *Navigator* with its pasteboard, down to the line over the zoom field, wherever the panel is: docked, floating, or as the flyout of an icon. It goes with its tab, and it is left alone while no document is open. It is found by its place alone, and no picture of it is read.
 
@@ -102,7 +102,7 @@ The notification opens with the same state, on a line of its own:
 
 Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; the previews in dialogs and the *Navigator* are not counted.
 
-At the first launch after an update from 1.5.1 or earlier, it also says that the previews in dialogs are new, if Photoshop is ticked. That comes right after the state and is one line long, because Windows 10 shows no more than four lines of a notification, about 36 characters each. With a schedule or several products running, the end is not shown.
+At the first launch after an update from 1.5.1 or earlier, it also says that previews can be dimmed, if Photoshop is ticked. That comes right after the state and is one line long, because Windows 10 shows no more than four lines of a notification, about 36 characters each. With a schedule or several products running, the end is not shown.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray item, a double-click on the icon, or a shortcut. The clock does not raise one: a scheduled change at 03:00 is not worth waking anybody for.
 
@@ -175,7 +175,7 @@ AbodeNightView.exe --strength=55       dim to 55% (k = 0.45)
 AbodeNightView.exe --region=canvas     canvas | document | client | window, all products
 AbodeNightView.exe --region.photoshop=document
 AbodeNightView.exe --products=indesign,illustrator      only these, this run
-AbodeNightView.exe --previews=off      leave the previews in dialogs alone, and look at no dialog
+AbodeNightView.exe --previews=on       dim the previews in Photoshop's dialogs as well
 AbodeNightView.exe --navigator=on      dim the page in Photoshop's Navigator as well
 AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
 AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
@@ -229,7 +229,8 @@ enabled=1
 strength=55
 mode=neutral
 captures=1
-previews=1
+previews=0
+navigator=0
 zmode=owned
 
 schedule=0
@@ -251,7 +252,7 @@ hotkey.darker=
 hotkey.quit=
 ```
 
-A setting that is on or off understands `1`, `on`, `true`, and `yes`, and `0`, `off`, `false`, and `no`, in any case, and so do *--previews=* and *--navigator=*. A value that is none of these gives the default, except for `previews`: there it means off, so that no dialog is looked at because of a typing error.
+A setting that is on or off understands `1`, `on`, `true`, and `yes`, and `0`, `off`, `false`, and `no`, in any case, and so do *--previews=* and *--navigator=*. A value that is none of these gives the default. For `previews` and `navigator`, that is off, so no dialog is looked at because of a typing error.
 
 An empty `hotkey.` value means nothing is bound, which is what ships. See [Shortcuts](#shortcuts) for why, and for what an upgrade from 1.2 does to the four values that used to be there.
 
@@ -295,7 +296,7 @@ is the one to run when something *should* be dimmed and is not. Per product it p
 
 Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues).
 
-**A preview in a dialog that stays bright, or something that should not be dimmed and is,** is explained by the running program alone. Open the dialog, then choose *Diagnostics...* under the tray icon; the command line starts a copy of its own, which has seen no dialog. The report lists the last twenty different dialogs, the latest first:
+**A preview in a dialog that stays bright although *Previews in dialogs* is ticked, or something that should not be dimmed and is,** is explained by the running program alone. Open the dialog, then choose *Diagnostics...* under the tray icon; the command line starts a copy of its own, which has seen no dialog. The report lists the last twenty different dialogs, the latest first:
 
 ```
     previews in dialogs    on; 2 dialogs so far, 14 looks, the longest 9 ms

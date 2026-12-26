@@ -8,19 +8,19 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ## 1.6.0
 
-The page stays covered while you work, and the previews in Photoshop's dialogs are dimmed along with it.
+The page stays covered while you work, and two other places where Photoshop shows it can be dimmed along with it.
 
 ### Added
 
-- **The preview pictures in Photoshop's dialogs are dimmed.** *Image Size*, *Color Range*, the blur filters and most others, the *Filter Gallery*, *Liquify*, and the print dialog show a preview, which glared next to the dimmed document. The picture is now dimmed like the document; the rest of the dialog stays as it is. The dimming follows the dialog when it is moved or resized, stays when the preview shows something dark, is there at once when the same dialog is opened again, and is gone the moment the dialog is. Lists, graphs, swatches, color fields, and tables of colors are left alone, *Camera Raw* as a whole, and so is everything doubtful: a preview that stays bright is an annoyance, but a color field that is dimmed shows wrong colors.
+- **The preview pictures in Photoshop's dialogs can be dimmed, if you switch that on.** *Image Size*, *Color Range*, the blur filters and most others, the *Filter Gallery*, *Liquify*, and the print dialog show a preview, which glares next to the dimmed document. With *Previews in dialogs* ticked under *Also dim* in the tray menu, the picture is dimmed like the document; the rest of the dialog stays as it is. The dimming follows the dialog when it is moved or resized, stays when the preview shows something dark, is there at once when the same dialog is opened again, and is gone the moment the dialog is. Lists, graphs, swatches, color fields, and tables of colors are left alone, *Camera Raw* as a whole, and so is everything doubtful: a preview that stays bright is an annoyance, but a color field that is dimmed shows wrong colors.
 
-  It works where Photoshop is ticked under *Targets*. If it is ticked already, the first notification after the update says so. *Previews in dialogs* under *Also dim* in the tray menu, *--previews=off*, or `previews=0` in the settings file switches it off.
+  It is off as it comes, and needs Photoshop to be ticked under *Targets*. If that is ticked already, the first notification after the update says that there is something new. *--previews=on* and `previews=1` in the settings file switch it on as well.
 
-  **To find a preview, the program looks at the picture of the open dialog.** Until now, it went by window rectangles alone. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent, and with the switch off, no dialog is looked at. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
+  **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by window rectangles alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
 
   **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with it by hand yet.
 
-- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. *Navigator panel* under *Also dim* in the tray menu, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read.
+- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read.
 
 - *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
 

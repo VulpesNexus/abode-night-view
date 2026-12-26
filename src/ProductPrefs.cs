@@ -53,16 +53,12 @@ internal static class ProductPrefs
 
     public const string PreviewsKey = "previews", NavigatorKey = "navigator";
 
-    /// <summary>Whether the page in the Navigator panel is dimmed, if somebody has asked for
-    /// it.</summary>
-    public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }
-
     /// <summary>
-    /// Whether the previews in dialogs are dimmed. On, unless the settings say
-    /// something else: whoever dims a document at night does not want its preview to
-    /// glare, and it only concerns products that are ticked. A value that cannot be
-    /// read means off, though. Whoever wrote it wanted something else than what
-    /// happens without it, and the wrong guess here would be to look at dialogs.
+    /// Whether the previews in dialogs are dimmed, and the page in the Navigator panel. Only
+    /// if somebody has asked for it: what is dimmed besides the documents is everybody's own
+    /// choice, and for the previews, the program looks at the picture of a dialog, which it
+    /// does at nobody's window otherwise. A value that cannot be read means off as well.
     /// </summary>
-    public static bool DimPreviews { get { return !Config.Has(PreviewsKey) || Config.Bool(PreviewsKey, false); } }
+    public static bool DimPreviews { get { return Config.Bool(PreviewsKey, false); } }
+    public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }
 }
