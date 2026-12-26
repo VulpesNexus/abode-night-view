@@ -137,6 +137,10 @@ internal sealed class PreviewReading
     /// <summary>How many of the controls can be seen in the picture.</summary>
     public int ControlsSeen;
 
+    /// <summary>The edges along which the dialog has another color than its background, as in
+    /// <see cref="AdobeTarget.OddEdges"/>.</summary>
+    public int OddEdges;
+
     /// <summary>The parts of the dialog that were on a display, or null for all of
     /// it.</summary>
     public IList<Native.RECT> OnDisplay;
@@ -173,6 +177,8 @@ internal static class PreviewFinder
 
     private const int Tile = 8;              // tiles, not pixels: light text on a dark list is not a bright area
     private const int Tolerance = 3;         // per channel, still the background color
+    private const int Edge = 5;              // pixels, at any scaling: as far as the edge of a dialog is looked at
+    private const int FarthestRing = 8;      // pixels away from a control, for the same purpose
     private const int Thick = 3;             // pixels: background narrower than this separates nothing
     private const int ClearShare = 50;       // percent of the places looked at
     private const int Samples = 20000;       // per candidate; enough for a share in percent
@@ -189,18 +195,38 @@ internal static class PreviewFinder
     /// </summary>
     /// <param name="px">0x..RRGGBB, row by row, <paramref name="w"/> by
     /// <paramref name="h"/>. It is only read, but for what is on no display.</param>
-    /// <param name="isNew">The dialog has just appeared, and has yet to prove that it
-    /// has drawn itself.</param>
+    /// <param name="isNew">The dialog has just appeared, or got another size, and has yet to
+    /// prove that it has drawn itself.</param>
     /// <param name="onDisplay">The parts of the dialog that are on a display, or null when all
     /// of it is. The rest may never have been painted, and can read as black or white. It is
     /// overwritten with the background color, or it would hang together with the preview, and
     /// be covered as a part of it once the dialog is back.</param>
+    /// <param name="odd">The edges along which it has another color than its background, as far
+    /// as that is known.</param>
+    /// <param name="onlyProof">Stop after that proof. All it takes is in <see cref="PlacesOfProof"/>,
+    /// so the rest of the picture need not be there.</param>
     public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
-                                      IList<Native.RECT> onDisplay = null)
+                                      IList<Native.RECT> onDisplay = null, int odd = 0, bool onlyProof = false)
     {
         var notes = new Notes();
-        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, notes); }
+        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, notes); }
         finally { notes.Overwrite(); }
+    }
+
+    /// <summary>The places in the picture of a dialog that show whether it has drawn itself: along
+    /// its edges, and its controls with a few pixels around each.</summary>
+    public static List<Native.RECT> PlacesOfProof(IEnumerable<DialogControl> controls, int w, int h, int dpi)
+    {
+        int away = (int)Math.Round(FarthestRing * Math.Max(1.0, dpi / 96.0));
+        var places = new List<Native.RECT>
+        {
+            new Native.RECT { Right = w, Bottom = Math.Min(h, Edge) }, new Native.RECT { Top = Math.Max(0, h - Edge), Right = w, Bottom = h },
+            new Native.RECT { Right = Math.Min(w, Edge), Bottom = h }, new Native.RECT { Left = Math.Max(0, w - Edge), Right = w, Bottom = h },
+        };
+        foreach (var c in InPicture(controls, w, h))
+            places.Add(new Native.RECT { Left = Math.Max(0, c.Rect.Left - away), Top = Math.Max(0, c.Rect.Top - away),
+                                         Right = Math.Min(w, c.Rect.Right + away), Bottom = Math.Min(h, c.Rect.Bottom + away) });
+        return places;
     }
 
     /// <summary>
@@ -259,7 +285,7 @@ internal static class PreviewFinder
     }
 
     private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
-                                       IList<Native.RECT> onDisplay, Notes notes)
+                                       IList<Native.RECT> onDisplay, int odd, bool onlyProof, Notes notes)
     {
         var found = new PreviewReading { OnDisplay = onDisplay };
         double k = Math.Max(1.0, dpi / 96.0);
@@ -289,6 +315,11 @@ internal static class PreviewFinder
         // Not the scroll bars: they stand between two things. Nor what has been left out of
         // the picture. And on paper white, none of it counts: that is a page under the
         // dialog, and no interface is as light.
+        //
+        // Lines of text have something at the place of every control as well. But they do not
+        // end where the dialog does, and it has its background all along its edges. That also
+        // says whether it has drawn what it has become larger by.
+        found.OddEdges = OddEdges(px, w, h, taken, found.Background, notes.Colors);
         int asked = 0, onIt = 0;
         foreach (var c in controls)
         {
@@ -299,12 +330,15 @@ internal static class PreviewFinder
             found.ControlsSeen++;
             if (Near(around, found.Background)) onIt++;
         }
-        if (isNew && (asked == 0 || found.ControlsSeen * 4 < asked * 3 || onIt * 2 < asked || Near(found.Background, 0xFFFFFF)))
+        if (isNew && (asked == 0 || found.ControlsSeen * 4 < asked * 3 || onIt * 2 < asked || Near(found.Background, 0xFFFFFF) ||
+                      (found.OddEdges & ~odd) != 0))
         {
             found.Failure = string.Format(CultureInfo.InvariantCulture,
-                "not drawn yet: {0} of {1} controls can be seen, {2} on the background", found.ControlsSeen, asked, onIt);
+                "not drawn yet: {0} of {1} controls can be seen, {2} on the background, and {3} of its edges", found.ControlsSeen, asked, onIt,
+                (found.OddEdges & ~odd) == 0 ? "all" : "not all");
             return found;
         }
+        if (onlyProof) return found;
 
         Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background, notes);
 
@@ -407,13 +441,39 @@ internal static class PreviewFinder
                 all += Along(px, w, h, taken, count, c.Rect.Left - away, c.Rect.Top - away,
                              c.Rect.Right + away - 1, c.Rect.Bottom + away - 1);
         }
-        foreach (int d in new[] { 1, 4 })
+        foreach (int d in new[] { 1, Edge - 1 })
             all += Along(px, w, h, taken, count, d, d, w - 1 - d, h - 1 - d);
 
         int best = 0, most = 0;
         foreach (var kv in count) if (kv.Value > most) { most = kv.Value; best = kv.Key; }
         share = all == 0 ? 0 : (int)(100L * most / all);
         return best;
+    }
+
+    /// <summary>
+    /// The edges along which there is something else than the background color, on more than a
+    /// twentieth of their length. A control, such as a scroll bar, does not count. There are two
+    /// lines to look at along each, a pixel from the end and four, and one of them will do,
+    /// because a frame around everything can be on the other.
+    /// </summary>
+    private static int OddEdges(int[] px, int w, int h, bool[] taken, int background, Dictionary<int, int> count)
+    {
+        int odd = 0;
+        for (int side = 0; side < 4; side++)
+        {
+            bool clean = false;
+            foreach (int d in new[] { 1, Edge - 1 })
+            {
+                int other = 0;                                         // twice as many as there are: this outline has no width
+                count.Clear();
+                Along(px, w, h, taken, count, side == 2 ? w - 1 - d : d, side == 3 ? h - 1 - d : d,
+                                              side == 0 ? d : w - 1 - d, side == 1 ? d : h - 1 - d);
+                foreach (var kv in count) if (!Near(kv.Key, background)) other += kv.Value;
+                if (other * 10L <= (side % 2 == 0 ? h : w)) clean = true;
+            }
+            if (!clean) odd |= 1 << side;
+        }
+        return odd;
     }
 
     /// <summary>Count the colors along the outline of a rectangle.</summary>
@@ -445,7 +505,7 @@ internal static class PreviewFinder
                                 out int around)
     {
         around = 0;
-        foreach (int d in new[] { 6, 8, 3 })
+        foreach (int d in new[] { 6, FarthestRing, 3 })
         {
             int away = (int)Math.Round(d * k), most = 0, even = 0, inside = 0;
             count.Clear();
@@ -1012,6 +1072,10 @@ internal sealed class PreviewCover
     /// again to stay.</summary>
     public bool Moved;
 
+    /// <summary>The dialog had not drawn itself when it was found. So that was no picture of its
+    /// own, and only one that is found in its place now keeps it.</summary>
+    public bool Premature;
+
     /// <summary>Found when the layout had been the same for a while. Before that, the
     /// dialog may not have been painted since it was resized: what was found is the old
     /// picture then, and a smaller one may still take its place.</summary>
@@ -1068,7 +1132,7 @@ internal sealed class DialogCovers
     private string _shape;
     private int _w, _h, _ids;
     private int _changedAt, _unsettledAt, _newAt;
-    private int? _background, _unreadSince, _resizedAt;
+    private int? _background, _odd, _unreadSince, _resizedAt;
     private bool _settled;
     private PreviewReading _last;
     private IList<Native.RECT> _onDisplay;
@@ -1165,14 +1229,17 @@ internal sealed class DialogCovers
         // The first one that could be searched: the second is to follow at once,
         // however long it took to get here.
         if (!_background.HasValue) Unsettle(now);
-        // The background of a dialog does not change. If it seems to have changed,
-        // the dialog had not drawn itself before, and nothing from then counts.
-        else if (!PreviewFinder.Near(_background.Value, found.Background))
+        // The background of a dialog does not change. If it seems to have changed, the dialog had
+        // not drawn itself before, and nothing from then counts. If one of its edges has only now
+        // got that color, it had not drawn all of itself, and that is the same.
+        else if (!PreviewFinder.Near(_background.Value, found.Background) ||
+                 _odd.HasValue && found.OnDisplay == null && (_odd.Value & ~found.OddEdges) != 0)
         {
             _last = null;
-            foreach (var c in Covers) c.Moved = true;
+            foreach (var c in Covers) { c.Moved = true; c.Premature = c.Found; }
         }
         _background = found.Background;
+        _odd = found.OnDisplay == null ? found.OddEdges : (int?)null;
 
         // What was taken for a preview in it before its bar could be seen was none, and a
         // color field that stays dimmed shows wrong colors.
@@ -1195,7 +1262,7 @@ internal sealed class DialogCovers
             if (c == null) { c = new PreviewCover { Id = ++_ids }; Covers.Add(c); }
             else missing.Remove(c);
             c.Rect = r;
-            c.Found = true; c.Moved = false; c.MissingSince = null;
+            c.Found = true; c.Moved = c.Premature = false; c.MissingSince = null;
             c.Final = unchecked(now - _changedAt) >= FinalMs;
         }
         foreach (var c in missing)
@@ -1247,7 +1314,7 @@ internal sealed class DialogCovers
     private void Change(int now)
     {
         if (unchecked(now - _changedAt) >= StillMs) { Unsettle(now); _newAt = now; }
-        _last = null; _settled = false; _changedAt = now;
+        _last = null; _odd = null; _settled = false; _changedAt = now;
     }
 
     /// <summary>Found by looking, in the layout the dialog has now.</summary>
@@ -1260,7 +1327,8 @@ internal sealed class DialogCovers
     /// What was found to be a picture counts, and so does whatever fills at least
     /// half of a place that is covered. That was a picture a moment ago, and dark,
     /// flat, or ragged is what it is now. Where the cover is only remembered, or the
-    /// layout has changed, a list or a color field in its place is no picture.
+    /// layout has changed, a list or a color field in its place is no picture. And where the
+    /// dialog had not drawn itself when the cover was found, nothing else is one, either.
     ///
     /// Once it is final, a covered place can grow, but it does not shrink. The box a
     /// preview is shown in stays as it is; the picture in it can become smaller, and so
@@ -1278,7 +1346,7 @@ internal sealed class DialogCovers
             bool picture = c.Kind == PreviewKind.Picture;
             PreviewCover cover = At(c.Rect);
             // A flat box around the covered picture is not the picture.
-            bool still = cover != null && Fills(c, cover.Rect) &&
+            bool still = cover != null && !cover.Premature && Fills(c, cover.Rect) &&
                          (Sure(cover) || c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
                           c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
             if (!picture && !still) continue;

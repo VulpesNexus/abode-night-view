@@ -24,6 +24,8 @@ What the reader gets is a copy of what the screen shows in that place, and that 
 
 So a look that comes too early is a look at the screen, and it changes what is on the screen until the application paints. The program has to wait for that, however long it takes, after a dialog has appeared and after each change of its size. `GetUpdateRect` says whether there is something left to paint, without a message to the application. Asked every 2 ms, from another process, about a stand-in whose program took no message for 900 ms, it answered at once each time: *to be painted* until 916 ms, and *painted* from 919 ms on (Windows 11).
 
+**That answer is about the beginning of the painting, not its end.** A stand-in confirmed its paint message at once and drew 1.5 s later, with a page of another program under it and a window over it. It was called painted all that time, and 64 % of its picture was the page and 20 % the window (Windows 10). Nobody has seen Photoshop do that. What the program does about it is in [Internals](../docs/internals.md#previews-in-dialogs).
+
 **Whatever is never painted keeps that copy.** A stand-in had three child windows for which nobody painted anything, one of them drawn by Direct3D (a flip-model swap chain). It lay over a white page, and a red window lay over the lower half of the three. Its picture was read once before it had been painted, by its own process or by another one, and again 0.6 s after that, when `GetUpdateRect` said that nothing was left to paint:
 
 | | what is read at the three places, on Windows 10 (19045) |
@@ -143,6 +145,7 @@ The first row is from Photoshop itself, the second one from pictures of its dial
 |---|---|---|
 | dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 42 in 2027, and 24 in the other three interface colors | 96 | 5 previews not found, all in the two light colors, and that in *Liquify*, which has been dimmed by its place since; nothing dimmed that is none |
 | dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, asked for the proof that they have | 6,221 | 0 |
+| 67 recorded layouts over made-up windows of other programs, with lines of text, lists, and pictures on 17 background colors, asked for the same | 20,100 | 201; by the controls alone, as in an earlier build, 8,516 |
 | previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 468 | 0 |
 | pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |

@@ -86,6 +86,7 @@ internal static partial class Audit
             Leaving(app, where, bare);
             NotDrawnYet(app);
             NotPainted(app);
+            PaintedLaterThanSaid(app);
             BusyPrograms(app);
             OtherWindows(app);
             OtherDialogs(app);
@@ -457,44 +458,144 @@ internal static partial class Audit
                   r.Failure ?? Wording.Count(r.Candidates.Count, "candidate", "candidates"));
             Check(none.Missed == 0, "but the place of a window that is not known to be painted is left out", none.ToString());
 
-            // The same, from inside. As if it had only just appeared, the second time.
-            for (int i = 0; i < 2; i++)
+            // The same, from inside. As if it had only just appeared, the second time. And the first
+            // copy of a new dialog, which is of a few places only.
+            for (int i = 0; i < 3; i++)
             {
                 var px = new int[all.W * all.H];
                 string failure = null;
-                var places = i == 0 ? new List<Native.RECT> { hole } : new List<Native.RECT>();
+                var places = i == 1 ? new List<Native.RECT>() : new List<Native.RECT> { hole };
+                List<Native.RECT> only = i == 2 ? PreviewFinder.PlacesOfProof(windows, all.W, all.H, (int)(96 * k)) : null;
                 var reader = new System.Threading.Thread(delegate()
-                { failure = DialogPicture.Read(d.Handle, (uint)Process.GetCurrentProcess().Id, new PhotoshopTarget(), all.W, all.H, places, px); });
+                { failure = DialogPicture.Read(d.Handle, (uint)Process.GetCurrentProcess().Id, new PhotoshopTarget(), all.W, all.H, places, only, px); });
                 reader.Start();
                 reader.Join();
-                int inside = 0, other = 0;
+                int inside = 0, other = 0, copied = 0;
                 for (int y = 0; y < all.H; y++)
                     for (int x = 0; x < all.W; x++)
                     {
                         int p = px[y * all.W + x] & 0xFFFFFF;
+                        bool there = only == null || only.Exists(a => x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom);
                         if (x >= hole.Left && x < hole.Right && y >= hole.Top && y < hole.Bottom) { if (p != 0) inside++; }
-                        else if (p != (all.Px[y * all.W + x] & 0xFFFFFF)) other++;
+                        else if (p != (there ? all.Px[y * all.W + x] & 0xFFFFFF : 0)) other++;
+                        else if (there) copied++;
                     }
                 if (i == 0) Check(failure == null && inside == 0 && other == 0, "no pixel of it is copied, and all others are",
                                   failure ?? inside + " and " + other);
-                else Check(failure != null && Array.TrueForAll(px, p => p == 0), "and nothing at all when such a window has just appeared", failure);
+                else if (i == 1) Check(failure != null && Array.TrueForAll(px, p => p == 0), "and nothing at all when such a window has just appeared", failure);
+                else Check(failure == null && inside == 0 && other == 0 && copied > 0 && copied < px.Length / 2,
+                           "at first, only the edges and the controls are copied, with a few pixels around each", failure ?? copied * 100L / px.Length + " % of the dialog");
             }
         }
-        Pump(300);
-
-        foreach (bool bars in new[] { false, true })
-            using (var d = new StandInDialog(app.Frame, MadeUpDialog.CameraRaw(bars), 50, Picture.Manga(1200, 800), 80, 70))
-            {
-                d.Show();
-                var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
-                Pump(1500, none);
-                Check(none.Missed == 0 && Covers(app.CanvasRect(0)), "Camera Raw is left alone" + (bars ? ", also if it had two scroll bars" : ""), none.ToString());
-                _cameraRaw = Native.ClientRectOnScreen(d.Handle);
-            }
         Pump(300);
     }
 
     static Native.RECT _cameraRaw;
+
+    /// <summary>
+    /// An application that takes its paint message first and draws later. Windows calls its dialog
+    /// painted from then on, while there is a copy in it of what the screen shows in its place. So
+    /// the program does look at it. What is promised is that nothing of that is left, and that no
+    /// cover comes of it which stays.
+    /// </summary>
+    static void PaintedLaterThanSaid(SyntheticApp app)
+    {
+        var place = new Rectangle(1040, 40, 860, 700);                 // where that dialog opens, and its application is not
+        int left, top;
+        using (var same = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, null, 1200, 160))
+        {
+            Native.RECT c = Native.ClientRectOnScreen(same.Handle);
+            left = c.Left - place.X; top = c.Top - place.Y;
+        }
+        Picture text = Picture.TextOfManyColors(place.Width, place.Height, left, top, (int)(208 * Native.DpiOf(app.Frame) / 96.0));
+        IntPtr dialog;
+        for (int i = 0; i < 2; i++)
+        {
+            Process other = null;
+            try
+            {
+                using (Form under = PictureWindow(text, place.X, place.Y))
+                {
+                    under.Show();
+                    Pump(300);
+                    other = Elsewhere(out dialog, "early");
+                    var none = new Watcher(() => OwnedBy(dialog) == IntPtr.Zero);
+                    Pump(1100, none);
+                    if (i == 0)
+                    {
+                        Picture held = PictureOf(dialog);
+                        int foreign = 0;
+                        foreach (int px in held.Px) if ((px & 0xFFFFFF) == 0xF3F4F6) foreign++;
+                        Check(foreign > held.Px.Length / 3 && !Native.GetUpdateRect(dialog, IntPtr.Zero, false),
+                              "precondition: an application says that it has painted its dialog, and what is in it is the window of another program", foreign * 100L / held.Px.Length + " %");
+                        Check(none.Missed == 0, "nothing in that is taken for a preview", none.ToString());
+                        // It has not drawn itself yet, so that the last look was at the other window.
+                        other.Kill();
+                        other.WaitForExit(3000);
+                    }
+                }
+                if (i == 0)
+                {
+                    Pump(700);
+                    Traces its = new Traces(), mine = new Traces();
+                    its.LookIn(_nv, 0);
+                    mine.LookIn(Process.GetCurrentProcess(), 0);
+                    Check(mine.Colors > Picture.RareColors * 9 / 10 && its.None, "and nothing of that window is left in the memory of the program",
+                          its + ", while this process has " + mine.Colors + " of the colors");
+                    GC.KeepAlive(text);
+                    continue;
+                }
+                // After two seconds without a proof, it is searched all the same, and that picture is
+                // found in it. The dialog draws itself 1.2 s after that.
+                Native.RECT want = PreviewElsewhere(app, dialog, MadeUpDialog.Blur());
+                double early = Until(() => OwnedBy(dialog) != IntPtr.Zero, 5000);
+                Native.RECT first = Native.RectOf(OwnedBy(dialog));
+                double t = Until(() => On(want) != IntPtr.Zero, 5000);
+                var alone = new Watcher(() => On(want) != IntPtr.Zero && Overlays().FindAll(h => Native.GetWindow(h, Native.GW_OWNER) == dialog).Count == 1);
+                Pump(1000, alone);
+                Check(early >= 0 && !first.Same(want) && t >= 0 && t <= 2500 && alone.Missed == 0,
+                      "what was covered before it has drawn itself does not stay, and its own preview is covered exactly", t < 0 ? "want " + want + ", have " + AllRects()
+                      : "covered at " + first + " after " + Ms(1100 + early) + ", and at " + want + " " + Ms(t) + " later");
+
+                // The same with what it becomes wider by, under a picture in another program.
+                Pump(DialogCovers.UndrawnMs);
+                const int wider = 170;
+                Native.RECT c = Native.ClientRectOnScreen(dialog);
+                using (Form over = PictureWindow(Picture.Photo(wider, c.H), c.Right, c.Top))
+                {
+                    over.Show();
+                    Pump(300);
+                    PostMessageW(dialog, HarnessNative.WM_CLAIM, new IntPtr(wider), new IntPtr(1500));
+                    Until(() => Native.ClientRectOnScreen(dialog).W > c.W, 1000);
+                    Native.RECT wide = PreviewElsewhere(app, dialog, MadeUpDialog.Blur());
+                    var on = new Watcher(() => On(want) != IntPtr.Zero && Overlays().FindAll(h => Native.GetWindow(h, Native.GW_OWNER) == dialog).Count == 1);
+                    Pump(1200, on);
+                    Check(on.Missed == 0, "made wider, it keeps its cover as it is until that part is drawn, and gets no other one", on + "; now " + AllRects());
+                    t = Until(() => On(wide) != IntPtr.Zero && OwnedBy(dialog) == On(wide), 5000);
+                    Check(t >= 0 && t <= 1500, "and is covered exactly after that", t < 0 ? "want " + wide + ", have " + AllRects() : Ms(t));
+                }
+            }
+            finally
+            {
+                try { if (other != null && !other.HasExited) { other.Kill(); other.WaitForExit(3000); } } catch { }
+            }
+            Pump(600);
+        }
+    }
+
+    /// <summary>Where the preview is in the dialog of a stand-in in another process, whatever size
+    /// that has.</summary>
+    static Native.RECT PreviewElsewhere(SyntheticApp app, IntPtr dialog, MadeUpDialog layout)
+    {
+        Native.RECT c = Native.ClientRectOnScreen(dialog);
+        using (var same = new StandInDialog(app.Frame, layout, 50, null, 0, 0))
+        {
+            same.SetClient(c.W, c.H);
+            Native.RECT its = Native.ClientRectOnScreen(same.Handle), r = same.Preview;
+            r.Left += c.Left - its.Left; r.Right += c.Left - its.Left; r.Top += c.Top - its.Top; r.Bottom += c.Top - its.Top;
+            return r;
+        }
+    }
 
     /// <summary>What Windows hands out as the picture of a window: all of it.</summary>
     static Picture PictureOf(IntPtr window)
@@ -622,9 +723,9 @@ internal static partial class Audit
             // And with what comes back from beyond the edge of the screen, where it was never
             // painted.
             other = Elsewhere(out dialog, "away");
-            Pump(1500);
-            PostMessageW(dialog, HarnessNative.WM_COME, new IntPtr(1200), new IntPtr(2200));
-            Until(() => Native.RectOf(dialog).Left > 1000, 1000);
+            Pump(DialogCovers.UndrawnMs + 500);
+            PostMessageW(dialog, HarnessNative.WM_COME, new IntPtr(900), new IntPtr(2200));
+            Until(() => Native.RectOf(dialog).Left > 800, 1000);
             var places = new List<Native.RECT>();
             var sw2 = Stopwatch.StartNew();
             while (sw2.ElapsedMilliseconds < 3400)
@@ -635,11 +736,10 @@ internal static partial class Audit
                 Native.RECT place = Native.RectOf(its);
                 if (!places.Exists(p => p.Same(place))) places.Add(place);
             }
-            c = Native.ClientRectOnScreen(dialog);
-            Native.RECT whole = places.Count == 0 ? new Native.RECT() : places[places.Count - 1];
-            string seenAt = string.Join(", then ", places.ConvertAll(p => (p.Left - c.Left) + "," + (p.Top - c.Top) + " " + p.W + "x" + p.H).ToArray());
-            Check(whole.W > c.W / 2 && places.TrueForAll(p => TargetRegistry.Inside(p, whole, 0)),
-                  "nor is a part of one that has come back onto the screen, before it has been painted", "covered at " + seenAt);
+            Native.RECT whole = PreviewElsewhere(app, dialog, MadeUpDialog.ImageSize());
+            Check(places.Count > 0 && places[places.Count - 1].Same(whole) && places.TrueForAll(p => TargetRegistry.Inside(p, whole, 0)),
+                  "nor is a part of one that has come back onto the screen, before it has been painted",
+                  "its preview at " + whole + ", covered at " + string.Join(", then ", places.ConvertAll(p => p.ToString()).ToArray()));
         }
         finally
         {
@@ -737,18 +837,20 @@ internal static partial class Audit
 
     /// <summary>Audit.exe --stand-in [MODE]: a frame with an open dialog, until somebody ends
     /// the process. With a mode, the dialog has a size of its own, or it would be covered from
-    /// memory. "late" paints it after 3.5 s, and "away" opens it with its left third beyond the
-    /// edge of the screen.</summary>
+    /// memory. "late" paints it after 3.5 s, "early" says at once that it has painted it and
+    /// draws it 3.2 s later, and "away" is Image Size, and opens it with 200 pixels of
+    /// it beyond the left edge of the screen.</summary>
     static int StandIn(string mode)
     {
-        var app = new SyntheticApp("Harness elsewhere", new Rectangle(1040, 60, 800, 600), 1);
+        var app = new SyntheticApp("Harness elsewhere", mode == "early" ? new Rectangle(1040, 760, 420, 280) : new Rectangle(1040, 60, 800, 600), 1);
         Pump(200);
-        var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(700, 500), 1200, 160);
+        var d = new StandInDialog(app.Frame, mode == "away" ? MadeUpDialog.ImageSize() : MadeUpDialog.Blur(), 50, Picture.Manga(700, 500), 1200, 160);
         Native.RECT c = Native.ClientRectOnScreen(d.Handle);
         switch (mode)
         {
             case "late": d.SetClient(c.W + 1, c.H + 1); d.ShowAndPaintLater(3500); break;
-            case "away": d.SetClient(c.W + 2, c.H + 2); d.MoveTo(Screen.PrimaryScreen.Bounds.Left - c.W / 3, 160); d.Show(); break;
+            case "early": d.SetClient(c.W + 3, c.H + 3); d.ShowAndDrawLater(3200); break;
+            case "away": d.SetClient(c.W + 2, c.H + 2); d.MoveTo(Screen.PrimaryScreen.Bounds.Left - 200, 160); d.Show(); break;
             default: d.Show(); break;
         }
         Application.Run();
@@ -1019,6 +1121,17 @@ internal static partial class Audit
 
     static void OtherDialogs(SyntheticApp app)
     {
+        foreach (bool bars in new[] { false, true })
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.CameraRaw(bars), 50, Picture.Manga(1200, 800), 80, 70))
+            {
+                d.Show();
+                var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+                Pump(1500, none);
+                Check(none.Missed == 0 && Covers(app.CanvasRect(0)), "Camera Raw is left alone" + (bars ? ", also if it had two scroll bars" : ""), none.ToString());
+                _cameraRaw = Native.ClientRectOnScreen(d.Handle);
+            }
+        Pump(300);
+
         foreach (var layout in new[] { MadeUpDialog.ColorPicker(4, 0.6), MadeUpDialog.NewerColorPicker(249, 249, 4, 0.6), MadeUpDialog.LayerStyle(), MadeUpDialog.Curves() })
             using (var d = new StandInDialog(app.Frame, layout, 50, null, 120, 110))
             {

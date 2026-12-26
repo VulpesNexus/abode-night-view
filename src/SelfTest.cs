@@ -521,7 +521,7 @@ internal static class SelfTest
         }
 
         var cut = new List<DialogControl>(right) { Control(320, -2, 16, 384, true), Control(140, 379, 180, 16, true) };
-        r = See(cut, p => p.Fill(20, 0, 300, 380, Picture.Gray(200)));
+        r = See(cut, p => p.Fill(20, 0, 300, 380, Picture.Gray(200)), false);
         Check(Pictures(r) == "20,0 300x380", "of a view that is cut off, all there is of it is dimmed", Saw(r));
 
         // What an older filter does is shown in lines on a white square, too, and in some of
@@ -713,6 +713,9 @@ internal static class SelfTest
         r = PreviewFinder.Find(edge.Px, 540, 380, aside, 96, true, new[] { MadeUpDialog.Rect(0, 0, 521, 380) });
         Check(Pictures(r) == "259,40 250x300", "the edge of the screen is not mistaken for the bar beside a color field", Saw(r));
 
+        Check(_proofs > 300 && _proofFailed == null, "the few places that are copied first of a new dialog say the same about it as the whole picture",
+              _proofFailed ?? _proofs + " times");
+
         // Proof that a new dialog has drawn itself. The page is what lies under it.
         Action<Picture> page = p => p.Fill(20, 60, 230, 300, Picture.Gray(255));
         r = See(new List<DialogControl>(), page);
@@ -732,6 +735,43 @@ internal static class SelfTest
         Check(Dims(See(controls, p => { page(p); p.Fill(266, 70, 9, 280, 0); })), "scroll bars, which stand between two things, are not asked", null);
         r = See(controls, p => { p.Fill(0, 0, 540, 380, Picture.Gray(255)); p.Put(Picture.Photo(200, 260), 20, 60); });
         Check(r.Failure != null, "a page with something at the place of every control is not mistaken for a dialog", Saw(r));
+
+        // Lines of text have something at the place of every control as well, and the program under
+        // the dialog need not be white. But its lines do not end where the dialog does.
+        controls = new List<DialogControl>();
+        for (int i = 0; i < 8; i++) controls.Add(Control(330, 26 + 40 * i, 90, 14));
+        foreach (int[] text in new[] { new[] { 0xF5F5F5, 20 }, new[] { 0xFDF6E3, 20 }, new[] { 0x1F1E21, 20 }, new[] { 0xF5F5F5, 40 } })
+        {
+            var under = new Picture(540, 380, text[0]);
+            for (int y = 30 % text[1]; y < 380; y += text[1])
+                for (int x = -8; x < 540; x += 34) under.Fill(x, y, 27, 7, text[0] == 0x1F1E21 ? 0xD8D8D8 : 0x202020);
+            under.Put(Picture.Photo(200, 220), 20, 60);
+            r = PreviewFinder.Find(under.Px, 540, 380, controls, 96, true);
+            PreviewReading later = PreviewFinder.Find(under.Px, 540, 380, controls, 96, false);
+            Check(r.Failure != null && later.ControlsSeen == 8 && later.OddEdges != 0,
+                  "nor is a text, which has that, too, by its edges (" + text[0].ToString("X6", CultureInfo.InvariantCulture) + ", a line every " + text[1] + " pixels)", Saw(r));
+        }
+        foreach (int line in new[] { 1, 4 })
+        {
+            r = See(controls, p => { page(p); p.Outline(line, line, 540 - 2 * line, 380 - 2 * line, Picture.Gray(90)); });
+            Check(Dims(r), "a line around everything in a dialog, " + Wording.Count(line, "pixel", "pixels") + " from its edges, says nothing against it", Saw(r));
+        }
+
+        // The same for what a dialog has become larger by: a window that lies under that part, or
+        // over it.
+        size = MadeUpDialog.ImageSize();
+        size.Preview = MadeUpDialog.Rect(10, 10, 276, 299);
+        Picture drawn2 = size.Paint(50, 1, Picture.Manga(276, 299));
+        foreach (int[] more in new[] { new[] { 60, 0, 0 }, new[] { 0, 60, 0 }, new[] { 12, 0, 0 }, new[] { 12, 0, 4 }, new[] { 0, 12, 8 }, new[] { 0, 0, 0 } })
+        {
+            var grown = new Picture(drawn2.W + more[0], drawn2.H + more[1], 0xF1FFFD);
+            for (int y = 0; y < drawn2.H; y++) Array.Copy(drawn2.Px, y * drawn2.W, grown.Px, y * grown.W, drawn2.W);
+            r = PreviewFinder.Find(grown.Px, grown.W, grown.H, size.ControlsAt(1), 96, true, null, more[2]);
+            bool whole = more[0] + more[1] == 0;
+            if (more[2] == 0) Check((r.Failure == null) == whole, whole ? "with nothing left to draw, it is searched"
+                                    : "a dialog that has grown by " + more[0] + "x" + more[1] + " is not searched before that part is drawn", Saw(r));
+            else Check(r.Failure == null, "unless that edge is known to have another color, as in Export As (" + more[2] + ")", Saw(r));
+        }
     }
 
     /// <summary>This picture, in a dark theme, with something drawn beside it. Is it taken for
@@ -912,7 +952,9 @@ internal static class SelfTest
                 if (retouch != null) retouch(p, theme, k);
                 Native.RECT want = where.IsEmpty ? box : MadeUpDialog.Scaled(where, k);
 
-                PreviewReading r = PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)(96 * k), true);
+                int odd = TargetRegistry.ById("photoshop").OddEdges(d.Class);
+                PreviewReading r = PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)(96 * k), true, null, odd);
+                ProveFirst(p, d.ControlsAt(k), (int)(96 * k), odd, r);
                 int pictures = 0; bool exact = false; string saw = r.Failure, kinds = "";
                 foreach (var c in r.Candidates)
                 {
@@ -930,6 +972,25 @@ internal static class SelfTest
         Check(wrong == null, d.Name + (shows == null ? "" : ", " + shows) + (dimmed ? ": found exactly" : ": left alone"),
               wrong ?? (dimmed ? looks + " times" : reasons));
     }
+
+    /// <summary>
+    /// Of a new dialog, only a few places are copied at first: those that show whether it has drawn
+    /// itself. They have to say the same as the whole picture.
+    /// </summary>
+    static void ProveFirst(Picture p, List<DialogControl> controls, int dpi, int odd, PreviewReading whole)
+    {
+        var few = new Picture(p.W, p.H, 0);
+        foreach (Native.RECT r in PreviewFinder.PlacesOfProof(controls, p.W, p.H, dpi))
+            for (int y = r.Top; y < r.Bottom; y++) Array.Copy(p.Px, y * p.W + r.Left, few.Px, y * p.W + r.Left, r.W);
+        PreviewReading first = PreviewFinder.Find(few.Px, p.W, p.H, controls, dpi, true, null, odd, true);
+        _proofs++;
+        if (first.Failure != whole.Failure || first.Background != whole.Background || first.BackgroundShare != whole.BackgroundShare ||
+            first.ControlsSeen != whole.ControlsSeen || first.OddEdges != whole.OddEdges || first.Candidates.Count > 0)
+            _proofFailed = _proofFailed ?? p.W + "x" + p.H + " at " + dpi + " dpi: " + (first.Failure ?? "drawn") + ", and in the whole picture: " + (whole.Failure ?? "drawn");
+    }
+
+    static int _proofs;
+    static string _proofFailed;
 
     /// <summary>
     /// What is covered in an open dialog, and when it is looked at again, through
@@ -1128,6 +1189,33 @@ internal static class SelfTest
         Settle(d, other, ref t);
         d.Take(other, t += DialogCovers.EmptyAfterChangeMs);
         Check(d.Covers.Count == 0, "what was found on another background color was not in this dialog", Covers(d));
+        foreach (PreviewKind kind in new[] { PreviewKind.Flat, PreviewKind.Dark, PreviewKind.List, PreviewKind.Shape })
+        {
+            d = Covering(false, a, ok, ref t);
+            other = See(kind, a);
+            other.Background = 0x323232;
+            Settle(d, other, ref t);
+            d.Take(other, t += 40);
+            if (d.Covers.Count > 0) left = left ?? kind.ToString();
+        }
+        Check(left == null, "and nothing else in its place keeps the cover, as it would in a dialog that had drawn itself", left);
+
+        // Half drawn: a blank part hangs together with the preview, and is there long enough to be
+        // final. The edge it reaches to says so.
+        Native.RECT all = MadeUpDialog.Rect(0, 0, 310, 374);
+        foreach (bool drawnLater in new[] { true, false })
+        {
+            d = Covering(true, all, ok, ref t);
+            t += DialogCovers.FinalMs;
+            PreviewReading half = See(PreviewKind.Picture, all), exact = See(PreviewKind.Picture, a);
+            half.OddEdges = 1 | 2 | 8;
+            exact.OddEdges = drawnLater ? 0 : half.OddEdges;
+            Settle(d, half, ref t);
+            Settle(d, exact, ref t);
+            d.Take(exact, t += 40);
+            Check(Covered(d, drawnLater ? a : all), drawnLater ? "what was found before all of the dialog had drawn itself shrinks to what is there"
+                                                               : "without such a sign, a smaller picture is no reason for that", Covers(d));
+        }
 
         // --- remembered --------------------------------------------------
         d = new DialogCovers(false, t);

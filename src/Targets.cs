@@ -238,6 +238,13 @@ internal abstract class AdobeTarget
     /// </summary>
     public virtual string PaintedClass(string dialogClass) { return null; }
 
+    /// <summary>
+    /// The edges along which such a dialog can have another color than its background, as bits: 1
+    /// is the left one, 2 the top, 4 the right, and 8 the bottom. What has other colors along any
+    /// other edge is not the dialog yet. See PreviewFinder.
+    /// </summary>
+    public virtual int OddEdges(string dialogClass) { return 0; }
+
     /// <summary>Whether every program has dialogs of this class, so that it takes more to know
     /// one of this product: see <see cref="IsDialogBy"/>.</summary>
     public virtual bool IsCommon(string cls) { return false; }
@@ -1170,6 +1177,10 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// found to be painted.</summary>
     public override string PaintedClass(string dialogClass)
     { return dialogClass == "PSFloatC" ? "PSViewC" : dialogClass == Standard ? Drover : null; }
+
+    /// <summary>Of all dialogs that were recorded, only Export As has something at an edge: a scroll
+    /// bar at the right one.</summary>
+    public override int OddEdges(string dialogClass) { return dialogClass == Standard ? 4 : 0; }
 
     /// <summary>The flyout of a panel that is an icon, and a group of panels that
     /// floats.</summary>

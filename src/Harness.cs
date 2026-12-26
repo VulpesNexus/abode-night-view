@@ -127,6 +127,10 @@ internal static class HarnessNative
     /// <summary>To a stand-in dialog: move to wParam from the left edge of the desktop, and be
     /// busy for lParam milliseconds before painting anything.</summary>
     public const uint WM_COME = 0x8004;
+
+    /// <summary>To a stand-in dialog: become wParam pixels wider, say that this has been painted,
+    /// and draw it lParam milliseconds later.</summary>
+    public const uint WM_CLAIM = 0x8005;
     public const int GWLP_WNDPROC = -4;
     public const int SW_SHOW = 5, SW_SHOWNA = 8, SW_HIDE = 0, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public static readonly IntPtr IDC_ARROW = new IntPtr(32512);
@@ -223,9 +227,16 @@ internal sealed class SyntheticApp : IDisposable
             dialog.GrowAndPaintLater(wp.ToInt32(), lp.ToInt32());
             return IntPtr.Zero;
         }
+        if (dialog != null && msg == HarnessNative.WM_CLAIM)
+        {
+            dialog.GrowAndDrawLater(wp.ToInt32(), lp.ToInt32());
+            return IntPtr.Zero;
+        }
         if (dialog != null && msg == HarnessNative.WM_COME)
         {
-            dialog.MoveTo(wp.ToInt32(), Native.RectOf(dialog.Handle).Top);
+            // Not with MoveWindow, which has a window paint itself before it returns.
+            Native.SetWindowPos(dialog.Handle, IntPtr.Zero, wp.ToInt32(), Native.RectOf(dialog.Handle).Top, 0, 0,
+                                Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
             System.Threading.Thread.Sleep(lp.ToInt32());
             return IntPtr.Zero;
         }
@@ -774,7 +785,7 @@ internal sealed class StandInDialog : IDisposable
     internal void Paint(IntPtr window, IntPtr dc)
     {
         Picture p = _instead ?? _face;
-        if (window != View || p == null) return;
+        if (window != View || p == null || _claims) return;
         foreach (var c in _layout.Controls)
         {
             // Nobody paints a window that the graphics card draws.
@@ -862,6 +873,36 @@ internal sealed class StandInDialog : IDisposable
         Arrange();
     }
     private bool _busy;
+
+    /// <summary>Show it, say that it has been painted, as an application does that takes its paint
+    /// message first and draws when it has what it needs, and draw it later.</summary>
+    public void ShowAndDrawLater(int ms)
+    {
+        _claims = true;
+        Show();
+        DrawIn(ms);
+    }
+
+    /// <summary>Become wider, and the same with that.</summary>
+    internal void GrowAndDrawLater(int by, int ms)
+    {
+        Native.RECT outer = Native.RectOf(Handle);
+        _claims = _busy = true;                   // its controls stay where they are until then
+        HarnessNative.MoveWindow(Handle, outer.Left, outer.Top, outer.W + by, outer.H, true);
+        Native.RECT c = Native.ClientRectOnScreen(Handle);
+        if (View != Handle) HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, true);
+        HarnessNative.UpdateWindow(View);
+        _busy = false;
+        DrawIn(ms);
+    }
+
+    private void DrawIn(int ms)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = ms };
+        timer.Tick += delegate { timer.Dispose(); _claims = false; Arrange(); };
+        timer.Start();
+    }
+    private bool _claims;
 
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
 

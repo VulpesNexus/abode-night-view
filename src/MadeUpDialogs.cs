@@ -296,6 +296,24 @@ internal sealed class Picture
 
     public static Picture ManyColors(int w, int h) { return Of(w, h, (x, y) => RareColor(y * w + x)); }
 
+    /// <summary>
+    /// A window with a text and a picture in these colors, as somebody could have it open beside an
+    /// application. With the blur dialog over it, there is something at the place of every
+    /// control, and a picture nearly where its preview is.
+    /// </summary>
+    /// <param name="cx">Where the dialog begins in it, and in <paramref name="cy"/>.</param>
+    /// <param name="side">Of the picture.</param>
+    public static Picture TextOfManyColors(int w, int h, int cx, int cy, int side)
+    {
+        return Of(w, h, delegate(int x, int y)
+        {
+            int left = x - cx, down = y - cy + 8 + 18 * 100;
+            bool picture = left >= 27 && left < 27 + side && y - cy >= 20 && y - cy < 20 + side,
+                 word = down % 18 < 5 && (left + 34 * 100 + 13 * (down / 18 - 100)) % 34 < 24;
+            return picture || word ? RareColor(y * w + x) : 0xF3F4F6;
+        });
+    }
+
     /// <summary>A photo in which every fifth column has the color of the
     /// dialog.</summary>
     public static Picture BehindBlinds(int w, int h, int color)
@@ -1147,7 +1165,8 @@ internal sealed class MadeUpDialog
     }
 
     /// <summary>Export As, whose picture is a page in the middle of a dark area with the zoom
-    /// under it. The two tabs over it begin with a line that touches the area.</summary>
+    /// under it. The two tabs over it begin with a line that touches the area. At its right edge is
+    /// a scroll bar that is no window.</summary>
     public static MadeUpDialog ExportAs(int w = 1200, int h = 860)
     {
         Func<int, int, int, string> edit = (x, y, wide) => "Edit " + x + " " + y + " " + wide + " 18;";
@@ -1171,6 +1190,7 @@ internal sealed class MadeUpDialog
                 p.Put(Picture.Manga(s(28), s(40)), s(53), s(197));
                 p.Text(s(99), s(202), s(80), s(14), ink, any);
                 p.Fill(s(320), s(38), s(w - 640), s(2), Picture.Gray(theme < 128 ? theme + 12 : theme - 12));
+                p.Fill(s(w - 7), s(8), p.W - s(w - 7), s(h - 52), Picture.Gray(theme < 128 ? theme + 56 : theme - 40));
             },
         };
     }

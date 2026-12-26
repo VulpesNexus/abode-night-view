@@ -20,12 +20,16 @@
 //    * from that window's own picture, not from the screen. What the application has
 //      painted is in there, and nothing that lies over it or under it. But what it has
 //      yet to paint is a copy of what the screen shows in its place, whosever windows
-//      those are. So a dialog that has appeared, or has another size than before, is
-//      not looked at until its application has painted it, however long that takes
-//      (PreviewWatch.IsToBePainted), and should the controls of a new one not be in
-//      the picture then, nothing is searched for in it (PreviewFinder.Find). What lies
-//      beyond the edge of the display may never have been painted. The finder is told
-//      where that is and leaves it out, and when it comes back, the program waits again;
+//      those are. So a dialog that has appeared, has another size than before, or was
+//      partly beyond the edge of a display is not looked at until its application says
+//      that it has painted it, however long that takes (PreviewWatch.IsToBePainted).
+//      Then only its edges and its controls are copied at first, and the rest once they
+//      show that the dialog is there (PreviewFinder.PlacesOfProof), or after two seconds.
+//      An application that says so too early can still make the program copy what the
+//      screen shows in that place. That is in memory only, is overwritten after the
+//      search like all of it, and is never kept and never sent;
+//    * without what is beyond the edge of a display. It may never have been painted, and
+//      the finder is told to leave it out;
 //    * without the windows in it that nobody knows to be painted. The graphics card can
 //      draw one past the picture of the dialog, as it does in Liquify, and what Windows
 //      hands out in its place is what the screen shows there: on Windows 11, that was
@@ -151,6 +155,12 @@ internal static class DialogPicture
                             .TrueForAll(c => !c.LeftOut || leftOut.Exists(r => TargetRegistry.Inside(c.Rect, r, 0)));
     }
 
+    private static Native.RECT Common(Native.RECT a, Native.RECT b)
+    {
+        return new Native.RECT { Left = Math.Max(a.Left, b.Left), Top = Math.Max(a.Top, b.Top),
+                                 Right = Math.Min(a.Right, b.Right), Bottom = Math.Min(a.Bottom, b.Bottom) };
+    }
+
     /// <summary>
     /// Copy the client area of a dialog into <paramref name="px"/>, 0x..RRGGBB row
     /// by row. The caller clears that when it is done.
@@ -160,8 +170,10 @@ internal static class DialogPicture
     /// other window.</param>
     /// <param name="leftOut">The places that are not to be read, as
     /// <see cref="WindowsIn"/> has found them. They are black in the result.</param>
+    /// <param name="only">Copy these places and nothing else, or everything with null.</param>
     /// <returns>Null, or why it could not be read.</returns>
-    public static string Read(IntPtr dialog, uint process, AdobeTarget product, int w, int h, List<Native.RECT> leftOut, int[] px)
+    public static string Read(IntPtr dialog, uint process, AdobeTarget product, int w, int h, List<Native.RECT> leftOut,
+                              List<Native.RECT> only, int[] px)
     {
         // The thread that owns the overlays must not wait for this: the application
         // would wait for that thread. It is the one with a message loop.
@@ -184,10 +196,15 @@ internal static class DialogPicture
             bitmap = CreateDIBSection(to, ref head, 0, out bits, IntPtr.Zero, 0);
             if (bitmap == IntPtr.Zero) return "no memory for a picture of this size";
             was = SelectObject(to, bitmap);
-            foreach (Native.RECT r in Around(w, h, leftOut))
-                if (!BitBlt(to, r.Left, r.Top, r.W, r.H, from, r.Left, r.Top, SRCCOPY))
-                    return "Windows did not give its picture, error " +
-                           Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+            only = only ?? new List<Native.RECT> { new Native.RECT { Right = w, Bottom = h } };
+            foreach (Native.RECT piece in Around(w, h, leftOut))
+                foreach (Native.RECT place in only)
+                {
+                    Native.RECT r = Common(piece, place);
+                    if (!r.IsEmpty && !BitBlt(to, r.Left, r.Top, r.W, r.H, from, r.Left, r.Top, SRCCOPY))
+                        return "Windows did not give its picture, error " +
+                               Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+                }
             GdiFlush();
             // If another window has appeared in it meanwhile, its place may have been read. It
             // goes no further than here, where it is overwritten below.

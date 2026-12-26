@@ -55,9 +55,10 @@ using System.Windows.Forms;
 
 internal sealed class PreviewWatch : IDisposable
 {
-    /// <summary>Of the timer, while a dialog is open. Windows makes about 30 of
-    /// it.</summary>
-    private const int TickMs = 20;
+    /// <summary>Of the timer, while a dialog is open. Windows makes about 30 of it, and
+    /// about 15 of the other one, which is for once: when a dialog has been painted, until
+    /// that is asked for the second time.</summary>
+    private const int TickMs = 20, QuietMs = 10;
 
     /// <summary>Nothing larger is read: that is not a dialog but a place to work
     /// in.</summary>
@@ -92,11 +93,15 @@ internal sealed class PreviewWatch : IDisposable
 
         public int DueAt;               // the next look
 
-        /// <summary>Has its application painted it since it appeared, since its size last
-        /// changed, and since a part of it came back onto a display? Until then, however long
-        /// that takes, it is not looked at.</summary>
-        public bool Painted;
-        public int? PaintedAt;          // the first time
+        /// <summary>At how many looks in a row its application had nothing left to paint, since it
+        /// appeared, since its size last changed, and since a part of it came back onto a
+        /// display. Its picture is not looked at before the second one, however long that
+        /// takes: an application says so when it begins to paint, and by then, it is through as a
+        /// rule.</summary>
+        public int Quiet;
+        public int PaintedAt;           // when that was last so for the second time
+        public bool Proven;             // since then, a look has shown that it has drawn itself
+        public int Odd;                 // the edges of it that had another color than the background
         public bool Touched;            // something in it has moved, appeared, or gone
         public bool PartlyAway;         // at the last look, a part of it was on no display
         public Note Note;
@@ -168,7 +173,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
         _open[found.Hwnd] = d;
         _dialogs++;
-        _timer.Start();
+        if (!_timer.Enabled) TickIn(TickMs);
         Layout(d);
         d.DueAt = unchecked(Environment.TickCount + DialogCovers.SoonMs);
     }
@@ -239,7 +244,7 @@ internal sealed class PreviewWatch : IDisposable
             if (!Shown(h) || Native.IsCloaked(h)) continue;
             Native.RECT client = Native.ClientRectOnScreen(h);
             if (client.IsEmpty) continue;
-            if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Painted = false; }
+            if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Quiet = 0; }
 
             var places = new List<KeyValuePair<IntPtr, Native.RECT>>();
             foreach (var c in d.Covers.Covers)
@@ -279,11 +284,21 @@ internal sealed class PreviewWatch : IDisposable
                 if (Layout(d)) { changed = true; if (d.Covers.Pause(now, 0) <= DialogCovers.SoonMs) d.DueAt = now; }
             }
             if (Native.IsCloaked(h)) continue;                         // on another virtual desktop
-            if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = d.Painted = false; d.DueAt = now; }
+            if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.Quiet = 0; d.DueAt = now; }
             if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;
         }
         if (next != null && !_looking && unchecked(now - next.DueAt) >= 0) changed |= Look(next);
+        if (next != null && next.Quiet == 1) TickIn(QuietMs);
+        else if (_open.Count > 0 && _timer.Interval != TickMs) TickIn(TickMs);
         if (changed) _changed();
+    }
+
+    /// <summary>Let the timer begin anew.</summary>
+    private void TickIn(int ms)
+    {
+        _timer.Stop();
+        _timer.Interval = ms;
+        _timer.Start();
     }
 
     /// <summary>
@@ -309,13 +324,13 @@ internal sealed class PreviewWatch : IDisposable
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
         // What comes back from beyond the edge of a display may never have been painted there.
-        if (d.PartlyAway && !client.Same(d.Client)) d.Painted = false;
+        if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
         d.Views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
         foreach (var c in controls) if (c.LeftOut) LeaveOut(d.Unpainted, c.Rect);
 
         int now = Environment.TickCount;
-        if (d.Covers.Resize(client.W, client.H, now)) d.Painted = false;
+        if (d.Covers.Resize(client.W, client.H, now)) d.Quiet = 0;
         bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
         if (d.Note == null) d.Note = NoteFor(shape);
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
@@ -380,19 +395,21 @@ internal sealed class PreviewWatch : IDisposable
             d.DueAt = unchecked(now + DialogCovers.SeldomMs);
             return changed || Signature(d.Covers) != before;
         }
-        if (!d.Painted)
+        if (d.Quiet < 2)
         {
-            if (IsToBePainted(d))
+            d.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1;
+            if (d.Quiet < 2)
             {
+                if (d.Quiet == 1) d.DueAt = now;
                 d.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" };
                 d.Note.Last = DateTime.Now;
                 return changed;
             }
-            d.Painted = true;
-            if (!d.PaintedAt.HasValue) d.PaintedAt = now;
+            d.PaintedAt = now;
+            d.Proven = false;
         }
-        bool isNew = unchecked(now - d.PaintedAt.Value) < DialogCovers.UndrawnMs;
-        int w = d.Client.W, height = d.Client.H, dpi = d.Dpi;
+        bool isNew = unchecked(now - d.PaintedAt) < DialogCovers.UndrawnMs;
+        int w = d.Client.W, height = d.Client.H, dpi = d.Dpi, odd = d.Track.Adapter.OddEdges(d.Class) | d.Odd;
         _looking = true;
         if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];
         int[] px = _px;
@@ -404,22 +421,31 @@ internal sealed class PreviewWatch : IDisposable
         controls.AddRange(leftOut.ConvertAll(r => new DialogControl { Class = "", Rect = r, LeftOut = true }));
         List<Native.RECT> onDisplay = OnDisplay(d.Client);
         d.PartlyAway = onDisplay != null;
+        // Of one that may not have drawn itself yet, only what shows that is copied at first.
+        var steps = new List<List<Native.RECT>> { null };
+        if (isNew && !d.Proven) steps.Insert(0, PreviewFinder.PlacesOfProof(controls, w, height, dpi));
         ThreadPool.QueueUserWorkItem(delegate
         {
             var took = System.Diagnostics.Stopwatch.StartNew();
-            PreviewReading found;
+            long first = 0;
+            PreviewReading found = null;
             try
             {
-                string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, px);
-                found = failure != null ? new PreviewReading { Failure = failure }
-                                        : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay);
+                foreach (List<Native.RECT> only in steps)
+                {
+                    first = took.ElapsedMilliseconds;
+                    string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);
+                    found = failure != null ? new PreviewReading { Failure = failure }
+                                            : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only != null);
+                    if (found.Failure != null) break;
+                }
             }
             catch (Exception e) { found = new PreviewReading { Failure = "the search failed: " + e.GetType().Name }; }
             finally { Array.Clear(px, 0, w * height); }                // the picture has done its work, and the finder has cleaned up
             took.Stop();
             try
             {
-                _here.Post(delegate { _looking = false; Took(d, shape, found, onDisplay == null, (int)took.ElapsedMilliseconds); }, null);
+                _here.Post(delegate { _looking = false; Took(d, shape, found, onDisplay == null, (int)took.ElapsedMilliseconds, (int)(took.ElapsedMilliseconds - first)); }, null);
             }
             catch (Exception) { }                                      // the program is exiting
         });
@@ -433,6 +459,11 @@ internal sealed class PreviewWatch : IDisposable
     /// Whoever touches the picture of such a window first makes Windows fill what has
     /// not been painted with a copy of what the screen shows in its place, and that can
     /// be the window of any other program, under the dialog or over it.
+    ///
+    /// Windows takes the answer from the application, which says so when it begins to
+    /// paint. One that says so and draws much later is not found out here. So there are two
+    /// looks in a row at this (OpenDialog.Quiet), and then a look at a few places of the
+    /// dialog, whether it is there (PreviewFinder.PlacesOfProof), before all of it is copied.
     ///
     /// Not asked about what is left out of the picture: a window that the graphics card
     /// draws may never say that it has been painted.
@@ -475,7 +506,9 @@ internal sealed class PreviewWatch : IDisposable
     /// resized, or been replaced in the meantime. Then it is worth nothing.</summary>
     /// <param name="whole">All of the dialog was on a display. If not, what was found may be a
     /// part of the preview, and is not remembered for the next dialog.</param>
-    private void Took(OpenDialog d, string shape, PreviewReading found, bool whole, int ms)
+    /// <param name="last">What the last of its steps took. That is what the next look will
+    /// take.</param>
+    private void Took(OpenDialog d, string shape, PreviewReading found, bool whole, int ms, int last)
     {
         if (_disposed) return;
         _looks++; _longest = Math.Max(_longest, ms);
@@ -491,13 +524,16 @@ internal sealed class PreviewWatch : IDisposable
             d.Covers.Take(found, now);
             changed = Signature(d.Covers) != before;
             if (d.Covers.Settled && whole) Remember(shape, d.Covers);
+            if (found.Failure == null) d.Proven = true;
+            if (found.Failure == null && whole) d.Odd = found.OddEdges;
 
             Note n = d.Note;
             n.Looks++; n.Longest = Math.Max(n.Longest, ms); n.Last = DateTime.Now; n.Found = found;
             n.Covered.Clear();
             foreach (var c in d.Covers.Covers) n.Covered.Add(c.Rect);
         }
-        d.DueAt = unchecked(now + d.Covers.Pause(now, ms));
+        d.DueAt = unchecked(now + d.Covers.Pause(now, last));
+        TickIn(TickMs);                                                // or the next look would wait for a tick more
         if (changed) _changed();
     }
 
