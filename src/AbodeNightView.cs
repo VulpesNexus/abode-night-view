@@ -739,8 +739,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // GetParent gives the owner.
                 DetectedDialog dialog = DialogOf(hwnd);
                 if (dialog != null) { _previews.Opened(dialog); Sync(false); return; }
-                _previews.Touched(hwnd);
-                if (_navigators.Has(hwnd) || IsNewNavigator(hwnd)) Sync(false);
+                if (_previews.Touched(hwnd) || _navigators.Has(hwnd) || IsNewNavigator(hwnd)) Sync(false);
                 return;
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:

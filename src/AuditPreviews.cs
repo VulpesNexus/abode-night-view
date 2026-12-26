@@ -882,7 +882,7 @@ internal static partial class Audit
     /// </summary>
     static void ByItsPlace(SyntheticApp app)
     {
-        Times covered = new Times(), closed = new Times(), sizes = new Times();
+        Times covered = new Times(), closed = new Times(), sizes = new Times(), blinks = new Times();
         double hidden = -1, back = -1;
         for (int i = 0; i < 6; i++)
         {
@@ -909,6 +909,17 @@ internal static partial class Audit
                     Pump(700);                       // nor is its place read while that window is hidden
                     d.ShowControl("Liquify_D3D12Window", true);
                     back = Until(() => On(r) != IntPtr.Zero, 2000);
+                    Pump(100);
+                    for (int n = 0; n < 8; n++)
+                    {
+                        d.ShowControl("Liquify_D3D12Window", false);
+                        Pump(5);
+                        d.ShowControl("Liquify_D3D12Window", true);
+                        double bare = 0;             // when it was last seen without its overlay
+                        var sw = Stopwatch.StartNew();
+                        while (sw.ElapsedMilliseconds < 350) { Pump(1); if (On(r) == IntPtr.Zero) bare = sw.Elapsed.TotalMilliseconds; }
+                        blinks.Add(bare);
+                    }
                     _liquify = Native.ClientRectOnScreen(d.Handle);
                 }
                 r = d.Preview;
@@ -920,6 +931,7 @@ internal static partial class Audit
         Check(sizes.AtOnce, "when the dialog is resized, the overlay follows at once", "10 steps, " + sizes);
         Check(hidden >= 0 && hidden <= 100 && back >= 0 && back <= 300, "it goes with that window, and comes back with it",
               hidden < 0 || back < 0 ? "never" : Ms(hidden) + " and " + Ms(back));
+        Check(blinks.AtOnce, "gone for a few milliseconds only, it is covered again at once", "8 times, " + blinks);
         Check(closed.AtOnce, "and with the dialog", closed.ToString());
         Pump(300);
     }
