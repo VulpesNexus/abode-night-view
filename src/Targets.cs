@@ -244,8 +244,9 @@ internal abstract class AdobeTarget
 
     /// <summary>Whether one of a common class is a dialog of this product, by the size of its
     /// client area and one of the windows directly in it.</summary>
+    /// <param name="room">The work area of the display it is on.</param>
     /// <param name="at">Where that window is, relative to the client area.</param>
-    public virtual bool IsDialogBy(string cls, int w, int h, int dpi, string inside, Native.RECT at) { return false; }
+    public virtual bool IsDialogBy(string cls, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at) { return false; }
 
     /// <summary>What a dialog with a window of this class in it is, if it is left alone on
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
@@ -735,13 +736,15 @@ internal static class TargetRegistry
         {
             Native.RECT client = Native.ClientRectOnScreen(h);
             int dpi = (int)Native.DpiOf(h);
+            var display = Native.MONITORINFOEX.Create();
+            Native.GetMonitorInfoW(Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST), ref display);
             bool known = false;
             foreach (IntPtr c in Native.Descendants(h))
             {
                 if (known || Native.GetParent(c) != h || !Native.IsWindowVisible(c)) continue;
                 Native.RECT r = Native.RectOf(c);
                 r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
-                known = t.IsDialogBy(cls, client.W, client.H, dpi, Native.ClassOf(c), r);
+                known = t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), r);
             }
             if (!known) return null;
         }
@@ -1148,15 +1151,17 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// resized, and the widest has 704 by 450 pixels at 100 % (Curves), the highest 410 by 536
     /// (Black &amp; White). The two with a preview can be resized, and have 1119 by 842 and
     /// 1200 by 860. The limit is in between, closer to the small ones, because the two may
-    /// have to be smaller on a small screen.
+    /// have to be smaller on a small screen. Where 800 by 600 pixels at the scaling of the
+    /// display are more than four fifths of its work area, those four fifths are the limit.
     ///
     /// The file dialogs of Windows are standard dialogs as well, can be resized, and are as
     /// large. They show the names and the pictures of files and must never be looked at. They
     /// have no window of that class.
     /// </summary>
-    public override bool IsDialogBy(string cls, int w, int h, int dpi, string inside, Native.RECT at)
+    public override bool IsDialogBy(string cls, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
     {
-        return cls == Standard && inside == Drover && w >= 800 * dpi / 96 && h >= 600 * dpi / 96 &&
+        return cls == Standard && inside == Drover &&
+               w >= Math.Min(800 * dpi / 96, room.W * 4 / 5) && h >= Math.Min(600 * dpi / 96, room.H * 4 / 5) &&
                at.Left == 0 && at.Top == 0 && 4 * at.W >= 3 * w && 4 * at.H >= 3 * h;      // a moment behind while it is resized
     }
 

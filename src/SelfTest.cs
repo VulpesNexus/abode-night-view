@@ -3093,9 +3093,10 @@ internal static class SelfTest
 
         // Every program has standard dialogs, and in Photoshop, the file dialog of Windows is
         // one. Save for Web and Export As are told by three things, each of which is needed.
+        Native.RECT room = MadeUpDialog.Rect(0, 0, 2560, 1392);
         Func<uint, int, int, int, string, int[], bool> taken = (style, w, h, dpi, inside, at) =>
             ps.IsDialog("#32770", style) && ps.IsCommon("#32770") && !ps.IsCommon("PSFloatC") &&
-            ps.IsDialogBy("#32770", w, h, dpi, inside, MadeUpDialog.Rect(at[0], at[1], at[2], at[3]));
+            ps.IsDialogBy("#32770", w, h, dpi, room, inside, MadeUpDialog.Rect(at[0], at[1], at[2], at[3]));
         const string pane = "DroverLord - Window Class";
         const uint sized = 0x96CC0084, fixedSize = 0x96C80084;
         Check(taken(sized, 1119, 842, 96, pane, new[] { 0, 0, 1119, 842 }) && taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 860 }) &&
@@ -3108,11 +3109,27 @@ internal static class SelfTest
         Check(wrong == null, "the adjustments of Photoshop 2027, which are built the same way, are not: they are smaller", wrong);
         Check(!taken(fixedSize, 1200, 860, 96, pane, new[] { 0, 0, 1200, 860 }), "nor is a large one that cannot be resized", null);
         Check(!taken(sized, 1000, 700, 144, pane, new[] { 0, 0, 1000, 700 }), "nor one that is only large because of the scaling", null);
+        // On a small screen, or a strongly scaled one, there may be no room for 800 by 600. The
+        // two have what is left without the task bar and their title bar there, and a tenth less
+        // if they are not maximized.
+        foreach (int[] screen in new[] { new[] { 1366, 768, 100 }, new[] { 1366, 768, 125 }, new[] { 1920, 1080, 150 }, new[] { 1920, 1080, 175 },
+                                         new[] { 1920, 1200, 200 }, new[] { 2560, 1600, 250 }, new[] { 3840, 2160, 300 } })
+        {
+            int scale = screen[2], dpi = 96 * scale / 100;
+            room = MadeUpDialog.Rect(0, 0, screen[0], screen[1] - 48 * scale / 100);
+            int w = room.W * 9 / 10, h = (room.H - 31 * scale / 100) * 9 / 10;
+            if (!taken(sized, w, h, dpi, pane, new[] { 0, 0, w, h }) || taken(sized, w, h * 3 / 4, dpi, pane, new[] { 0, 0, w, h * 3 / 4 }) ||
+                taken(fixedSize, w, h, dpi, pane, new[] { 0, 0, w, h }))
+                wrong = wrong ?? screen[0] + "x" + screen[1] + " at " + scale + " %: " + w + "x" + h;
+        }
+        room = MadeUpDialog.Rect(0, 0, 2560, 1392);
+        Check(wrong == null, "where a screen has no room for that size, four fifths of it are enough", wrong);
         foreach (string inside in new[] { "DUIViewWndClassName", "DirectUIHWND", "WorkerW", "ReBarWindow32", "Edit", "Button", "ComboBoxEx32", "Static", "ScrollBar", "" })
             if (taken(sized, 1200, 860, 96, inside, new[] { 0, 0, 1200, 860 })) wrong = wrong ?? inside;
         Check(wrong == null, "and never the file dialogs of Windows, whatever is in them", wrong);
-        Check(!taken(sized, 1200, 860, 96, pane, new[] { 990, 194, 148, 18 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 400 }),
-              "nor one that such a window does not fill", null);
+        Check(!taken(sized, 1200, 860, 96, pane, new[] { 990, 194, 148, 18 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 400 }) &&
+              !taken(sized, 1200, 860, 96, pane, new[] { 60, 0, 1140, 860 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 60, 1200, 800 }),
+              "nor one that such a window does not fill, from the upper left corner on", null);
         string others = null;
         foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);
