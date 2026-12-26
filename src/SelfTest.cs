@@ -99,6 +99,7 @@ internal static class SelfTest
         Tracking();
         Console.WriteLine();
         NothingLeftBehind();
+        LeavingOut();
         Console.WriteLine();
         FindingPreviews();
         FindingInOddDialogs();
@@ -657,6 +658,85 @@ internal static class SelfTest
             left.LookIn(System.Diagnostics.Process.GetCurrentProcess(), d.Preview.Left);
         }
         Check(left.None, "a search leaves nothing behind in memory that shows what the picture looks like", left.ToString());
+    }
+
+    /// <summary>
+    /// What is never read: a window in a dialog that nobody knows to be painted. Its place
+    /// is not asked for, and says nothing to the finder. And Camera Raw as a whole.
+    /// </summary>
+    static void LeavingOut()
+    {
+        var any = new Random(4);
+        string wrong = null;
+        int pieces = 0;
+        for (int n = 0; n < 3000 && wrong == null; n++)
+        {
+            int w = any.Next(1, 60), h = any.Next(1, 40);
+            var places = new List<Native.RECT>();
+            for (int i = any.Next(5); i > 0; i--)
+                places.Add(MadeUpDialog.Rect(any.Next(-10, w + 10), any.Next(-10, h + 10), any.Next(0, w + 10), any.Next(0, h + 10)));
+            var asked = new int[w * h];
+            foreach (Native.RECT r in DialogPicture.Around(w, h, places))
+            {
+                pieces++;
+                if (r.IsEmpty || r.Left < 0 || r.Top < 0 || r.Right > w || r.Bottom > h) { wrong = "reaches out of it: " + r; break; }
+                for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) asked[y * w + x]++;
+            }
+            for (int y = 0; y < h && wrong == null; y++)
+                for (int x = 0; x < w; x++)
+                    if (asked[y * w + x] != (places.Exists(r => x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) ? 0 : 1))
+                        wrong = x + "," + y + " of " + w + "x" + h + " is asked for " + asked[y * w + x] + " times";
+        }
+        Check(wrong == null, "of the picture of a dialog, no pixel is asked for where something is to be left out, and every other one once",
+              wrong ?? "3000 dialogs in " + pieces + " pieces");
+        Native.RECT whole = DialogPicture.Around(300, 200, new List<Native.RECT>())[0];
+        Check(DialogPicture.Around(300, 200, new List<Native.RECT>()).Count == 1 && whole.Same(MadeUpDialog.Rect(0, 0, 300, 200)),
+              "in one piece when there is nothing to leave out", whole.ToString());
+
+        var photoshop = new PhotoshopTarget();
+        Check(Array.IndexOf(photoshop.PaintedClasses, "PSViewC") >= 0 &&
+              Array.TrueForAll(new[] { "Liquify_D3D12Window", "CRProxyPane", "CRHistogram", "Static", "Chrome_WidgetWin_1", "" },
+                               c => Array.IndexOf(photoshop.PaintedClasses, c) < 0),
+              "Photoshop's own view is known to be painted, and a window that the graphics card draws is not",
+              string.Join(", ", photoshop.PaintedClasses));
+        Check(photoshop.LeftAlone("CRProxyPane") == "Camera Raw" && photoshop.LeftAlone("CRHistogram") == "Camera Raw" &&
+              Array.TrueForAll(new[] { "PSViewC", "Edit", "ComboBox", "ScrollBar", "Liquify_D3D12Window", "" }, c => photoshop.LeftAlone(c) == null),
+              "a dialog is Camera Raw by the windows in it, and left alone then", photoshop.LeftAlone("CRHistogram"));
+
+        // Photoshop's large filters are of the same class as Camera Raw, and what tells them
+        // from it from the first moment on are the two scroll bars.
+        Func<int[][], List<DialogControl>> bars = all =>
+        {
+            var list = new List<DialogControl> { Control(1381, 238, 144, 22) };
+            foreach (int[] r in all)
+                list.Add(new DialogControl { Rect = new Native.RECT { Left = r[0], Top = r[1], Right = r[2], Bottom = r[3] }, Class = "ScrollBar" });
+            return list;
+        };
+        Check(photoshop.HasOnlyViews("PSFilter_WindowClass") && !photoshop.HasOnlyViews("PSFloatC") &&
+              !photoshop.HasOnlyViews("StandardMultiplugin_WindowClass"),
+              "Camera Raw is not looked at either before those windows exist: it has no view between two scroll bars", null);
+        Check(PreviewFinder.HasView(bars(new[] { new[] { 241, 972, 1334, 988 }, new[] { 1334, 9, 1350, 972 }, new[] { 1606, 9, 1622, 988 } }), 96) &&
+              PreviewFinder.HasView(bars(new[] { new[] { 276, 972, 1470, 988 }, new[] { 1470, 9, 1486, 972 } }), 96) &&
+              PreviewFinder.HasView(bars(new[] { new[] { 274, 1332, 2523, 1348 }, new[] { 2523, 73, 2539, 1332 } }), 96),
+              "the Filter Gallery, Liquify, and Vanishing Point have one", null);
+        Check(!PreviewFinder.HasView(bars(new int[0][]), 96) &&
+              !PreviewFinder.HasView(bars(new[] { new[] { 1606, 9, 1622, 988 }, new[] { 1869, 431, 1885, 960 } }), 96),
+              "Camera Raw has none, and neither do lists", null);
+
+        // What is left out reads as black. In a dialog that is new, it is no sign that
+        // something has not been drawn, and beside a preview, it changes nothing.
+        var d = MadeUpDialog.ImageSize();
+        Picture p = d.Paint(83, 1, Picture.Manga(d.Preview.W, d.Preview.H));
+        var windows = d.ControlsAt(1);
+        for (int i = 0; i < 12; i++) windows.Add(new DialogControl { Rect = MadeUpDialog.Rect(300 + 27 * i, 300, 26, 40), Class = "SomeWindow", LeftOut = true });
+        p.Fill(300, 300, 12 * 27, 40, 0);
+        PreviewReading r2 = PreviewFinder.Find(p.Px, p.W, p.H, windows, 96, true);
+        Check(Pictures(r2) == d.Preview.ToString(), "beside places that have been left out, a preview is found as ever", Saw(r2));
+        windows = d.ControlsAt(1);
+        windows.Add(new DialogControl { Rect = d.Preview, Class = "SomeWindow", LeftOut = true });
+        p.Fill(d.Preview.Left, d.Preview.Top, d.Preview.W, d.Preview.H, 0);
+        r2 = PreviewFinder.Find(p.Px, p.W, p.H, windows, 96, true);
+        Check(r2.Failure == null && r2.Candidates.Count == 0, "and at such a place, nothing is", Saw(r2));
     }
 
     static void Put(Picture p, Native.RECT inner, double k)

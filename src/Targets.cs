@@ -231,6 +231,22 @@ internal abstract class AdobeTarget
     public virtual bool IsDialog(uint style, uint exStyle) { return true; }
 
     /// <summary>
+    /// The classes of the windows in these dialogs that are known to be painted into the
+    /// picture of the dialog, besides the controls of Windows. The graphics card may draw
+    /// any other one, so those are left out when a dialog is looked at. See
+    /// DialogPicture.
+    /// </summary>
+    public virtual string[] PaintedClasses { get { return new string[0]; } }
+
+    /// <summary>What a dialog with a window of this class in it is, if it is left alone on
+    /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
+    public virtual string LeftAlone(string cls) { return null; }
+
+    /// <summary>Whether dialogs of this class have their preview between two scroll bars, and
+    /// nothing to look for without them.</summary>
+    public virtual bool HasOnlyViews(string dialogClass) { return false; }
+
+    /// <summary>
     /// Why this frame is or is not being dimmed, for a frame already matched to
     /// this adapter.
     ///
@@ -1077,6 +1093,23 @@ internal sealed class PhotoshopTarget : OwlTarget
 
     public override bool IsDialog(uint style, uint exStyle)
     { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
+
+    public override string[] PaintedClasses { get { return new[] { "PSViewC" }; } }
+
+    /// <summary>
+    /// Camera Raw is a dialog like the Filter Gallery, and everything in it is there to
+    /// judge the brightness and the colors of a photo by. Its picture is in a CRProxyPane
+    /// and its histogram in a CRHistogram.
+    /// </summary>
+    public override string LeftAlone(string cls)
+    { return cls.StartsWith("CR", StringComparison.Ordinal) ? "Camera Raw" : null; }
+
+    /// <summary>
+    /// The Filter Gallery, Lens Blur, Lens Correction, Adaptive Wide Angle, Vanishing Point,
+    /// and Liquify have the two scroll bars. Camera Raw has not, so it is not looked at
+    /// either while the windows it is told by do not exist yet.
+    /// </summary>
+    public override bool HasOnlyViews(string dialogClass) { return dialogClass == "PSFilter_WindowClass"; }
 }
 
 // ---------------------------------------------------------------------------

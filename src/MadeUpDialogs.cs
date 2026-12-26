@@ -32,6 +32,10 @@ internal sealed class MadeUpControl
 {
     public string Class;
     public Native.RECT Rect;
+
+    /// <summary>Windows in Photoshop's dialogs that are not known to be painted.</summary>
+    public static readonly string[] NotPainted = { "Liquify_D3D12Window", "CRProxyPane", "CRHistogram" };
+    public bool LeftOut { get { return Array.IndexOf(NotPainted, Class) >= 0; } }
 }
 
 /// <summary>A picture, 0xRRGGBB row by row.</summary>
@@ -1063,6 +1067,26 @@ internal sealed class MadeUpDialog
             "Static 10 32 71 14; Edit 88 32 22 15; Button 128 10 61 26; Button 128 44 61 26");
     }
 
+    /// <summary>With a window where others have their preview, of which nobody knows whether it
+    /// is painted.</summary>
+    public static MadeUpDialog WithAWindow()
+    {
+        return new MadeUpDialog("a dialog with a window of its own", 321, 311, false,
+            "Liquify_D3D12Window 10 10 208 208; Static 79 226 70 14; Static 10 256 53 14; Edit 70 256 50 15; Static 131 256 35 14;" +
+            "Button 233 10 78 26; Button 233 44 78 26; Button 233 78 78 18");
+    }
+
+    /// <summary>Smaller than Camera Raw is, and with a picture in it that a search would
+    /// find.</summary>
+    /// <param name="bars">With two scroll bars, as the Filter Gallery has them and Camera Raw
+    /// has not.</param>
+    public static MadeUpDialog CameraRaw(bool bars)
+    {
+        return new MadeUpDialog("Camera Raw" + (bars ? " with two scroll bars" : ""), 900, 500, true,
+            "CRProxyPane 0 39 620 430; CRHistogram 650 40 240 122; ComboBox 700 238 144 22;" +
+            (bars ? "ScrollBar 620 39 16 430; ScrollBar 200 469 420 16" : "")) { Class = "PSFilter_WindowClass", Preview = Rect(0, 39, 620, 430) };
+    }
+
     public static MadeUpDialog Progress()
     {
         return new MadeUpDialog("a progress window", 380, 92, false, "Static 20 14 220 14; Button 290 56 70 26")
@@ -1081,7 +1105,7 @@ internal sealed class MadeUpDialog
     {
         var list = new List<DialogControl>();
         foreach (var c in Controls)
-            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), Class = c.Class });
+            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), Class = c.Class, LeftOut = c.LeftOut });
         return list;
     }
 
@@ -1098,7 +1122,7 @@ internal sealed class MadeUpDialog
         foreach (var c in Controls)
         {
             Native.RECT r = Scaled(c.Rect, k);
-            if (r.IsEmpty) continue;
+            if (r.IsEmpty || c.LeftOut) continue;
             if (c.Class != "Static")
             {
                 // The application draws the border of a text field around it.

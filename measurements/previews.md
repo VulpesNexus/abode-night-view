@@ -24,6 +24,15 @@ What the reader gets is a copy of what the screen shows in that place, and that 
 
 So a look that comes too early is a look at the screen, and it changes what is on the screen until the application paints. The program has to wait for that, however long it takes, after a dialog has appeared and after each change of its size. `GetUpdateRect` says whether there is something left to paint, without a message to the application. Asked every 2 ms, from another process, about a stand-in whose program took no message for 900 ms, it answered at once each time: *to be painted* until 916 ms, and *painted* from 919 ms on (Windows 11).
 
+**Whatever is never painted keeps that copy.** A stand-in had three child windows for which nobody painted anything, one of them drawn by Direct3D (a flip-model swap chain). It lay over a white page, and a red window lay over the lower half of the three. Its picture was read once before it had been painted, by its own process or by another one, and again 0.6 s after that, when `GetUpdateRect` said that nothing was left to paint:
+
+| | what is read at the three places, on Windows 10 (19045) |
+|---|---|
+| nobody read it before it was painted | black |
+| somebody did, 60 ms after the dialog had appeared, or had been made larger | the page, and below it, the red window, 8 of 8 times |
+
+In *Liquify* in Photoshop 2027, on Windows 11, the lock screen was read at the place of the window that the graphics card draws; who had touched it first is not known. With the places left out, by a clip region or by separate copies around them, not one pixel there was written, in all of 48 copies. The program makes separate copies. (Measured with programs of their own, which are not in the repository. The audit has the same case, with a page over the place, which the program would take for a preview.)
+
 ### An overlay outlives its owner
 
 Windows is documented to destroy a window's owned windows together with it. For an owned window that belongs to another process, that is not what happens:

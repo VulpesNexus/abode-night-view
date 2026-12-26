@@ -24,7 +24,14 @@
 //      not looked at until its application has painted it, however long that takes
 //      (PreviewWatch.IsToBePainted), and should the controls of a new one not be in
 //      the picture then, nothing is searched for in it (PreviewFinder.Find). What lies
-//      beyond the edge of the display reads as black, and the finder is told so.
+//      beyond the edge of the display reads as black, and the finder is told so;
+//    * without the windows in it that nobody knows to be painted. The graphics card can
+//      draw one past the picture of the dialog, as it does in Liquify, and what Windows
+//      hands out in its place is what the screen shows there: on Windows 11, that was
+//      the lock screen. Only the controls of Windows are known, and the classes that the
+//      adapter of the product names. The places of all others are left out of the copy,
+//      so that no pixel of them is asked for, and a dialog that they fill for the most
+//      part is not looked at (PreviewWatch.WhyNot).
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
 //  and then it is overwritten with zeros, along with everything that the search has
@@ -40,6 +47,7 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -68,14 +76,90 @@ internal static class DialogPicture
     private const uint SRCCOPY = 0x00CC0020, BLACKNESS = 0x00000042;
 
     /// <summary>
+    /// The windows in a dialog that can be seen, relative to its client area: the controls,
+    /// which Windows draws, and those that are left out of the picture. What the
+    /// application is known to paint is neither, and nor is an outline.
+    /// </summary>
+    public static List<DialogControl> WindowsIn(IntPtr dialog, Native.RECT client, AdobeTarget product)
+    {
+        int large = PreviewFinder.SmallSide * (int)Native.DpiOf(dialog) / 96;
+        var list = new List<DialogControl>();
+        foreach (IntPtr h in Native.Descendants(dialog))
+        {
+            if (!Native.IsWindowVisible(h)) continue;
+            var c = new DialogControl { Class = Native.ClassOf(h), Rect = Native.RectOf(h) };
+            uint type = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64() & 0x1F;
+            switch (c.Class.ToLowerInvariant())
+            {
+                case "button":
+                    if ((type & 0xF) == 7) continue;                             // BS_GROUPBOX
+                    break;
+                case "static":
+                    if (type >= 7 && type <= 9 || type == 0x12) continue;        // SS_BLACKFRAME to SS_WHITEFRAME, SS_ETCHEDFRAME
+                    // One this large is there to show something. The document in Photoshop's
+                    // own window is in a static, too, and the graphics card draws it.
+                    c.LeftOut = c.Rect.W >= large && c.Rect.H >= large;
+                    break;
+                case "edit": case "combobox": case "comboboxex32": case "scrollbar": case "listbox":
+                case "syslistview32": case "systreeview32": case "msctls_trackbar32": case "msctls_updown32":
+                case "msctls_progress32": case "richedit20w": case "richedit50w": case "syslink":
+                    break;
+                default:
+                    if (Array.IndexOf(product.PaintedClasses, c.Class) >= 0) continue;
+                    c.LeftOut = true;
+                    break;
+            }
+            c.Rect.Left -= client.Left; c.Rect.Right -= client.Left; c.Rect.Top -= client.Top; c.Rect.Bottom -= client.Top;
+            list.Add(c);
+        }
+        return list;
+    }
+
+    /// <summary>A client area without these places, in pieces that do not overlap.</summary>
+    public static List<Native.RECT> Around(int w, int h, IList<Native.RECT> places)
+    {
+        var rows = new List<int> { 0, h };
+        foreach (Native.RECT r in places) foreach (int y in new[] { r.Top, r.Bottom }) rows.Add(Math.Max(0, Math.Min(h, y)));
+        rows.Sort();
+        var pieces = new List<Native.RECT>();
+        for (int i = 1; i < rows.Count; i++)
+        {
+            int top = rows[i - 1], bottom = rows[i], x = 0;
+            var across = new List<Native.RECT>();
+            foreach (Native.RECT r in places) if (!r.IsEmpty && r.Top < bottom && r.Bottom > top) across.Add(r);
+            across.Sort((a, b) => a.Left.CompareTo(b.Left));
+            across.Add(new Native.RECT { Left = w, Right = w });
+            foreach (Native.RECT r in across)
+            {
+                var piece = new Native.RECT { Left = x, Top = top, Right = Math.Min(w, r.Left), Bottom = bottom };
+                if (!piece.IsEmpty) pieces.Add(piece);
+                x = Math.Max(x, r.Right);
+            }
+        }
+        return pieces;
+    }
+
+    /// <summary>Does the dialog still have this size, and is every window in it that is to be
+    /// left out at one of these places?</summary>
+    private static bool IsAsBefore(IntPtr dialog, AdobeTarget product, int w, int h, List<Native.RECT> leftOut)
+    {
+        Native.RECT client = Native.ClientRectOnScreen(dialog);
+        return client.W == w && client.H == h &&
+               PreviewFinder.InPicture(WindowsIn(dialog, client, product), w, h)
+                            .TrueForAll(c => !c.LeftOut || leftOut.Exists(r => r.Same(c.Rect)));
+    }
+
+    /// <summary>
     /// Copy the client area of a dialog into <paramref name="px"/>, 0x..RRGGBB row
     /// by row. The caller clears that when it is done.
     /// </summary>
     /// <param name="process">The process the dialog belongs to. Window handles are
     /// used again, so a dialog that has just closed must not become a look at some
     /// other window.</param>
+    /// <param name="leftOut">The places that are not to be read, as
+    /// <see cref="WindowsIn"/> has found them. They are black in the result.</param>
     /// <returns>Null, or why it could not be read.</returns>
-    public static string Read(IntPtr dialog, uint process, int w, int h, int[] px)
+    public static string Read(IntPtr dialog, uint process, AdobeTarget product, int w, int h, List<Native.RECT> leftOut, int[] px)
     {
         // The thread that owns the overlays must not wait for this: the application
         // would wait for that thread. It is the one with a message loop.
@@ -85,6 +169,7 @@ internal static class DialogPicture
         if (dialog == IntPtr.Zero) return "no window";
         uint now;
         if (Native.GetWindowThreadProcessId(dialog, out now) == 0 || now != process) return "closed meanwhile";
+        if (!IsAsBefore(dialog, product, w, h, leftOut)) return "its windows have just changed";
 
         IntPtr from = GetDC(dialog);
         if (from == IntPtr.Zero) return "closed meanwhile";
@@ -97,10 +182,14 @@ internal static class DialogPicture
             bitmap = CreateDIBSection(to, ref head, 0, out bits, IntPtr.Zero, 0);
             if (bitmap == IntPtr.Zero) return "no memory for a picture of this size";
             was = SelectObject(to, bitmap);
-            if (!BitBlt(to, 0, 0, w, h, from, 0, 0, SRCCOPY))
-                return "Windows did not give its picture, error " +
-                       Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+            foreach (Native.RECT r in Around(w, h, leftOut))
+                if (!BitBlt(to, r.Left, r.Top, r.W, r.H, from, r.Left, r.Top, SRCCOPY))
+                    return "Windows did not give its picture, error " +
+                           Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
             GdiFlush();
+            // If another window has appeared in it meanwhile, its place may have been read. It
+            // goes no further than here, where it is overwritten below.
+            if (!IsAsBefore(dialog, product, w, h, leftOut)) return "its windows have just changed";
             Marshal.Copy(bits, px, 0, w * h);
             return null;
         }

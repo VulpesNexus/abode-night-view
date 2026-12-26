@@ -38,6 +38,10 @@ internal struct DialogControl
     public Native.RECT Rect;
     public string Class;
     public bool ScrollBar { get { return "ScrollBar".Equals(Class, StringComparison.OrdinalIgnoreCase); } }
+
+    /// <summary>Not a control, but a window that nobody knows to be painted. Its place is left
+    /// out of the picture, and holds nothing. See DialogPicture.</summary>
+    public bool LeftOut;
 }
 
 /// <summary>What a solid rectangle in a dialog was taken for. Only Picture is
@@ -272,12 +276,13 @@ internal static class PreviewFinder
         // to the moment it draws itself: another picture, on another background. The
         // controls tell. Once nearly all of them can be seen where they are, and at
         // least half of them on the background, the rest is the dialog's own as well.
-        // Not the scroll bars: they stand between two things. And on paper white, none of
-        // it counts: that is a page under the dialog, and no interface is as light.
+        // Not the scroll bars: they stand between two things. Nor what has been left out of
+        // the picture. And on paper white, none of it counts: that is a page under the
+        // dialog, and no interface is as light.
         int asked = 0, onIt = 0;
         foreach (var c in controls)
         {
-            if (c.ScrollBar || onDisplay != null && !IsOn(onDisplay, c.Rect.Left, c.Rect.Top, c.Rect.Right, c.Rect.Bottom)) continue;
+            if (c.ScrollBar || c.LeftOut || onDisplay != null && !IsOn(onDisplay, c.Rect.Left, c.Rect.Top, c.Rect.Right, c.Rect.Bottom)) continue;
             asked++;
             int around;
             if (!IsDrawn(px, w, h, taken, c.Rect, k, notes.Colors, out around)) continue;
@@ -845,6 +850,18 @@ internal static class PreviewFinder
             lines++; last = i;
         }
         return lines;
+    }
+
+    /// <summary>Is there a view of a picture among these windows: a scroll bar, and a second
+    /// one under it that ends where the first one begins?</summary>
+    public static bool HasView(IList<DialogControl> controls, int dpi)
+    {
+        foreach (var side in controls)
+        {
+            Native.RECT v = side.Rect, box = new Native.RECT { Left = v.Left - 1, Top = v.Top, Right = v.Left, Bottom = v.Bottom };
+            if (side.ScrollBar && IsView(ref box, int.MaxValue, int.MaxValue, controls, Math.Max(1.0, dpi / 96.0))) return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -99,6 +99,7 @@ internal static class HarnessNative
     public static extern IntPtr CallWindowProcW(IntPtr was, IntPtr h, uint msg, IntPtr wp, IntPtr lp);
     [DllImport("gdi32.dll")] public static extern int SetDIBitsToDevice(IntPtr dc, int x, int y, uint w, uint h,
         int fromX, int fromY, uint first, uint lines, int[] bits, int[] head, uint usage);
+    [DllImport("gdi32.dll")] public static extern int ExcludeClipRect(IntPtr dc, int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateSolidBrush(int color);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -171,7 +172,8 @@ internal sealed class SyntheticApp : IDisposable
         foreach (string name in new[] { FrameClass, InnerClass, PopupClass, AuditTarget.TargetClass,
                                         "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document",
                                         StandInDialog.DialogClass, StandInDialog.ViewClass,
-                                        "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" })
+                                        "StandardMultiplugin_WindowClass", "PSFilter_WindowClass",
+                                        "Liquify_D3D12Window", "CRProxyPane", "CRHistogram" })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -651,6 +653,13 @@ internal sealed class StandInDialog : IDisposable
     {
         Picture p = _instead ?? _face;
         if (window != View || p == null) return;
+        foreach (var c in _layout.Controls)
+        {
+            // Nobody paints a window that the graphics card draws.
+            if (!c.LeftOut || c.Rect.Same(_layout.Preview)) continue;
+            Native.RECT r = MadeUpDialog.Scaled(c.Rect, _k);
+            HarnessNative.ExcludeClipRect(dc, r.Left, r.Top, r.Right, r.Bottom);
+        }
         var head = new int[10];                   // a BITMAPINFOHEADER: 32 bits, the top row first
         head[0] = 40; head[1] = p.W; head[2] = -p.H; head[3] = 1 | 32 << 16;
         HarnessNative.SetDIBitsToDevice(dc, 0, 0, (uint)p.W, (uint)p.H, 0, 0, 0, (uint)p.H, p.Px, head, 0);
@@ -708,7 +717,18 @@ internal sealed class StandInDialog : IDisposable
         System.Threading.Thread.Sleep(ms);
     }
 
-    /// <summary>The same when it becomes wider.</summary>
+    /// <summary>Show it, and let somebody touch its picture before it is painted. That is when
+    /// Windows fills it with a copy of what the screen shows there, and wherever the
+    /// application paints nothing, the copy stays.</summary>
+    public void ShowTouched(Action<IntPtr> touch)
+    {
+        SyntheticApp.Reveal(Handle);
+        System.Threading.Thread.Sleep(60);
+        touch(Handle);
+        HarnessNative.UpdateWindow(View);
+    }
+
+    /// <summary>Become wider, and paint that later.</summary>
     internal void GrowAndPaintLater(int by, int ms)
     {
         Native.RECT outer = Native.RectOf(Handle);

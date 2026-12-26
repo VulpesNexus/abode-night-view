@@ -352,6 +352,14 @@ $finder = [IO.File]::ReadAllText((Join-Path $root 'src\Previews.cs'))
 if ($picture -cnotmatch '= GetDC\(dialog\);' -or $picture -cmatch 'GetDC\((?!dialog\)|IntPtr h\))') {
     throw "DialogPicture.cs reads something else than the dialog it is given"
 }
+# Not a pixel of a window in it that is not known to be painted: Windows can hand out what
+# the screen shows there. The copy goes around those, and is given up if another one has
+# appeared before or after it.
+if ($picture -cnotmatch 'foreach \(Native\.RECT r in Around\(w, h, leftOut\)\)\s+if \(!BitBlt\(to, r\.Left, r\.Top, r\.W, r\.H, from, r\.Left, r\.Top, SRCCOPY\)\)' -or
+    [regex]::Matches($picture, 'SRCCOPY\)').Count -ne 1 -or
+    [regex]::Matches($picture, 'if \(!IsAsBefore\(dialog, product, w, h, leftOut\)\) return ').Count -ne 2) {
+    throw "DialogPicture.cs copies places in a dialog that are not known to be painted"
+}
 if ($picture -cnotmatch 'BitBlt\(to, 0, 0, w, h, IntPtr\.Zero, 0, 0, BLACKNESS\);' -or
     $watch -cnotmatch 'finally \{ Array\.Clear\(px, 0, w \* height\); \}' -or
     $finder -cnotmatch 'finally \{ notes\.Overwrite\(\); \}') {

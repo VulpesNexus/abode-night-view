@@ -301,6 +301,6 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
                            edges 100/100/100/100, inside 99, paper 46, colored 0, one color 52, four 56, ...
 ```
 
-Each rectangle in it was large enough to be asked about. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.
+A line `left out: not known to be painted` names a window in the dialog whose place is not looked at, and `NOT SEARCHED` says why a dialog as a whole was not. Each other rectangle was large enough to be asked about. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.
 
 If the dialog is not in the list, look at the end of it for a line like `Photoshop SomeClass with a title bar, 656x413: not a dialog this build knows`. Those are the other windows that Photoshop has open at that moment, so leave the dialog open while the report is written. Many of them are panels.

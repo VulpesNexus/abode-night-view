@@ -80,6 +80,7 @@ internal sealed class PreviewWatch : IDisposable
         public Native.RECT Client;
         public List<DialogControl> Controls;
         public int Dpi;
+        public string Alone;            // what it is, if it is left alone on purpose
 
         public int DueAt;               // the next look
 
@@ -102,6 +103,7 @@ internal sealed class PreviewWatch : IDisposable
         public DateTime Last;
         public PreviewReading Found;
         public List<Native.RECT> Covered = new List<Native.RECT>();
+        public List<DialogControl> LeftOut = new List<DialogControl>();
     }
 
     private readonly Action _changed;
@@ -277,18 +279,11 @@ internal sealed class PreviewWatch : IDisposable
         Native.RECT client = Native.ClientRectOnScreen(h);
         if (client.IsEmpty) return false;
         int dpi = (int)Native.DpiOf(h);
-        var controls = new List<DialogControl>();
-        foreach (IntPtr c in Native.Descendants(h))
-        {
-            if (!Native.IsWindowVisible(c)) continue;
-            string cls = Native.ClassOf(c);
-            Native.RECT r = Native.RectOf(c);
-            if (!IsControl(c, cls, r, dpi)) continue;
-            r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
-            controls.Add(new DialogControl { Rect = r, Class = cls });
-        }
+        List<DialogControl> controls = DialogPicture.WindowsIn(h, client, d.Track.Adapter);
         // Moved in the meantime: the rectangles do not belong together.
         if (!Native.ClientRectOnScreen(h).Same(client)) { d.Touched = true; return false; }
+        d.Alone = null;
+        foreach (IntPtr c in Native.Descendants(h)) d.Alone = d.Alone ?? d.Track.Adapter.LeftAlone(Native.ClassOf(c));
 
         controls = PreviewFinder.InPicture(controls, client.W, client.H);
         List<string> parts = controls.ConvertAll(c => c.Class + " " + c.Rect);
@@ -302,31 +297,25 @@ internal sealed class PreviewWatch : IDisposable
         bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
         if (d.Note == null) d.Note = NoteFor(shape);
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
-        d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi; d.Note.Controls = controls.Count;
+        d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi;
+        d.Note.LeftOut = controls.FindAll(c => c.LeftOut);
+        d.Note.Controls = controls.Count - d.Note.LeftOut.Count;
         return other;
     }
 
-    /// <summary>
-    /// Is this window one of Windows' own controls? What such a one shows is not a
-    /// preview. The exceptions are not really controls: the outline of a group, and
-    /// a static text so large that something is painted on it.
-    /// </summary>
-    private static bool IsControl(IntPtr h, string cls, Native.RECT r, int dpi)
+    /// <summary>Why this dialog is not looked at as it is now, or null.</summary>
+    private static string WhyNot(OpenDialog d)
     {
-        uint type = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64() & 0x1F;
-        switch (cls.ToLowerInvariant())
-        {
-            case "button": return (type & 0xF) != 7;                       // BS_GROUPBOX
-            case "static":
-                int large = PreviewFinder.SmallSide * dpi / 96;
-                return !(type >= 7 && type <= 9 || type == 0x12) &&        // SS_BLACKFRAME to SS_WHITEFRAME, SS_ETCHEDFRAME
-                       !(r.W >= large && r.H >= large);
-            case "edit": case "combobox": case "comboboxex32": case "scrollbar": case "listbox":
-            case "syslistview32": case "systreeview32": case "msctls_trackbar32": case "msctls_updown32":
-            case "msctls_progress32": case "richedit20w": case "richedit50w": case "syslink":
-                return true;
-        }
-        return false;
+        if (d.Alone != null) return d.Alone + ", which is left alone on purpose";
+        if (d.Track.Adapter.HasOnlyViews(d.Class) && !PreviewFinder.HasView(d.Controls, d.Dpi))
+            return "no view with two scroll bars in it, and nothing else is looked for";
+        long all = (long)d.Client.W * d.Client.H, leftOut = 0;
+        foreach (var c in d.Controls)
+            if (c.LeftOut) leftOut += (long)(Math.Min(d.Client.W, c.Rect.Right) - Math.Max(0, c.Rect.Left)) *
+                                      (Math.Min(d.Client.H, c.Rect.Bottom) - Math.Max(0, c.Rect.Top));
+        return 2 * leftOut > all ? "most of it is a window that is not known to be painted"
+             : Native.IsStretched(d.Track.Frame) ? "scaled by Windows, so that its picture has another size"
+             : all > MostPixels ? "too large for a dialog" : null;
     }
 
     /// <summary>
@@ -342,9 +331,20 @@ internal sealed class PreviewWatch : IDisposable
         if (d.Controls == null || _looking) return changed;
 
         IntPtr h = d.Track.Frame;
+        string cannot = WhyNot(d);
+        if (cannot != null)
+        {
+            string before = Signature(d.Covers);
+            d.Note.Found = new PreviewReading { Failure = cannot };
+            d.Note.Last = DateTime.Now;
+            d.Covers.Take(d.Note.Found, now);
+            if (d.Alone != null) d.Covers.Covers.Clear();
+            d.DueAt = unchecked(now + DialogCovers.SeldomMs);
+            return changed || Signature(d.Covers) != before;
+        }
         if (!d.Painted)
         {
-            if (IsToBePainted(h))
+            if (IsToBePainted(d))
             {
                 d.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" };
                 d.Note.Last = DateTime.Now;
@@ -355,22 +355,14 @@ internal sealed class PreviewWatch : IDisposable
         }
         bool isNew = unchecked(now - d.PaintedAt.Value) < DialogCovers.UndrawnMs;
         int w = d.Client.W, height = d.Client.H, dpi = d.Dpi;
-        string cannot = Native.IsStretched(h) ? "scaled by Windows, so that its picture has another size"
-                      : (long)w * height > MostPixels ? "too large for a dialog" : null;
-        if (cannot != null)
-        {
-            d.Note.Found = new PreviewReading { Failure = cannot };
-            d.Note.Last = DateTime.Now;
-            d.DueAt = unchecked(now + DialogCovers.SeldomMs);
-            return changed;
-        }
-
         _looking = true;
         if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];
         int[] px = _px;
         uint pid = d.Track.Pid;
+        AdobeTarget product = d.Track.Adapter;
         string shape = d.Covers.Shape;
         List<DialogControl> controls = d.Controls;
+        List<Native.RECT> leftOut = d.Note.LeftOut.ConvertAll(c => c.Rect);
         List<Native.RECT> onDisplay = OnDisplay(d.Client);
         d.PartlyAway = onDisplay != null;
         ThreadPool.QueueUserWorkItem(delegate
@@ -379,7 +371,7 @@ internal sealed class PreviewWatch : IDisposable
             PreviewReading found;
             try
             {
-                string failure = DialogPicture.Read(h, pid, w, height, px);
+                string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, px);
                 found = failure != null ? new PreviewReading { Failure = failure }
                                         : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay);
             }
@@ -401,12 +393,21 @@ internal sealed class PreviewWatch : IDisposable
     /// Whoever touches the picture of such a window first makes Windows fill what has
     /// not been painted with a copy of what the screen shows in its place, and that can
     /// be the window of any other program, under the dialog or over it.
+    ///
+    /// Not asked about what is left out of the picture: a window that the graphics card
+    /// draws may never say that it has been painted.
     /// </summary>
-    private static bool IsToBePainted(IntPtr dialog)
+    private static bool IsToBePainted(OpenDialog d)
     {
+        IntPtr dialog = d.Track.Frame;
         if (Native.GetUpdateRect(dialog, IntPtr.Zero, false)) return true;
         foreach (IntPtr h in Native.Descendants(dialog))
-            if (Native.IsWindowVisible(h) && Native.GetUpdateRect(h, IntPtr.Zero, false)) return true;
+        {
+            if (!Native.IsWindowVisible(h) || !Native.GetUpdateRect(h, IntPtr.Zero, false)) continue;
+            Native.RECT r = Native.RectOf(h);
+            r.Left -= d.Client.Left; r.Right -= d.Client.Left; r.Top -= d.Client.Top; r.Bottom -= d.Client.Top;
+            if (!d.Note.LeftOut.Exists(c => c.Rect.Same(r))) return true;
+        }
         return false;
     }
 
@@ -515,9 +516,11 @@ internal sealed class PreviewWatch : IDisposable
             string dialog = string.Format(CultureInfo.InvariantCulture, "      {0} {1} {2}x{3}, dpi {4}, {5}",
                 n.Product, n.Class, n.W, n.H, n.Dpi, Wording.Count(n.Controls, "visible control", "visible controls"));
             if (n.Found == null) { sb.AppendLine(dialog + "; not looked at yet, or closed before that"); continue; }
-            sb.AppendLine(dialog + string.Format(CultureInfo.InvariantCulture, "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}",
-                Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last));
-            sb.AppendLine(n.Found.BackgroundShare == 0 ? "        background unknown" : string.Format(
+            sb.AppendLine(dialog + (n.Looks == 0 ? "; never looked at" : string.Format(CultureInfo.InvariantCulture,
+                "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}", Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last)));
+            foreach (var c in n.LeftOut)
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} left out: not known to be painted, a {1}", c.Rect, c.Class));
+            if (n.Found.BackgroundShare > 0) sb.AppendLine(string.Format(
                 CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} seen",
                 n.Found.Background >> 16, n.Found.Background >> 8 & 255, n.Found.Background & 255, n.Found.BackgroundShare,
                 Wording.Count(n.Found.ControlsSeen, "control", "controls")));

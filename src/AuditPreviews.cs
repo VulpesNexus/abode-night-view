@@ -84,6 +84,7 @@ internal static partial class Audit
             Covering(app, page);
             Leaving(app, where, bare);
             NotDrawnYet(app);
+            NotPainted(app);
             BusyPrograms(app);
             OtherWindows(app);
             OtherDialogs(app);
@@ -346,6 +347,105 @@ internal static partial class Audit
                   t < 0 ? "want " + d.Preview + ", have " + AllRects() : Ms(t));
         }
         Pump(400);
+    }
+
+    /// <summary>
+    /// A window in a dialog that its application does not paint, such as the one in Liquify,
+    /// which the graphics card draws. Somebody has touched the picture of the dialog before it
+    /// was painted, while a window of another program lay over that place. From then on,
+    /// Windows hands out a copy of that window with the picture, and nothing says so.
+    /// </summary>
+    static void NotPainted(SyntheticApp app)
+    {
+        var layout = MadeUpDialog.WithAWindow();
+        double k = Native.DpiOf(app.Frame) / 96.0;
+        using (var d = new StandInDialog(app.Frame, layout, 50, null, 260, 200))
+        {
+            Native.RECT c = Native.ClientRectOnScreen(d.Handle), hole = MadeUpDialog.Scaled(layout.Controls[0].Rect, k);
+            using (Form over = PictureWindow(Picture.Manga(hole.W, hole.H), c.Left + hole.Left, c.Top + hole.Top))
+            {
+                over.Show();
+                Pump(400);
+                d.ShowTouched(h => PictureOf(h));
+                Pump(300);
+            }
+            var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+            Pump(1500, none);
+            Picture all = PictureOf(d.Handle);
+            List<DialogControl> windows = layout.ControlsAt(k);
+            PreviewReading r = PreviewFinder.Find((int[])all.Px.Clone(), all.W, all.H, windows.FindAll(x => !x.LeftOut), (int)(96 * k), false);
+            Check(r.Candidates.Exists(x => x.Kind == PreviewKind.Picture && x.Rect.Same(hole)) && !Native.GetUpdateRect(d.Handle, IntPtr.Zero, false),
+                  "precondition: Windows hands out a window that lay over a dialog as a part of its picture, and calls the dialog painted",
+                  r.Failure ?? Wording.Count(r.Candidates.Count, "candidate", "candidates"));
+            Check(none.Missed == 0, "but the place of a window that is not known to be painted is left out", none.ToString());
+
+            // The same, from inside. As if it had only just appeared, the second time.
+            for (int i = 0; i < 2; i++)
+            {
+                var px = new int[all.W * all.H];
+                string failure = null;
+                var places = i == 0 ? new List<Native.RECT> { hole } : new List<Native.RECT>();
+                var reader = new System.Threading.Thread(delegate()
+                { failure = DialogPicture.Read(d.Handle, (uint)Process.GetCurrentProcess().Id, new PhotoshopTarget(), all.W, all.H, places, px); });
+                reader.Start();
+                reader.Join();
+                int inside = 0, other = 0;
+                for (int y = 0; y < all.H; y++)
+                    for (int x = 0; x < all.W; x++)
+                    {
+                        int p = px[y * all.W + x] & 0xFFFFFF;
+                        if (x >= hole.Left && x < hole.Right && y >= hole.Top && y < hole.Bottom) { if (p != 0) inside++; }
+                        else if (p != (all.Px[y * all.W + x] & 0xFFFFFF)) other++;
+                    }
+                if (i == 0) Check(failure == null && inside == 0 && other == 0, "no pixel of it is copied, and all others are",
+                                  failure ?? inside + " and " + other);
+                else Check(failure != null && Array.TrueForAll(px, p => p == 0), "and nothing at all when such a window has just appeared", failure);
+            }
+        }
+        Pump(300);
+
+        foreach (bool bars in new[] { false, true })
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.CameraRaw(bars), 50, Picture.Manga(1200, 800), 80, 70))
+            {
+                d.Show();
+                var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+                Pump(1500, none);
+                Check(none.Missed == 0 && Covers(app.CanvasRect(0)), "Camera Raw is left alone" + (bars ? ", also if it had two scroll bars" : ""), none.ToString());
+                _cameraRaw = Native.ClientRectOnScreen(d.Handle);
+            }
+        Pump(300);
+    }
+
+    static Native.RECT _cameraRaw;
+
+    /// <summary>What Windows hands out as the picture of a window: all of it.</summary>
+    static Picture PictureOf(IntPtr window)
+    {
+        Native.RECT c = Native.ClientRectOnScreen(window);
+        var p = new Picture(c.W, c.H, 0);
+        using (var b = new Bitmap(c.W, c.H, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(b))
+            {
+                IntPtr from = GetDC(window), to = g.GetHdc();
+                BitBlt(to, 0, 0, c.W, c.H, from, 0, 0, 0x00CC0020);
+                g.ReleaseHdc(to); ReleaseDC(window, from);
+            }
+            Array.Copy(Pixels(b), p.Px, p.Px.Length);
+        }
+        return p;
+    }
+
+    /// <summary>A window on top of all others with this picture in it.</summary>
+    static Form PictureWindow(Picture p, int x, int y)
+    {
+        var b = new Bitmap(p.W, p.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        var data = b.LockBits(new Rectangle(0, 0, p.W, p.H), System.Drawing.Imaging.ImageLockMode.WriteOnly, b.PixelFormat);
+        Marshal.Copy(p.Px, 0, data.Scan0, p.Px.Length);
+        b.UnlockBits(data);
+        Form f = RedWindow(x, y, p.W, p.H);
+        f.BackgroundImage = b;
+        return f;
     }
 
     /// <summary>A dialog of a program that is killed while it is open, and of one
@@ -698,8 +798,13 @@ internal static partial class Audit
             Check(line.Contains("DIMMED"), "it says where the preview is and that it is dimmed", line);
             Check(report.Contains("like the field in the Color Picker") && report.Contains("a scroll bar at its edge"),
                   "and why other parts of dialogs are not", Line(report, "like the field in the Color Picker"));
+            Check(report.Contains("left out: not known to be painted, a Liquify_D3D12Window"),
+                  "what is left out of the picture of a dialog", Line(report, "left out"));
+            string raw = Line(report, " " + _cameraRaw.W + "x" + _cameraRaw.H + ",");
+            Check(raw.Contains("never looked at") && report.Contains("Camera Raw, which is left alone on purpose"),
+                  "and that Camera Raw is left alone", raw);
             Check(report.IndexOf(StandInDialog.Secret, StringComparison.OrdinalIgnoreCase) < 0,
-                  "but no title and no text of a control", null);
+                  "but no title and no text of a control is in it", null);
             foreach (string l in Section(report)) Say("      " + l);
 
             // Only the report can say that nothing is looked at while the program is
