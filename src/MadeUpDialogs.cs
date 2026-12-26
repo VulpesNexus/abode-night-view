@@ -143,6 +143,31 @@ internal sealed class Picture
 
     public static Picture Blank(int w, int h) { return new Picture(w, h, Gray(255)); }
 
+    /// <summary>The same with a figure over the squares that has many colors, so that the lines
+    /// between the squares do not go all the way.</summary>
+    public static Picture FigureOnTransparent(int w, int h, int side)
+    {
+        Picture p = Transparent(w, h, side);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                double dx = (x - w * 0.5) / (w * 0.19), dy = (y - h * 0.5) / (h * 0.19);
+                if (dx * dx * dx * dx + dy * dy * dy * dy < 1) p.Px[y * w + x] = Mix(0xD87040, 0x204070, y / 5 * 5.0 / h);
+            }
+        return p;
+    }
+
+    /// <summary>A page in the middle of a dark area, with the zoom under it.</summary>
+    /// <param name="share">How high it is, as a part of the area.</param>
+    public static Picture OnADarkArea(int w, int h, double share)
+    {
+        var p = new Picture(w, h, Gray(25));
+        int high = (int)(h * share), wide = Math.Min(w * 9 / 10, high * 12 / 17);
+        p.Put(Manga(wide, high), (w - wide) / 2, (h - high) / 2);
+        p.Text(w / 2 - 20, h - 26, 40, 14, Gray(214), new Random(3));
+        return p;
+    }
+
     /// <summary>The page with two of its panel borders blurred until they have the very
     /// color of the dialog, from edge to edge.</summary>
     public static Picture BordersInTheDialogsColor(int w, int h, int color)
@@ -505,9 +530,10 @@ internal sealed class MadeUpDialog
     public readonly bool Resizable;
     public readonly List<MadeUpControl> Controls = new List<MadeUpControl>();
 
-    /// <summary>The window class. The controls of a PSFloatC are in a view that fills it;
-    /// those of the others are its own children.</summary>
+    /// <summary>The window class. The controls of a PSFloatC, and of a standard dialog, are in
+    /// a window that fills it; those of the others are its own children.</summary>
     public string Class = "PSFloatC";
+    public const string StandardDialog = "#32770";
 
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
@@ -1074,6 +1100,86 @@ internal sealed class MadeUpDialog
         return new MadeUpDialog("a dialog with a window of its own", 321, 311, false,
             "Liquify_D3D12Window 10 10 208 208; Static 79 226 70 14; Static 10 256 53 14; Edit 70 256 50 15; Static 131 256 35 14;" +
             "Button 233 10 78 26; Button 233 44 78 26; Button 233 78 78 18");
+    }
+
+    /// <summary>Save for Web, with a frame around the picture and a table of the colors in it.
+    /// Only the text fields are windows, and the picture is dimmed with its frame.</summary>
+    /// <param name="table">The colors, 256 at most.</param>
+    public static MadeUpDialog SaveForWeb(int w = 1119, int h = 842, IList<int> table = null)
+    {
+        Func<string, int, int, int, int, string> at = (cls, x, y, wide, high) => cls + " " + x + " " + y + " " + wide + " " + high + ";";
+        return new MadeUpDialog("Save for Web", w, h, true,
+            at("Edit", w - 139, 661, 120, 16) + at("Edit", w - 303, 693, 58, 16) + at("Edit", w - 303, 661, 58, 16) + at("Edit", w - 101, 239, 53, 16) +
+            at("Edit", w - 101, 207, 53, 16) + at("Edit", w - 101, 175, 53, 16) + at("Edit", w - 101, 111, 53, 16) + at("Edit", w - 101, 79, 55, 16) +
+            at("Edit", 57, h - 64, 46, 16))
+        {
+            Class = StandardDialog, Preview = Rect(51, 45, w - 395, h - 180),
+            Drawn = (p, theme, k) =>
+            {
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                var any = new Random(8);
+                int ink = Picture.Gray(theme < 128 ? 214 : 30), field = Picture.Gray(theme < 128 ? theme - 9 : 255);
+                p.Fill(s(49), s(43), s(w - 391), s(h - 121), 0x0F64D2);                                   // the frame is around the lines under the picture as well
+                p.Fill(s(49) + 1, s(43) + 1, s(w - 391) - 2, s(h - 121) - 2, Picture.Gray(theme < 128 ? theme - 12 : theme - 40));
+                p.Fill(s(49) + 2, s(43) + 2, s(w - 391) - 4, s(h - 121) - 4, Picture.Gray(theme));
+                for (int i = 0; i < 2; i++) p.Text(s(56), s(h - 128 + 15 * i), s(40), s(12), ink, any);
+                for (int i = 0; i < 4; i++) p.Text(s(58 + 60 * i), s(16), s(40), s(12), ink, any);
+                for (int i = 0; i < 4; i++) p.Fill(s(14), s(18 + 26 * i), s(20), s(14), Picture.Gray(theme < 128 ? 190 : 60));
+                for (int i = 0; i < 5; i++)
+                {
+                    p.Fill(s(w - 334), s(76 + 32 * i), s(150), s(22), field);
+                    p.Text(s(w - 324), s(80 + 32 * i), s(90), s(14), ink, any);
+                }
+                p.Fill(s(w - 34), s(143), s(14), s(14), Picture.Gray(255));                                // the color behind transparent places
+                if (table != null) p.Outline(s(w - 273), s(400), s(194), s(12 * ((table.Count + 15) / 16) + 2), Picture.Gray(theme < 128 ? theme + 39 : theme - 60));
+                for (int i = 0; table != null && i < table.Count; i++)
+                {
+                    int x = s(w - 272) + s(12) * (i % 16), y = s(401) + s(12) * (i / 16);
+                    if (y + s(11) >= p.H) continue;
+                    p.Fill(x, y, s(12) - 1, s(12) - 1, table[i]);
+                    if (i % 7 != 3) continue;                                                                // it is a web color, or locked
+                    p.Fill(x + s(4), y + s(5), s(3), s(1), Picture.Gray(255));
+                    p.Fill(x + s(5), y + s(4), s(1), s(3), Picture.Gray(255));
+                }
+                for (int i = 0; i < 3; i++) p.Outline(s(w - 312 + 108 * i), s(h - 37), s(100), s(24), ink);
+            },
+        };
+    }
+
+    /// <summary>Export As, whose picture is a page in the middle of a dark area with the zoom
+    /// under it. The two tabs over it begin with a line that touches the area.</summary>
+    public static MadeUpDialog ExportAs(int w = 1200, int h = 860)
+    {
+        Func<int, int, int, string> edit = (x, y, wide) => "Edit " + x + " " + y + " " + wide + " 18;";
+        return new MadeUpDialog("Export As", w, h, true, edit(w - 210, 194, 148) + edit(w - 210, 234, 148) + edit(w - 210, 274, 130) +
+            edit(w - 210, 400, 148) + edit(w - 210, 440, 148) + edit(42, 82, 36) + edit(130, 82, 100))
+        {
+            Class = StandardDialog, Preview = Rect(320, 40, w - 640, h - 48),
+            Drawn = (p, theme, k) =>
+            {
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                var any = new Random(6);
+                int ink = Picture.Gray(theme < 128 ? 214 : 30), panel = Picture.Gray(theme < 128 ? theme - 4 : theme - 14),
+                    field = Picture.Gray(theme < 128 ? theme - 8 : 255);
+                foreach (int y in new[] { 24, 166, 372, 522, 624 }) p.Outline(s(w - 312), s(y), s(296), s(y == 166 ? 190 : y == 372 ? 134 : 86), panel);
+                p.Outline(s(8), s(136), s(304), s(h - 144), panel);
+                foreach (var c in new[] { Rect(w - 220, 189, 170, 29), Rect(w - 220, 229, 170, 29), Rect(w - 220, 269, 170, 29), Rect(w - 220, 395, 170, 29),
+                                          Rect(w - 220, 435, 170, 29), Rect(32, 77, 74, 29), Rect(119, 77, 123, 29) })
+                    p.Fill(s(c.Left), s(c.Top), s(c.W), s(c.H), field);
+                for (int i = 0; i < 9; i++) p.Text(s(w - 280), s(50 + 66 * i), s(60), s(14), ink, any);
+                p.Fill(s(9), s(185), s(302), s(64), Picture.Gray(theme < 128 ? theme + 20 : theme - 30));    // the file in the list
+                p.Put(Picture.Manga(s(28), s(40)), s(53), s(197));
+                p.Text(s(99), s(202), s(80), s(14), ink, any);
+                p.Fill(s(320), s(38), s(w - 640), s(2), Picture.Gray(theme < 128 ? theme + 12 : theme - 12));
+            },
+        };
+    }
+
+    /// <summary>The same construction as the two above, but of a fixed size and smaller: Curves
+    /// in Photoshop 2027. With a picture in it that a search would find, as it has not.</summary>
+    public static MadeUpDialog CurvesOf2027()
+    {
+        return new MadeUpDialog("Curves", 704, 450, false, "Edit 78 385 60 16; Edit 288 385 60 16") { Class = StandardDialog, Preview = Rect(78, 97, 270, 270) };
     }
 
     /// <summary>With the picture in a window of its own, which is not painted, between the two

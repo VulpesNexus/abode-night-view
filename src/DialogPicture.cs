@@ -28,10 +28,10 @@
 //    * without the windows in it that nobody knows to be painted. The graphics card can
 //      draw one past the picture of the dialog, as it does in Liquify, and what Windows
 //      hands out in its place is what the screen shows there: on Windows 11, that was
-//      the lock screen. Only the controls of Windows are known, and the classes that the
-//      adapter of the product names. The places of all others are left out of the copy,
-//      so that no pixel of them is asked for, and a dialog that they fill for the most
-//      part is not looked at (PreviewWatch.WhyNot).
+//      the lock screen. Only the controls of Windows are known, and the class that the
+//      adapter of the product names for such a dialog. The places of all others are left
+//      out of the copy, so that no pixel of them is asked for, and a dialog that they
+//      fill for the most part is not looked at (PreviewWatch.WhyNot).
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
 //  and then it is overwritten with zeros, along with everything that the search has
@@ -83,6 +83,7 @@ internal static class DialogPicture
     public static List<DialogControl> WindowsIn(IntPtr dialog, Native.RECT client, AdobeTarget product)
     {
         int large = PreviewFinder.SmallSide * (int)Native.DpiOf(dialog) / 96;
+        string painted = product.PaintedClass(Native.ClassOf(dialog));
         var list = new List<DialogControl>();
         foreach (IntPtr h in Native.Descendants(dialog))
         {
@@ -105,7 +106,7 @@ internal static class DialogPicture
                 case "msctls_progress32": case "richedit20w": case "richedit50w": case "syslink":
                     break;
                 default:
-                    if (Array.IndexOf(product.PaintedClasses, c.Class) >= 0) continue;
+                    if (c.Class == painted) continue;
                     c.LeftOut = true;
                     break;
             }

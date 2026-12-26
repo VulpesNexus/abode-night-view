@@ -179,7 +179,7 @@ internal sealed class SyntheticApp : IDisposable
                                         "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document",
                                         StandInDialog.DialogClass, StandInDialog.ViewClass,
                                         "StandardMultiplugin_WindowClass", "PSFilter_WindowClass",
-                                        "Liquify_D3D12Window", "CRProxyPane", "CRHistogram",
+                                        "Liquify_D3D12Window", "CRProxyPane", "CRHistogram", StandInDialog.PaneClass,
                                         "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView" })
         {
             var wc = new HarnessNative.WNDCLASS
@@ -630,7 +630,7 @@ internal sealed class StandInPanels : IDisposable
 /// </summary>
 internal sealed class StandInDialog : IDisposable
 {
-    public const string DialogClass = "PSFloatC", ViewClass = "PSViewC";
+    public const string DialogClass = "PSFloatC", ViewClass = "PSViewC", PaneClass = "DroverLord - Window Class";
 
     /// <summary>In the title and in every control, to be looked for in the report,
     /// where neither has any business.</summary>
@@ -663,11 +663,11 @@ internal sealed class StandInDialog : IDisposable
         _layout = layout; _theme = theme; _content = content;
         _k = Native.DpiOf(owner) / 96.0;
         IntPtr inst = HarnessNative.GetModuleHandleW(null);
-        bool hasView = layout.Class == DialogClass;
-        Handle = HarnessNative.CreateWindowExW(hasView ? 0x101u : 0u, layout.Class, title,
-            hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
+        bool standard = layout.Class == MadeUpDialog.StandardDialog, hasView = layout.Class == DialogClass || standard;
+        Handle = HarnessNative.CreateWindowExW(standard ? 0x10101u : hasView ? 0x101u : 0u, layout.Class, title,
+            standard ? layout.Resizable ? 0x86CC0084 : 0x86C80084 : hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
             x, y, 300, 200, owner, IntPtr.Zero, inst, IntPtr.Zero);
-        View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, ViewClass, "",
+        View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, standard ? PaneClass : ViewClass, "",
             HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPSIBLINGS,
             0, 0, 10, 10, Handle, IntPtr.Zero, inst, IntPtr.Zero);
         foreach (var c in layout.Controls) Add(c.Class);

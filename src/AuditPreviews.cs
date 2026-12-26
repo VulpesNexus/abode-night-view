@@ -774,7 +774,88 @@ internal static partial class Audit
             Pump(400);
         }
         ByItsPlace(app);
+        StandardDialogs(app);
         OffTheScreen(app);
+    }
+
+    /// <summary>
+    /// Every program has dialogs of the class #32770. Of those in Photoshop, the two with a
+    /// preview are taken, and no other one: not an adjustment, which is built the same way,
+    /// and above all not the file dialog of Windows.
+    /// </summary>
+    static void StandardDialogs(SyntheticApp app)
+    {
+        bool small = Native.DpiOf(app.Frame) > 96;                     // at 150 %, the full size would not fit on the screen
+        var colors = new List<int>();
+        for (int i = 0; i < 256; i++) colors.Add(Picture.RareColor(i));
+        foreach (var layout in new[] { small ? MadeUpDialog.SaveForWeb(860, 610, colors) : MadeUpDialog.SaveForWeb(1119, 842, colors),
+                                       small ? MadeUpDialog.ExportAs(860, 610) : MadeUpDialog.ExportAs() })
+        {
+            Native.RECT r;
+            using (var d = new StandInDialog(app.Frame, layout, 50, null, 120, 30))
+            {
+                Native.RECT p = d.Preview;
+                d.Shows(layout.Name == "Export As" ? Picture.OnADarkArea(p.W, p.H, 0.9) : Picture.Manga(p.W, p.H));
+                d.Show();
+                // A line that touches the picture is covered with it, so by 3 pixels more at most.
+                double t = Until(() => OwnedBy(d.Handle) != IntPtr.Zero, 5000);
+                Pump(700);
+                r = t < 0 ? new Native.RECT() : Native.RectOf(OwnedBy(d.Handle));
+                Check(t >= 0 && t <= 1500 && Overlays().Count == 2 && TargetRegistry.Inside(p, r, 0) && TargetRegistry.Inside(r, p, 3),
+                      layout.Name + ", a standard dialog: its picture is covered, and nothing else in it", "want " + p + ", have " + AllRects() + ", " + Ms(t));
+            }
+            double gone = Until(() => On(r) == IntPtr.Zero, 2000);
+            Check(gone >= 0 && gone <= 100, "and it takes its overlay along", gone < 0 ? AllRects() : Ms(gone));
+            Pump(300);
+        }
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.CurvesOf2027(), 50, Picture.Manga(500, 500), 180, 110))
+        {
+            d.Show();
+            var none = new Watcher(() => Overlays().Count == 1);
+            Pump(1500, none);
+            Check(none.Missed == 0, "an adjustment that is built the same way is left alone", none.ToString());
+        }
+        Pump(300);
+
+        // A real one, with everything Windows puts into it.
+        string folder = Path.Combine(_sandbox, "pictures");
+        Directory.CreateDirectory(folder);
+        for (int i = 0; i < 6; i++) using (var b = new Bitmap(400, 500)) { using (var g = Graphics.FromImage(b)) g.Clear(Color.White); b.Save(Path.Combine(folder, "page " + i + ".png")); }
+        var opener = new System.Threading.Thread(delegate()
+        {
+            using (var files = new OpenFileDialog { InitialDirectory = folder, Filter = "PNG|*.png" }) files.ShowDialog();
+        });
+        opener.SetApartmentState(System.Threading.ApartmentState.STA);
+        opener.Start();
+        IntPtr dialog = IntPtr.Zero;
+        double open = Until(delegate { dialog = FileDialog(); return dialog != IntPtr.Zero; }, 15000);
+        if (open >= 0) Native.SetWindowPos(dialog, IntPtr.Zero, 100, 60, Math.Min(1300, Screen.PrimaryScreen.Bounds.Width - 150), Math.Min(950, Screen.PrimaryScreen.Bounds.Height - 130), Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        var left = new Watcher(() => Overlays().Count == 1);
+        Pump(2500, left);
+        Native.RECT f = Native.RectOf(dialog);
+        uint style = (uint)Native.GetWindowLongPtrW(dialog, Native.GWL_STYLE).ToInt64();
+        Check(open >= 0 && f.W >= 900 && f.H >= 700 && (style & Native.WS_THICKFRAME) != 0, "precondition: a file dialog of Windows is open, large, and can be resized",
+              Native.ClassOf(dialog) + " " + f);
+        Check(left.Missed == 0, "it is left alone", left.ToString());
+        string report = Report(), known = Line(report, "Harness #32770 with a title bar");
+        Native.RECT inner = Native.ClientRectOnScreen(dialog);
+        Check(known.Contains("not a dialog this build knows") && !report.Contains("Harness #32770 " + inner.W + "x" + inner.H), "and never looked at", known);
+        PostMessageW(dialog, HarnessNative.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        Until(() => !opener.IsAlive, 5000);
+        Pump(300);
+    }
+
+    static IntPtr FileDialog()
+    {
+        IntPtr found = IntPtr.Zero;
+        uint mine = (uint)Process.GetCurrentProcess().Id;
+        Native.EnumWindows((h, lp) =>
+        {
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == mine && Native.IsWindowVisible(h) && Native.ClassOf(h) == MadeUpDialog.StandardDialog) found = h;
+            return found == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return found;
     }
 
     /// <summary>
@@ -788,7 +869,7 @@ internal static partial class Audit
         for (int i = 0; i < 6; i++)
         {
             Native.RECT r;
-            using (var d = new StandInDialog(app.Frame, MadeUpDialog.Liquify(1000 + 2 * i, 560), 50, null, 120, 60))
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.Liquify(1120 + 2 * i, 560), 50, null, 40, 60))
             {
                 d.Show();
                 covered.Add(Until(() => On(d) != IntPtr.Zero, 3000));
@@ -1078,12 +1159,17 @@ internal static partial class Audit
         }, 2000) >= 0;
     }
 
-    /// <summary>Open the tray menu, and wait until it is there.</summary>
+    /// <summary>Open the tray menu, and wait until it is there. Another window that comes to
+    /// the front at the same moment closes it again.</summary>
     static IntPtr TrayMenu()
     {
-        ClickTrayIcon();
-        Until(() => OpenMenu() != IntPtr.Zero, 4000);
-        Pump(400);
+        for (int i = 0; i < 3; i++)
+        {
+            ClickTrayIcon();
+            Until(() => OpenMenu() != IntPtr.Zero, 4000);
+            Pump(400);
+            if (OpenMenu() != IntPtr.Zero) break;
+        }
         return OpenMenu();
     }
 

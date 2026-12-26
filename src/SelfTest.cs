@@ -250,6 +250,7 @@ internal static class SelfTest
             Find("a colorful picture after a strong blur", make(), (w, h, theme) => Picture.Blurred(w, h), true);
             Find("a photo with the dialog's own color along its edges", make(),
                  (w, h, theme) => Picture.WallAtTheEdge(w, h, Picture.Gray(theme)), true);
+            Find("a figure on a transparent layer", make(), (w, h, theme) => Picture.FigureOnTransparent(w, h, 12), true, DarkThemes);
             Find("a page in one light tone", make(), (w, h, theme) => new Picture(w, h, Picture.Gray(190)), true, DarkThemes);
             Find("a page with lines of the dialog's own color through it", make(),
                  (w, h, theme) => Picture.BordersInTheDialogsColor(w, h, Picture.Gray(theme)), true);
@@ -257,6 +258,17 @@ internal static class SelfTest
             Find("night with a tiny light patch", make(), (w, h, theme) => Picture.Night(w, h, 0.005), false, says: "Dark");
             Find("nothing but black, as where the graphics card draws", make(), (w, h, theme) => new Picture(w, h, 0), false, says: "Black");
         }
+        // Two whose only windows are text fields, each in a box of its own.
+        var palette = new List<int>();
+        for (int i = 0; i < 256; i++) palette.Add(Picture.Gray(i));
+        var mixed = new List<int>();
+        for (int i = 0; i < 256; i++) mixed.Add(Picture.RareColor(i));
+        foreach (var table in new[] { palette, mixed, mixed.GetRange(0, 64), mixed.GetRange(0, 200) })
+            Find("a manga page, and a table of " + table.Count + (table == palette ? " grays" : " colors"), MadeUpDialog.SaveForWeb(1119, 842, table),
+                 (w, h, theme) => Picture.Manga(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
+        Find("a photo", MadeUpDialog.SaveForWeb(1119, 842, mixed), (w, h, theme) => Picture.Photo(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
+        Find("a page that fills most of the dark area", MadeUpDialog.ExportAs(), (w, h, theme) => Picture.OnADarkArea(w, h, 0.95), true,
+             where: MadeUpDialog.Rect(320, 38, 560, 814), about: 2);
         // Of the 30 controls that Windows calls visible in this one, 18 can be seen.
         Find("a manga page", MadeUpDialog.ColorRange(), (w, h, theme) => Picture.Manga(w, h), true, says: "Frame Picture");
         Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
@@ -801,11 +813,9 @@ internal static class SelfTest
               "in one piece when there is nothing to leave out", whole.ToString());
 
         var photoshop = new PhotoshopTarget();
-        Check(Array.IndexOf(photoshop.PaintedClasses, "PSViewC") >= 0 &&
-              Array.TrueForAll(new[] { "Liquify_D3D12Window", "CRProxyPane", "CRHistogram", "Static", "Chrome_WidgetWin_1", "" },
-                               c => Array.IndexOf(photoshop.PaintedClasses, c) < 0),
-              "Photoshop's own view is known to be painted, and a window that the graphics card draws is not",
-              string.Join(", ", photoshop.PaintedClasses));
+        Check(photoshop.PaintedClass("PSFloatC") == "PSViewC" && photoshop.PaintedClass("#32770") == "DroverLord - Window Class" &&
+              photoshop.PaintedClass("PSFilter_WindowClass") == null && photoshop.PaintedClass("StandardMultiplugin_WindowClass") == null,
+              "Photoshop is known to paint one class of window in one kind of dialog, and another one in another", null);
         Check(photoshop.LeftAlone("CRProxyPane") == "Camera Raw" && photoshop.LeftAlone("CRHistogram") == "Camera Raw" &&
               Array.TrueForAll(new[] { "PSViewC", "Edit", "ComboBox", "ScrollBar", "Liquify_D3D12Window", "" }, c => photoshop.LeftAlone(c) == null),
               "a dialog is Camera Raw by the windows in it, and left alone then", photoshop.LeftAlone("CRHistogram"));
@@ -885,8 +895,10 @@ internal static class SelfTest
     /// <param name="says">What everything in it is taken for, in the first theme at
     /// 100 %, or null if that does not matter. The report gives it as the
     /// reason.</param>
+    /// <param name="about">By how many pixels it may be off, at 100 %. A frame of one-pixel lines
+    /// around the preview belongs to it or not, depending on the scaling.</param>
     static void Find(string shows, MadeUpDialog d, Func<int, int, int, Picture> preview, bool dimmed, int[] themes = null,
-                     Action<Picture, int, double> retouch = null, Native.RECT where = default(Native.RECT), string says = null)
+                     Action<Picture, int, double> retouch = null, Native.RECT where = default(Native.RECT), string says = null, int about = 0)
     {
         string wrong = null, reasons = null;
         int looks = 0;
@@ -906,7 +918,7 @@ internal static class SelfTest
                     kinds += (kinds == "" ? "" : " ") + c.Kind;
                     if (c.Kind != PreviewKind.Picture) continue;
                     pictures++;
-                    exact = c.Rect.Same(want);
+                    exact = TargetRegistry.Inside(c.Rect, want, (int)(about * k)) && TargetRegistry.Inside(want, c.Rect, (int)(about * k));
                 }
                 if (looks++ == 0 && says != null && kinds != says) wrong = "taken for: " + saw + ", not for: " + says;
                 if (reasons == null) reasons = saw ?? "nothing to consider";
@@ -3069,12 +3081,36 @@ internal static class SelfTest
         // Which windows are looked into. The styles are those recorded in Photoshop:
         // Image Size, a dialog without a size grip, an older filter, the Filter Gallery, and
         // a picker for gradients.
-        Check(ps.IsDialog(0x94CC0031, 0x101) && ps.IsDialog(0x94C80031, 0x101) && ps.IsDialog(0x14C80000, 0) && ps.IsDialog(0x14C40000, 0),
+        Check(ps.IsDialog("PSFloatC", 0x94CC0031) && ps.IsDialog("PSFloatC", 0x94C80031) && ps.IsDialog("StandardMultiplugin_WindowClass", 0x14C80000) &&
+              ps.IsDialog("PSFilter_WindowClass", 0x14C40000),
               "Photoshop's windows with a title bar are dialogs", string.Join(", ", ps.DialogClasses));
-        Check(!ps.IsDialog(0x94000040, 0x80), "and its small pickers without one are not", null);
+        Check(!ps.IsDialog("PSFloatC", 0x94000040), "and its small pickers without one are not", null);
         Check(ps.OwnsDialogClass("PSFloatC") && ps.OwnsDialogClass("StandardMultiplugin_WindowClass") && ps.OwnsDialogClass("PSFilter_WindowClass") &&
-              !ps.OwnsDialogClass("PSDialogBox") && !ps.OwnsDialogClass("#32770") && !ps.OwnsDialogClass("Photoshop"),
-              "of three classes; an alert, a standard dialog, and the application itself are not among them", null);
+              ps.OwnsDialogClass("#32770") && !ps.OwnsDialogClass("PSDialogBox") && !ps.OwnsDialogClass("Photoshop"),
+              "of four classes; an alert and the application itself are not among them", null);
+
+        // Every program has standard dialogs, and in Photoshop, the file dialog of Windows is
+        // one. Save for Web and Export As are told by three things, each of which is needed.
+        Func<uint, int, int, int, string, int[], bool> taken = (style, w, h, dpi, inside, at) =>
+            ps.IsDialog("#32770", style) && ps.IsCommon("#32770") && !ps.IsCommon("PSFloatC") &&
+            ps.IsDialogBy("#32770", w, h, dpi, inside, MadeUpDialog.Rect(at[0], at[1], at[2], at[3]));
+        const string pane = "DroverLord - Window Class";
+        const uint sized = 0x96CC0084, fixedSize = 0x96C80084;
+        Check(taken(sized, 1119, 842, 96, pane, new[] { 0, 0, 1119, 842 }) && taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 860 }) &&
+              taken(sized, 1679, 1263, 144, pane, new[] { 0, 0, 1679, 1263 }),
+              "Save for Web and Export As are dialogs to look at", null);
+        string wrong = null;
+        foreach (int[] size in new[] { new[] { 704, 450 }, new[] { 410, 536 }, new[] { 426, 351 }, new[] { 418, 392 }, new[] { 472, 342 }, new[] { 463, 196 } })
+            if (taken(fixedSize, size[0], size[1], 96, pane, new[] { 0, 0, size[0], size[1] }) || taken(sized, size[0], size[1], 96, pane, new[] { 0, 0, size[0], size[1] }))
+                wrong = wrong ?? size[0] + "x" + size[1];
+        Check(wrong == null, "the adjustments of Photoshop 2027, which are built the same way, are not: they are smaller", wrong);
+        Check(!taken(fixedSize, 1200, 860, 96, pane, new[] { 0, 0, 1200, 860 }), "nor is a large one that cannot be resized", null);
+        Check(!taken(sized, 1000, 700, 144, pane, new[] { 0, 0, 1000, 700 }), "nor one that is only large because of the scaling", null);
+        foreach (string inside in new[] { "DUIViewWndClassName", "DirectUIHWND", "WorkerW", "ReBarWindow32", "Edit", "Button", "ComboBoxEx32", "Static", "ScrollBar", "" })
+            if (taken(sized, 1200, 860, 96, inside, new[] { 0, 0, 1200, 860 })) wrong = wrong ?? inside;
+        Check(wrong == null, "and never the file dialogs of Windows, whatever is in them", wrong);
+        Check(!taken(sized, 1200, 860, 96, pane, new[] { 990, 194, 148, 18 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 400 }),
+              "nor one that such a window does not fill", null);
         string others = null;
         foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);

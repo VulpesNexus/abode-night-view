@@ -178,6 +178,8 @@ internal static class PreviewFinder
     private const int Samples = 20000;       // per candidate; enough for a share in percent
     private const int MostCandidates = 12;
     private const int FewestLines = 6;       // of a table; a page with a strip of four panels has five at most
+    private const int FlatCells = 60;        // percent of a table: of cells of 12 pixels with a line between them, 69 are flat
+    private const int ManyColors = 40;       // percent: the four most frequent colors of a palette have less, a checkerboard has more
     private const int ThinnestBar = 16;      // pixels, at any scaling: the one in the Color Picker has 19 at least
     private const int Full = 70;             // percent of a column: a bar from black to white has the background color on its
                                              // way, and with web colors only, that is up to a quarter of it
@@ -437,13 +439,13 @@ internal static class PreviewFinder
 
     /// <summary>Is there one even color around this control, and something else in its
     /// place? Not necessarily the background: controls can stand on a panel of
-    /// another shade. Six pixels away, or three: a frame around a few of them can be
-    /// closer than six.</summary>
+    /// another shade. Six pixels away, or eight, or three: the box around a text field can end
+    /// right at six, and a frame around a few controls can be closer than that.</summary>
     private static bool IsDrawn(int[] px, int w, int h, bool[] taken, Native.RECT r, double k, Dictionary<int, int> count,
                                 out int around)
     {
         around = 0;
-        foreach (int d in new[] { 6, 3 })
+        foreach (int d in new[] { 6, 8, 3 })
         {
             int away = (int)Math.Round(d * k), most = 0, even = 0, inside = 0;
             count.Clear();
@@ -768,7 +770,8 @@ internal static class PreviewFinder
         else if (found.Bright < BrightShare) found.Kind = PreviewKind.Dark;
         else if (computed) found.Kind = PreviewKind.Color;
         else if (bar || small && Four >= 60 || drawn && !page) found.Kind = PreviewKind.Flat;
-        else if (Flat >= 70 && Four < 90 && IsTable(px, w, box, k)) found.Kind = PreviewKind.Table;
+        else if (Four < ManyColors ? Flat >= FlatCells && IsTable(px, w, box, k, true)
+                                   : Four < 90 && Flat >= 70 && IsTable(px, w, box, k, false)) found.Kind = PreviewKind.Table;
         else found.Kind = PreviewKind.Picture;
         return found;
     }
@@ -833,16 +836,24 @@ internal static class PreviewFinder
     }
 
     /// <summary>
-    /// Cells of many colors, such as the table of an indexed picture or a book of inks:
-    /// lines from edge to edge, in one direction at least, at equal distances. They are
-    /// there to choose a color from.
+    /// Cells of many colors, such as the table of an indexed picture or a book of inks: the
+    /// lines of a grid, in one direction at least. They are there to choose a color from.
     /// </summary>
-    private static bool IsTable(int[] px, int w, Native.RECT box, double k)
-    { return Lines(px, w, box, k, false) >= FewestLines || Lines(px, w, box, k, true) >= FewestLines; }
+    /// <param name="palette">So many colors that it can only be one. A line need not go all the
+    /// way then: the last row can end anywhere, the lines between the rows are in every
+    /// column, and one cell can have the color of the dialog. The squares behind a
+    /// transparent picture are a grid as well, but of two colors.</param>
+    private static bool IsTable(int[] px, int w, Native.RECT box, double k, bool palette)
+    {
+        int tenths = palette ? 6 : 9;
+        return Lines(px, w, box, k, false, tenths) >= FewestLines || Lines(px, w, box, k, true, tenths) >= FewestLines;
+    }
 
     /// <summary>How many lines cross the box, from top to bottom or from left to right, if
     /// they are at equal distances. 0 if they are not.</summary>
-    private static int Lines(int[] px, int w, Native.RECT box, double k, bool upright)
+    /// <param name="tenths">Over how much of the length the picture has to change at a
+    /// line.</param>
+    private static int Lines(int[] px, int w, Native.RECT box, double k, bool upright, int tenths)
     {
         int n = upright ? box.W : box.H, length = upright ? box.H : box.W, step = upright ? 1 : w, along = upright ? w : 1;
         int lines = 0, last = 0, apart = 0;
@@ -850,7 +861,7 @@ internal static class PreviewFinder
         {
             int at = box.Top * w + box.Left + i * step, other = 0;
             for (int j = 0; j < length; j++, at += along) if (((px[at] ^ px[at - step]) & 0xFFFFFF) != 0) other++;
-            if (other * 10L < length * 9L) continue;
+            if (other * 10L < (long)length * tenths) continue;
             if (lines > 0 && i - last <= 3 * k) continue;              // the other side of the same line
             if (lines == 1) apart = i - last;
             else if (lines > 1 && Math.Abs(i - last - apart) > 1 + k) return 0;

@@ -228,15 +228,24 @@ internal abstract class AdobeTarget
 
     /// <summary>Whether a top-level window of such a class is a dialog, by its
     /// styles.</summary>
-    public virtual bool IsDialog(uint style, uint exStyle) { return true; }
+    public virtual bool IsDialog(string cls, uint style) { return true; }
 
     /// <summary>
-    /// The classes of the windows in these dialogs that are known to be painted into the
-    /// picture of the dialog, besides the controls of Windows. The graphics card may draw
-    /// any other one, so those are left out when a dialog is looked at. See
+    /// The class of the windows in such a dialog that are known to be painted into the
+    /// picture of the dialog, besides the controls of Windows, or null. The graphics card may
+    /// draw any other one, so those are left out when a dialog is looked at. See
     /// DialogPicture.
     /// </summary>
-    public virtual string[] PaintedClasses { get { return new string[0]; } }
+    public virtual string PaintedClass(string dialogClass) { return null; }
+
+    /// <summary>Whether every program has dialogs of this class, so that it takes more to know
+    /// one of this product: see <see cref="IsDialogBy"/>.</summary>
+    public virtual bool IsCommon(string cls) { return false; }
+
+    /// <summary>Whether one of a common class is a dialog of this product, by the size of its
+    /// client area and one of the windows directly in it.</summary>
+    /// <param name="at">Where that window is, relative to the client area.</param>
+    public virtual bool IsDialogBy(string cls, int w, int h, int dpi, string inside, Native.RECT at) { return false; }
 
     /// <summary>What a dialog with a window of this class in it is, if it is left alone on
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
@@ -716,8 +725,21 @@ internal static class TargetRegistry
     {
         if (!t.OwnsDialogClass(cls) || !t.OwnsProcess(NameOf(pid))) return null;
         uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
-        uint exStyle = (uint)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE).ToInt64();
-        if (!t.IsDialog(style, exStyle)) return null;
+        if (!t.IsDialog(cls, style)) return null;
+        if (t.IsCommon(cls))
+        {
+            Native.RECT client = Native.ClientRectOnScreen(h);
+            int dpi = (int)Native.DpiOf(h);
+            bool known = false;
+            foreach (IntPtr c in Native.Descendants(h))
+            {
+                if (known || Native.GetParent(c) != h || !Native.IsWindowVisible(c)) continue;
+                Native.RECT r = Native.RectOf(c);
+                r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
+                known = t.IsDialogBy(cls, client.W, client.H, dpi, Native.ClassOf(c), r);
+            }
+            if (!known) return null;
+        }
         return new DetectedDialog { Adapter = t, Hwnd = h, Pid = pid, Label = VersionOf(pid)[0] ?? t.Family };
     }
 
@@ -1084,28 +1106,58 @@ internal sealed class PhotoshopTarget : OwlTarget
     public override string DefaultRegion { get { return Region.Document; } }
 
     /// <summary>
-    /// Photoshop's dialogs with a preview are top-level windows of three classes, with a
-    /// title bar. The preview is painted, and no window, in all of them.
+    /// Photoshop's dialogs with a preview are top-level windows of four classes, with a title
+    /// bar. The preview is painted, and no window, in all of them but Liquify.
     ///
     ///     PSFloatC                         one PSViewC fills it and has the controls:
     ///                                      Image Size, most filters, Layer Style
     ///     StandardMultiplugin_WindowClass  the controls are its own children: the
     ///                                      older filters, such as Twirl or Crystallize
-    ///     PSFilter_WindowClass             the same: the Filter Gallery
+    ///     PSFilter_WindowClass             the same: the Filter Gallery and the other large
+    ///                                      filters
+    ///     #32770                           a standard dialog, filled by one window of the
+    ///                                      class DroverLord: Save for Web and Export As
     ///
     /// Without a title bar, a PSFloatC is one of the small pickers for gradients,
     /// patterns, and contours, which stay as they are. The panels are OWL windows, and an
-    /// alert is a PSDialogBox. Levels, Curves, and the other adjustments of Photoshop
-    /// 2027 are standard dialogs (#32770), and have no preview.
+    /// alert is a PSDialogBox.
     /// Recorded in Photoshop 2026 and 2027.
     /// </summary>
     public override string[] DialogClasses
-    { get { return new[] { "PSFloatC", "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" }; } }
+    { get { return new[] { "PSFloatC", "StandardMultiplugin_WindowClass", "PSFilter_WindowClass", Standard }; } }
 
-    public override bool IsDialog(uint style, uint exStyle)
-    { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
+    private const string Standard = "#32770", Drover = "DroverLord - Window Class";
 
-    public override string[] PaintedClasses { get { return new[] { "PSViewC" }; } }
+    public override bool IsDialog(string cls, uint style)
+    { return (style & Native.WS_CAPTION) == Native.WS_CAPTION && (cls != Standard || (style & Native.WS_THICKFRAME) != 0); }
+
+    public override bool IsCommon(string cls) { return cls == Standard; }
+
+    /// <summary>
+    /// Save for Web or Export As, and nothing else of this class.
+    ///
+    /// Levels, Curves, and all other adjustments of Photoshop 2027 are built the same way.
+    /// They have no preview, but graphs and sliders full of colors. None of them can be
+    /// resized, and the widest has 704 by 450 pixels at 100 % (Curves), the highest 410 by 536
+    /// (Black &amp; White). The two with a preview can be resized, and have 1119 by 842 and
+    /// 1200 by 860. The limit is in between, closer to the small ones, because the two may
+    /// have to be smaller on a small screen.
+    ///
+    /// The file dialogs of Windows are standard dialogs as well, can be resized, and are as
+    /// large. They show the names and the pictures of files and must never be looked at. They
+    /// have no window of that class.
+    /// </summary>
+    public override bool IsDialogBy(string cls, int w, int h, int dpi, string inside, Native.RECT at)
+    {
+        return cls == Standard && inside == Drover && w >= 800 * dpi / 96 && h >= 600 * dpi / 96 &&
+               at.Left == 0 && at.Top == 0 && 4 * at.W >= 3 * w && 4 * at.H >= 3 * h;      // a moment behind while it is resized
+    }
+
+    /// <summary>In InDesign and Illustrator, the graphics card draws the document into a window
+    /// of the class DroverLord. In the standard dialogs of Photoshop, all of them have been
+    /// found to be painted.</summary>
+    public override string PaintedClass(string dialogClass)
+    { return dialogClass == "PSFloatC" ? "PSViewC" : dialogClass == Standard ? Drover : null; }
 
     /// <summary>The flyout of a panel that is an icon, and a group of panels that
     /// floats.</summary>
