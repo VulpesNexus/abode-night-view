@@ -10,13 +10,14 @@
 // ============================================================================
 //  Abode Night View - made-up dialogs for the tests of the preview finder
 // ----------------------------------------------------------------------------
-//  The size and the controls of Image Size, of a blur dialog, of Layer Style, and
-//  of the Color Picker are those of Photoshop 2027 at 100 % scaling, recorded from
-//  outside: window classes and rectangles. So is the place of the field, the bar, and
-//  the marks in the Color Picker. A newer Color Picker is drawn after public pictures
-//  of it. The other dialogs are invented after what they look like. Everything else
-//  that is painted is invented, too, the pictures in the previews included: it is
-//  drawn here, pixel by pixel, into an array.
+//  The size and the controls of Image Size, of a blur dialog, of Layer Style, of
+//  Color Range, and of the Color Picker are those of Photoshop 2027 at 100 % scaling,
+//  recorded from outside: window classes and rectangles. So are the places of the
+//  previews, and those of the field, the bar, and the marks in the Color Picker. A
+//  newer Color Picker is drawn after public pictures of it. The other dialogs are
+//  invented after what they look like. Everything else that is painted is invented,
+//  too, the pictures in the previews included: it is drawn here, pixel by pixel, into
+//  an array.
 //
 //  The self-test paints whole dialogs with it. The audit makes real windows of
 //  the same layouts, with the pictures in them (Harness.cs).
@@ -535,19 +536,20 @@ internal sealed class MadeUpDialog
             "ComboBox 419 67 210 17; Static 365 99 49 14; Edit 422 99 64 15; ComboBox 497 96 132 23; Static 361 130 53 14;" +
             "Edit 422 130 64 15; ComboBox 497 127 132 23; Static 340 161 74 14; Edit 422 161 64 15; ComboBox 497 158 132 23;" +
             "Button 330 189 84 18; ComboBox 419 188 210 23; Static 321 247 266 14; Static 321 266 167 14;" +
-            "Button 321 327 150 26; Button 479 327 150 26") { Preview = Rect(10, 10, 301, 354) };
+            "Button 321 327 150 26; Button 479 327 150 26") { Preview = Rect(10, 10, 276, 299) };
     }
 
-    public static MadeUpDialog Blur() { return Blur(210); }
+    public static MadeUpDialog Blur() { return Blur(208); }
 
-    /// <param name="tall">The height of the preview, which nobody has measured.</param>
-    public static MadeUpDialog Blur(int tall)
+    /// <param name="side">Of its preview, which is a square of 208 pixels in every filter that
+    /// has one of these dialogs.</param>
+    public static MadeUpDialog Blur(int side)
     {
-        return new MadeUpDialog("a blur dialog" + (tall == 210 ? "" : " with a square preview"), 321, 311, false,
+        return new MadeUpDialog("a blur dialog" + (side == 208 ? "" : " with a preview of " + side + " pixels"), 321, 311, false,
             "Static 79 226 70 14; Static 10 256 53 14; Edit 70 256 50 15; Static 131 256 35 14;" +
             "Button 233 10 78 26; Button 233 44 78 26; Button 233 78 78 18")
         {
-            Preview = Rect(10, 10, 213, tall),
+            Preview = Rect(10, 10, side, side),
             Drawn = (p, theme, k) =>
             {
                 int ink = theme < 128 ? 214 : 30;                     // the - and + buttons, and a slider
@@ -589,6 +591,24 @@ internal sealed class MadeUpDialog
                 p.Fill((int)(672 * k), (int)(150 * k), (int)(44 * k), (int)(44 * k), Picture.Gray(160));
                 p.Fill((int)(268 * k), (int)(385 * k), (int)(256 * k), (int)(9 * k), Picture.Gray(255));
             },
+        };
+    }
+
+    /// <summary>With an outline around the preview and most of the controls. The first of the two
+    /// sliders has its label and its number in the dialog, and Photoshop has parked four others
+    /// far below it. Two labels are empty.</summary>
+    public static MadeUpDialog ColorRange()
+    {
+        return new MadeUpDialog("Color Range", 426, 555, false,
+            "Static 30 12 49 14; ComboBox 83 10 216 17; Button 20 40 105 18; Button 133 40 164 18; Static 55 67 60 14; Edit 205 66 36 15;" +
+            "Static 248 67 0 14; Static 55 10067 60 14; Edit 205 10066 36 15; Static 248 10067 17 14; Static 55 134 43 14;" +
+            "Edit 205 133 36 15; Static 248 134 17 14; Static 55 10134 43 14; Edit 205 10133 36 15; Static 248 10134 0 14;" +
+            "Static 55 10134 43 14; Edit 155 10133 36 15; Edit 205 10133 36 15; Static 248 10134 0 14; Button 76 488 87 18;" +
+            "Button 171 488 73 18; Static 10 528 111 14; ComboBox 125 525 185 23; Button 326 20 90 26; Button 326 54 90 26;" +
+            "Button 326 96 90 26; Button 326 130 90 26; Button 326 215 68 18; Button 326 10248 70 18")
+        {
+            Preview = Rect(60, 196, 200, 284),
+            Drawn = (p, theme, k) => p.Outline((int)(11 * k), (int)(18 * k), (int)(298 * k), (int)(497 * k), Picture.Gray(theme < 128 ? theme - 21 : theme - 50)),
         };
     }
 
@@ -935,7 +955,7 @@ internal sealed class MadeUpDialog
     {
         var list = new List<DialogControl>();
         foreach (var c in Controls)
-            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), ScrollBar = c.Class == "ScrollBar" });
+            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), Class = c.Class });
         return list;
     }
 
@@ -952,6 +972,7 @@ internal sealed class MadeUpDialog
         foreach (var c in Controls)
         {
             Native.RECT r = Scaled(c.Rect, k);
+            if (r.IsEmpty) continue;
             if (c.Class != "Static")
             {
                 // The application draws the border of a text field around it.

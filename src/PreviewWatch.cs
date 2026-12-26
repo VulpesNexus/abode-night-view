@@ -276,20 +276,20 @@ internal sealed class PreviewWatch : IDisposable
         if (client.IsEmpty) return false;
         int dpi = (int)Native.DpiOf(h);
         var controls = new List<DialogControl>();
-        var parts = new List<string>();
         foreach (IntPtr c in Native.Descendants(h))
         {
             if (!Native.IsWindowVisible(c)) continue;
             string cls = Native.ClassOf(c);
             Native.RECT r = Native.RectOf(c);
-            if (r.IsEmpty || !IsControl(c, cls, r, dpi)) continue;
+            if (!IsControl(c, cls, r, dpi)) continue;
             r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
-            controls.Add(new DialogControl { Rect = r, ScrollBar = cls.Equals("ScrollBar", StringComparison.OrdinalIgnoreCase) });
-            parts.Add(cls + " " + r);
+            controls.Add(new DialogControl { Rect = r, Class = cls });
         }
         // Moved in the meantime: the rectangles do not belong together.
         if (!Native.ClientRectOnScreen(h).Same(client)) { d.Touched = true; return false; }
 
+        controls = PreviewFinder.InPicture(controls, client.W, client.H);
+        List<string> parts = controls.ConvertAll(c => c.Class + " " + c.Rect);
         parts.Sort(StringComparer.Ordinal);
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
@@ -497,10 +497,10 @@ internal sealed class PreviewWatch : IDisposable
                 Wording.Count(n.Found.ControlsSeen, "control", "controls")));
             if (n.Found.Failure != null) sb.AppendLine("        NOT SEARCHED: " + n.Found.Failure);
             else if (n.Found.Candidates.Count == 0) sb.AppendLine("        nothing of the size of a preview in it");
+            List<PreviewCandidate> under = n.Covered.ConvertAll(r => DialogCovers.Under(n.Found, r));
             foreach (var c in n.Found.Candidates)
             {
-                bool dimmed = false;
-                foreach (var r in n.Covered) if (DialogCovers.SamePlace(r, c.Rect)) dimmed = true;
+                bool dimmed = under.Contains(c);
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} bright {1,3} %  {2}",
                     c.Rect, c.Bright, !dimmed ? c.Kind == PreviewKind.Picture ? "a picture, not dimmed yet" : c.Reason
                                               : c.Kind == PreviewKind.Picture ? "DIMMED: a picture" : "DIMMED: a picture a moment ago"));

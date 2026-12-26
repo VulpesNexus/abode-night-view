@@ -36,7 +36,8 @@ using System.Globalization;
 internal struct DialogControl
 {
     public Native.RECT Rect;
-    public bool ScrollBar;
+    public string Class;
+    public bool ScrollBar { get { return "ScrollBar".Equals(Class, StringComparison.OrdinalIgnoreCase); } }
 }
 
 /// <summary>What a solid rectangle in a dialog was taken for. Only Picture is
@@ -177,8 +178,21 @@ internal static class PreviewFinder
     public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew)
     {
         var notes = new Notes();
-        try { return Find(px, w, h, controls, dpi, isNew, notes); }
+        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, notes); }
         finally { notes.Overwrite(); }
+    }
+
+    /// <summary>
+    /// The controls of which there is something in a client area of this size. A control that
+    /// Photoshop does not need at the moment is not hidden, but parked 10,000 pixels
+    /// below the dialog, and an empty label is 0 pixels wide. Windows calls both visible.
+    /// </summary>
+    public static List<DialogControl> InPicture(IEnumerable<DialogControl> controls, int w, int h)
+    {
+        var list = new List<DialogControl>();
+        foreach (var c in controls)
+            if (!c.Rect.IsEmpty && c.Rect.Left < w && c.Rect.Top < h && c.Rect.Right > 0 && c.Rect.Bottom > 0) list.Add(c);
+        return list;
     }
 
     /// <summary>
@@ -1144,6 +1158,21 @@ internal sealed class DialogCovers
     {
         foreach (var c in found.Candidates) if (Fills(c, place)) return true;
         return false;
+    }
+
+    /// <summary>What of all that was found is the thing under this cover: of those that lie in
+    /// its place, the one that has the most in common with it. Null if there is
+    /// none.</summary>
+    internal static PreviewCandidate Under(PreviewReading found, Native.RECT cover)
+    {
+        PreviewCandidate best = null; double most = 0;
+        foreach (var c in found.Candidates)
+        {
+            long both = Common(c.Rect, cover);
+            double share = (double)both / ((long)c.Rect.W * c.Rect.H + (long)cover.W * cover.H - both);
+            if (Fills(c, cover) && share > most) { most = share; best = c; }
+        }
+        return best;
     }
 
     /// <summary>It lies in this place, and it is more than an outline.</summary>

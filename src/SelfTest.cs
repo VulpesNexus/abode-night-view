@@ -186,8 +186,8 @@ internal static class SelfTest
             Find("night with a tiny light patch", make(), (w, h, theme) => Picture.Night(w, h, 0.005), false, says: "Dark");
             Find("nothing but black, as where the graphics card draws", make(), (w, h, theme) => new Picture(w, h, 0), false, says: "Black");
         }
-        // At 150 %, this preview has the size that the field in the Color Picker has at 125 %.
-        Find("a colorful picture after a strong blur", MadeUpDialog.Blur(213), (w, h, theme) => Picture.Blurred(w, h), true);
+        // Of the 30 controls that Windows calls visible in this one, 18 can be seen.
+        Find("a manga page", MadeUpDialog.ColorRange(), (w, h, theme) => Picture.Manga(w, h), true, says: "Frame Picture");
         Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
 
         Find(null, MadeUpDialog.LayerStyle(), null, false, says: "List Flat Flat");
@@ -257,10 +257,12 @@ internal static class SelfTest
         Find("a small page on a pasteboard of its own", size, (w, h, theme) => new Picture(w, h, Picture.Gray(theme < 128 ? 38 : 205)),
              true, null, (p, theme, k) => Put(p, inner, k), inner);
         Native.RECT tiny = MadeUpDialog.Rect(120, 130, 84, 84);
-        Find("a tiny photo on a pasteboard with a light line around it", size, (w, h, theme) => new Picture(w, h, Picture.Gray(38)), true,
+        MadeUpDialog roomy = MadeUpDialog.ImageSize();
+        roomy.Preview = MadeUpDialog.Rect(10, 10, 301, 354);
+        Find("a tiny photo on a pasteboard with a light line around it", roomy, (w, h, theme) => new Picture(w, h, Picture.Gray(38)), true,
              DarkThemes, (p, theme, k) =>
              {
-                 Native.RECT o = MadeUpDialog.Scaled(size.Preview, k);
+                 Native.RECT o = MadeUpDialog.Scaled(roomy.Preview, k);
                  for (int i = 0; i < (int)k; i++) p.Outline(o.Left + i, o.Top + i, o.W - 2 * i, o.H - 2 * i, Picture.Gray(214));
                  Native.RECT r = MadeUpDialog.Scaled(tiny, k);
                  p.Put(Picture.Photo(r.W, r.H), r.Left, r.Top);
@@ -293,7 +295,7 @@ internal static class SelfTest
         PreviewReading early = PreviewFinder.Find(under.Px, 640, 374, size.ControlsAt(1), 96, true);
         Check(early.Failure != null && early.Failure.StartsWith("not drawn yet"),
               "a dialog that has not drawn itself yet is not mistaken for what is under it", early.Failure);
-        Picture whole = size.Paint(50, 1, Picture.Manga(301, 354));
+        Picture whole = size.Paint(50, 1, Picture.Manga(276, 299));
         PreviewReading done = PreviewFinder.Find(whole.Px, 640, 374, size.ControlsAt(1), 96, true);
         Check(done.Failure == null && done.ControlsSeen == size.Controls.Count, "in one that has, every control can be seen",
               done.ControlsSeen + " of " + size.Controls.Count);
@@ -322,7 +324,7 @@ internal static class SelfTest
     }
 
     static DialogControl Control(int x, int y, int w, int h, bool scrollBar = false)
-    { return new DialogControl { Rect = MadeUpDialog.Rect(x, y, w, h), ScrollBar = scrollBar }; }
+    { return new DialogControl { Rect = MadeUpDialog.Rect(x, y, w, h), Class = scrollBar ? "ScrollBar" : "Edit" }; }
 
     /// <summary>One look at a dialog of 540 by 380 pixels in a dark theme that has these
     /// controls and whatever else is painted into it.</summary>
@@ -463,6 +465,13 @@ internal static class SelfTest
         Alone(right, "a colorful picture after a very strong blur", Picture.Blurred(300, 300, 1.6));
         Alone(right, "a low, wide photo", Picture.Photo(250, 90));
         Alone(right, "a photo two pixels from the edge of the dialog", photo, 2);
+
+        // Which controls count: two of these eight can be seen, one of them in part. The
+        // others are empty, or beside, above, or far below the dialog.
+        var parked = new[] { Control(420, 10, 100, 26), Control(530, 370, 90, 30), Control(420, 40, 0, 14), Control(420, 60, 60, 0),
+                             Control(-80, 10, 80, 14), Control(10, -30, 60, 30), Control(540, 10, 60, 14), Control(55, 10067, 60, 14) };
+        Check(PreviewFinder.InPicture(parked, 540, 380).Count == 2 && PreviewFinder.InPicture(parked, 540, 380)[1].Rect.Left == 530,
+              "of the controls that Windows calls visible, only those count of which there is something in the dialog", null);
 
         // Proof that a new dialog has drawn itself. The page is what lies under it.
         Action<Picture> page = p => p.Fill(20, 60, 230, 300, Picture.Gray(255));
@@ -619,6 +628,13 @@ internal static class SelfTest
         d.Take(new PreviewReading { Failure = "no clear background color" }, t += 40);
         d.Take(new PreviewReading { Failure = "no clear background color" }, t += 9000);
         Check(Covered(d, a), "a look that failed says nothing about it", Covers(d));
+
+        PreviewReading several = See(PreviewKind.Picture, a);
+        several.Candidates.Insert(0, new PreviewCandidate { Kind = PreviewKind.Frame, Rect = MadeUpDialog.Rect(0, 0, 330, 370), Inside = 44 });
+        several.Candidates.Insert(0, new PreviewCandidate { Kind = PreviewKind.Flat, Rect = MadeUpDialog.Rect(4, 4, 320, 360), Inside = 99 });
+        several.Candidates.Add(new PreviewCandidate { Kind = PreviewKind.Picture, Rect = MadeUpDialog.Rect(40, 40, 60, 60), Inside = 99 });
+        Check(DialogCovers.Under(several, a) == several.Candidates[2] && DialogCovers.Under(several, MadeUpDialog.Rect(400, 10, 90, 90)) == null,
+              "in the report, only that is dimmed, and not what is around it or in it", null);
 
         DialogCovers late = Covering(false, a, ok, ref t);
         late.Take(See(PreviewKind.Picker, a), t += 40);
