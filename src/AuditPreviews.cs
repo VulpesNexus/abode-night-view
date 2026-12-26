@@ -151,6 +151,22 @@ internal static partial class Audit
                 Check(inside <= 2 && line1 <= 1, "to the pixel: the last row of the page is dimmed, and the line under it is not",
                       inside + " and " + line1 + " levels off");
                 KeepRect(panel.View, "audit-navigator.png");
+                report = Report();
+                line = Line(report, ": the Navigator");
+                Check(report.Contains("Navigator panel        on, and dimmed") && line.Contains("1 control, Edit ") && report.Contains(" 1 on document views, 1 on the Navigator, and 0 on"),
+                      "the report says which panel it is, and does not count it as a document view", line);
+
+                // The menu as somebody sees it, with that item open.
+                IntPtr menu = TrayMenu();
+                if (menu != IntPtr.Zero)
+                {
+                    Press(menu, 8, VK_RIGHT);
+                    Native.RECT m = Native.RectOf(menu);
+                    m.Left -= 420;
+                    KeepRect(m, "audit-tray-also.png");
+                }
+                CloseTrayMenu();
+                CloseTrayMenu();
                 Choose(TrayMenu(), 8, VK_RIGHT, VK_DOWN, VK_RETURN);
                 t = Until(() => !Covers(panel.Page), 3000);
                 Check(t >= 0 && Covers(app.CanvasRect(0)), "and with the tick gone, it is not", t < 0 ? AllRects() : Ms(t));
@@ -797,11 +813,13 @@ internal static partial class Audit
                 Native.RECT p = d.Preview;
                 d.Shows(layout.Name == "Export As" ? Picture.OnADarkArea(p.W, p.H, 0.9) : Picture.Manga(p.W, p.H));
                 d.Show();
-                // A line that touches the picture is covered with it, so by 3 pixels more at most.
+                // A line that touches the picture is covered with it, so by 3 pixels more at most,
+                // times the scaling.
+                int more = (int)Math.Ceiling(3 * Native.DpiOf(app.Frame) / 96.0);
                 double t = Until(() => OwnedBy(d.Handle) != IntPtr.Zero, 5000);
                 Pump(700);
                 r = t < 0 ? new Native.RECT() : Native.RectOf(OwnedBy(d.Handle));
-                Check(t >= 0 && t <= 1500 && Overlays().Count == 2 && TargetRegistry.Inside(p, r, 0) && TargetRegistry.Inside(r, p, 3),
+                Check(t >= 0 && t <= 1500 && Overlays().Count == 2 && TargetRegistry.Inside(p, r, 0) && TargetRegistry.Inside(r, p, more),
                       layout.Name + ", a standard dialog: its picture is covered, and nothing else in it", "want " + p + ", have " + AllRects() + ", " + Ms(t));
             }
             double gone = Until(() => On(r) == IntPtr.Zero, 2000);
@@ -1214,9 +1232,14 @@ internal static partial class Audit
     static void Choose(IntPtr menu, int up, params int[] then)
     {
         if (menu == IntPtr.Zero) { Check(false, "the tray menu opens", null); return; }
+        Press(menu, up, then.Length == 0 ? new[] { VK_RETURN } : then);
+    }
+
+    static void Press(IntPtr menu, int up, params int[] then)
+    {
         var keys = new List<int>();
         for (int i = 0; i < up; i++) keys.Add(VK_UP);
-        if (then.Length == 0) keys.Add(VK_RETURN); else keys.AddRange(then);
+        keys.AddRange(then);
         foreach (int key in keys)
         {
             PostMessageW(menu, 0x0100, new IntPtr(key), new IntPtr(1));

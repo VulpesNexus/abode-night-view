@@ -1,6 +1,6 @@
-# The previews in dialogs
+# The previews in dialogs, and the Navigator
 
-How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, tied to each other, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
+Both are off as the program comes. How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, tied to each other, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
 
 **Unless a paragraph says so, no Adobe application was involved.** The dialogs are stand-ins with the window classes, the styles, the sizes, and the controls that were recorded in Photoshop 2027, and a preview that is painted straight into them. Some are made up after what those dialogs look like, *Curves* for example. Tool: `Audit.exe --previews-only`.
 
@@ -71,6 +71,7 @@ From the first look after the call that changed the dialog, with looks about 2.5
 | the overlay is | 100 % | 125 % | 150 % |
 |---|---|---|---|
 | covered after a dialog has appeared, the first time: *Image Size* and a blur | 153 and 203 ms | 129 and 288 ms | 200 and 95 ms |
+| after *Liquify* has appeared, by the place of its picture and without a look, 6 times | 0 ms, at most 3 | 0 ms, at most 3 | 0 ms, at most 3 |
 | after a dialog that was late to draw itself has done so | 49 ms | 37 ms | 59 ms |
 | after a dialog of a shape seen before has appeared, 8 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
 | in place again after a move, 20 times | 2 ms, at most 4 | 2 ms, at most 6 | 3 ms, at most 6 |
@@ -103,6 +104,17 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 **To the pixel.** The screen was photographed and compared with what the stand-in had painted: multiplied by k = 0.451 in the preview, and as it is around it. The largest difference in any channel of any pixel was 0 levels, at all three scalings.
 
+**The Navigator** is covered by its place, so there is nothing to wait for but the window event. On stand-ins with the windows of the panel:
+
+| the overlay on the page in it is | Windows 10, in the virtual machine | Windows 11 |
+|---|---|---|
+| gone after another tab of its group has been clicked, 8 times | 0 ms, at most 0 | 0 ms, at most 2 |
+| back after its own tab has been clicked, 8 times | 0 ms, at most 0 | 0 ms, at most 2 |
+| in place again after a change of its size, 12 times | 0 ms, at most 0 | 0 ms, at most 1 |
+| in place again after a move of the application, 10 times | 0 ms, at most 0 | 1 ms, at most 5 |
+| there after a flyout has appeared, 6 times | 32 ms, at most 33 | 1 ms, at most 3 |
+| gone after the flyout has been hidden, 5 times | 23 ms, at most 31 | 0 ms, at most 1 |
+
 **Displays.** Measured with a program of its own, which is not in the repository. With two dialogs open, a change from 1920x1080 to 1680x1050 and back never left an overlay beside its preview. A change of the scaling, from 100 to 175 % and then to 125 %, did for up to 0.4 s, because the title bar changes its height and the preview with it. The overlay stayed inside its dialog.
 
 ---
@@ -131,11 +143,13 @@ The first row is from Photoshop itself, the second one from pictures of its dial
 |---|---|---|
 | dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 27 in 2027, and 24 in the other three interface colors | 81 | 5 previews not found, all in the two light colors; nothing dimmed that is none |
 | dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, asked for the proof that they have | 6,221 | 0 |
-| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 384 | 0 |
+| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 468 | 0 |
 | pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
 | the *Color Picker* of that collection with each of its nine modes selected and fourteen colors chosen, in the four interface colors, with the interface at the scaling of the monitor and at another one | 4,032 | 0 |
 | the newer *Color Picker*, at twelve sizes from 130x249 to 1600x460, with colors from all over the range | 3,723 | 2 |
+| the color table of *Save for Web* with 33 to 256 colors at random, in the four interface colors, at 100, 125, 150, and 200 % | 1,164 | 0 |
+| the panels of Photoshop 2026 and 2027 that were recorded, asked which one is the *Navigator*: 3 of them are | 108 | 0 |
 | previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,138 | 292 not found, 9 at the wrong size |
 | the same in light themes | 5,218 | 2,200 not found, 10 at the wrong size |
 
@@ -160,5 +174,6 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 ## 6. What this does not say
 
 - **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
+- **The Navigator in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.
