@@ -249,7 +249,7 @@ internal sealed class PreviewWatch : IDisposable
             if (d.Touched)
             {
                 d.Touched = false;
-                if (Layout(d)) { changed = true; d.DueAt = now; }
+                if (Layout(d)) { changed = true; if (d.Covers.Pause(now, 0) <= DialogCovers.SoonMs) d.DueAt = now; }
             }
             if (Native.IsCloaked(h)) continue;                         // on another virtual desktop
             if (next == null || unchecked(d.DueAt - next.DueAt) < 0) next = d;

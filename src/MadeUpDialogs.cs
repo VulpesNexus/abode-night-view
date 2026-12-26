@@ -136,6 +136,88 @@ internal sealed class Picture
 
     public static Picture Blank(int w, int h) { return new Picture(w, h, Gray(255)); }
 
+    /// <summary>The page with two of its panel borders blurred until they have the very
+    /// color of the dialog, from edge to edge.</summary>
+    public static Picture BordersInTheDialogsColor(int w, int h, int color)
+    {
+        Picture p = Manga(w, h);
+        int pen = Math.Max(2, w / 150);
+        p.Fill(0, h * 3 / 5, w, pen, color);
+        p.Fill(w * 2 / 5, 0, pen, h, color);
+        return p;
+    }
+
+    /// <summary>A page with wide black margins, half white and half gray inside.</summary>
+    public static Picture BlackMargins(int w, int h)
+    {
+        var p = new Picture(w, h, 0);
+        p.Fill(w / 7, h / 8, w * 5 / 7, h * 3 / 8, Gray(255));
+        p.Fill(w / 7, h / 2, w * 5 / 7, h * 3 / 8, Gray(200));
+        p.Ellipse(w * 0.45, h * 0.45, w * 0.2, h * 0.2, 3, 0);
+        return p;
+    }
+
+    /// <summary>Panels as wide as the page, each of another height and in another
+    /// gray.</summary>
+    public static Picture WidePanels(int w, int h)
+    {
+        var p = new Picture(w, h, Gray(255));
+        int[] tall = { 11, 7, 16, 9, 13, 8, 17 }, gray = { 255, 190, 60, 225, 140, 90, 210 };
+        for (int i = 0, y = 0; i < tall.Length; y += h * tall[i++] / 100)
+        {
+            p.Fill(0, y, w, h, Gray(gray[i]));
+            p.Fill(0, y, w, 2, 0);
+            p.Ellipse(w * (0.2 + 0.1 * i), y + h * tall[i] / 200, w * 0.06, h * tall[i] / 300.0, 2, Gray(255 - gray[i]));
+        }
+        return p;
+    }
+
+    /// <summary>A black page with a face, two speech balloons, and a caption in a
+    /// box.</summary>
+    public static Picture NightScene(int w, int h)
+    {
+        var any = new Random(8);
+        var p = new Picture(w, h, 0);
+        p.Ellipse(w * 0.35, h * 0.62, w * 0.09, h * 0.13, 0, Gray(235));
+        foreach (double x in new[] { 0.2, 0.6 })
+        {
+            p.Ellipse(w * x, h * 0.25, w * 0.11, h * 0.16, 0, Gray(255));
+            for (int i = 0; i < 4; i++) p.Text((int)(w * (x - 0.06)), (int)(h * 0.18) + i * h / 28, w / 9, h / 36, 0, any);
+        }
+        p.Fill(w * 5 / 8, h * 7 / 10, w / 3, h / 4, Gray(255));
+        for (int i = 0; i < 3; i++) p.Text(w * 5 / 8 + w / 30, h * 3 / 4 + i * h / 18, w / 4, h / 24, 0, any);
+        return p;
+    }
+
+    /// <summary>Color art without any shading, on white paper.</summary>
+    public static Picture FlatArt(int w, int h)
+    {
+        var p = new Picture(w, h, Gray(255));
+        p.Ellipse(w * 0.5, h * 0.95, w * 0.4, h * 0.35, 0, 0x5078C8);
+        p.Ellipse(w * 0.5, h * 0.42, w * 0.3, h * 0.3, 0, 0x8C3C28);
+        p.Ellipse(w * 0.5, h * 0.45, w * 0.2, h * 0.2, 0, 0xFFE2CD);
+        foreach (double r in new[] { 0.4, 0.3, 0.2 })
+            p.Ellipse(w * 0.5, r == 0.4 ? h * 0.95 : r == 0.3 ? h * 0.42 : h * 0.45, w * r, r == 0.4 ? h * 0.35 : h * r, 2, 0x281414);
+        return p;
+    }
+
+    /// <summary>An empty transparent layer: gray and white squares.</summary>
+    public static Picture Transparent(int w, int h, int square)
+    {
+        var p = new Picture(w, h, Gray(255));
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if ((x / square + y / square) % 2 == 1) p.Px[y * w + x] = Gray(204);
+        return p;
+    }
+
+    /// <summary>A photo in which every fifth column has the color of the
+    /// dialog.</summary>
+    public static Picture BehindBlinds(int w, int h, int color)
+    {
+        Picture p = Photo(w, h);
+        for (int x = 5; x < w; x += 5) p.Fill(x, 0, 1, h, color);
+        return p;
+    }
+
     /// <summary>Night, with one light patch of the given share of the area.</summary>
     public static Picture Night(int w, int h, double light)
     {
@@ -225,21 +307,69 @@ internal sealed class Picture
     /// <summary>What the Color Picker shows, with the ring at the color that is
     /// chosen: 0, one hue, from white to the pure color and down to black; 1, all
     /// hues, down to black; 2, all hues, down to white; 3, red across and blue
-    /// upward.</summary>
-    public static Picture ColorField(int w, int h, int plane)
+    /// upward; 4, a and b of Lab.</summary>
+    /// <param name="value">What is the same all over the plane, from 0 to 1: the
+    /// saturation in 1, the brightness in 2, the lightness in 4.</param>
+    /// <param name="wide">On a monitor with more colors than most (Display P3), whose
+    /// numbers for the same color are others.</param>
+    public static Picture ColorField(int w, int h, int plane, double value = 1, bool wide = false)
     {
         var p = new Picture(w, h, 0);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 double across = (double)x / (w - 1), up = 1 - (double)y / (h - 1);
-                p.Px[y * w + x] = plane == 0 ? Mix(0, Mix(Gray(255), Hue(0.08), across), up)
-                                : plane == 1 ? Mix(0, Hue(across * 0.999), up)
-                                : plane == 2 ? Mix(Gray(255), Hue(across * 0.999), up)
-                                : (int)(255 * across) << 16 | 90 << 8 | (int)(255 * up);
+                double[] c = plane == 0 ? Hsb(0.08, across, up)
+                           : plane == 1 ? Hsb(across, value, up)
+                           : plane == 2 ? Hsb(across, up, value)
+                           : plane == 3 ? new[] { across, 0.35, up }
+                           : Lab(100 * value, 255 * across - 128, 255 * up - 128);
+                if (wide) c = DisplayP3(c);
+                for (int i = 0; i < 3; i++) p.Px[y * w + x] = p.Px[y * w + x] << 8 | (int)(255 * c[i] + 0.5);
             }
         p.Ellipse(w * 0.7, h * 0.3, w / 42.0, h / 42.0, 1, Gray(255));
         return p;
+    }
+
+    private static double[] Hsb(double turn, double saturation, double brightness)
+    {
+        var c = new double[3];
+        for (int i = 0; i < 3; i++)
+        {
+            double pure = Math.Min(1, Math.Max(0, Math.Abs((6 * turn + 6 - 2 * i) % 6 - 3) - 1));
+            c[i] = brightness * (1 - saturation * (1 - pure));
+        }
+        return c;
+    }
+
+    private static double[] Encoded(double r, double g, double b)
+    {
+        var c = new[] { r, g, b };
+        for (int i = 0; i < 3; i++)
+        {
+            double v = Math.Min(1, Math.Max(0, c[i]));
+            c[i] = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.Pow(v, 1 / 2.4) - 0.055;
+        }
+        return c;
+    }
+
+    private static double Linear(double v) { return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+
+    private static double[] Lab(double lightness, double a, double b)
+    {
+        double y = (lightness + 16) / 116;
+        double[] f = { y + a / 500, y, y - b / 200 };
+        for (int i = 0; i < 3; i++) f[i] = f[i] > 6.0 / 29 ? f[i] * f[i] * f[i] : 3 * 36.0 / 841 * (f[i] - 4.0 / 29);
+        f[0] *= 0.9642; f[2] *= 0.8249;
+        return Encoded(3.1338561 * f[0] - 1.6168667 * f[1] - 0.4906146 * f[2],
+                       -0.9787684 * f[0] + 1.9161415 * f[1] + 0.0334540 * f[2],
+                       0.0719453 * f[0] - 0.2289914 * f[1] + 1.4052427 * f[2]);
+    }
+
+    private static double[] DisplayP3(double[] c)
+    {
+        double r = Linear(c[0]), g = Linear(c[1]), b = Linear(c[2]);
+        return Encoded(0.8224620 * r + 0.1775380 * g, 0.0331942 * r + 0.9668058 * g, 0.0170826 * r + 0.0723974 * g + 0.9105200 * b);
     }
 
     public static Picture HueStrip(int w, int h)
@@ -249,16 +379,26 @@ internal sealed class Picture
         return p;
     }
 
+    public static Picture HueBar(int w, int h)
+    {
+        var p = new Picture(w, h, 0);
+        for (int x = 0; x < w; x++) p.Fill(x, 0, 1, h, Hue((double)x / w));
+        return p;
+    }
+
     /// <summary>A histogram, and with <paramref name="curve"/> a grid and a curve
     /// over it.</summary>
-    public static Picture Graph(int w, int h, bool curve, int paper, int bars, int lines, int ink)
+    public static Picture Graph(int w, int h, bool curve, Histogram of, int paper, int bars, int lines, int ink)
     {
         var any = new Random(9);
         var p = new Picture(w, h, paper);
         for (int x = 0; x < w; x++)
         {
             double t = (double)x / w, hill = Math.Exp(-Math.Pow((t - 0.35) * 5, 2)) + 0.6 * Math.Exp(-Math.Pow((t - 0.8) * 9, 2));
-            int tall = (int)(h * 0.75 * hill * (0.8 + 0.2 * any.NextDouble()));
+            int tall = (int)(h * 0.75 * hill * (0.8 + 0.2 * any.NextDouble())), level = 256 * x / w;
+            if (of == Histogram.WithGaps && (int)Math.Round((int)Math.Round(level / 1.46) * 1.46) != level) tall = 0;
+            if (of == Histogram.OfAPage) tall = t < 0.02 || t > 0.98 ? h : 0;
+            if (of == Histogram.OfNothing) tall = 0;
             p.Fill(x, h - tall, 1, tall, bars);
         }
         if (curve)
@@ -274,6 +414,11 @@ internal sealed class Picture
         return p;
     }
 }
+
+/// <summary>What a graph shows: a photo; the same once Levels has been applied to it,
+/// which leaves gaps between the bars; a page in black and white, so one bar at each
+/// end; or a picture with nothing to count in it.</summary>
+internal enum Histogram { OfAPhoto, WithGaps, OfAPage, OfNothing }
 
 // ---------------------------------------------------------------------------
 //  Dialogs
@@ -379,9 +524,10 @@ internal sealed class MadeUpDialog
 
     // Invented.
 
-    public static MadeUpDialog ColorPicker(int plane)
+    public static MadeUpDialog ColorPicker(int plane, double value = 1, bool wide = false)
     {
-        return new MadeUpDialog("the Color Picker (" + plane + ")", 548, 330, false,
+        string name = plane + (value == 1 ? "" : ", " + (int)Math.Round(100 * value) + " %") + (wide ? ", many colors" : "");
+        return new MadeUpDialog("the Color Picker (" + name + ")", 548, 330, false,
             "Static 10 8 160 14; Button 438 10 100 26; Button 438 44 100 26; Button 438 78 100 26; Button 326 160 40 14;" +
             "Edit 372 160 34 15; Static 410 160 16 14; Button 326 182 40 14; Edit 372 182 34 15; Static 410 182 16 14;" +
             "Button 326 204 40 14; Edit 372 204 34 15; Button 438 160 34 14; Edit 480 160 40 15; Button 438 182 34 14;" +
@@ -389,7 +535,7 @@ internal sealed class MadeUpDialog
         {
             Drawn = (p, theme, k) =>
             {
-                p.Put(Picture.ColorField((int)(256 * k), (int)(256 * k), plane), (int)(10 * k), (int)(30 * k));
+                p.Put(Picture.ColorField((int)(256 * k), (int)(256 * k), plane, value, wide), (int)(10 * k), (int)(30 * k));
                 p.Put(Picture.HueStrip((int)(19 * k), (int)(256 * k)), (int)(282 * k), (int)(30 * k));
                 p.Fill((int)(330 * k), (int)(46 * k), (int)(60 * k), (int)(34 * k), plane < 2 ? 0xD84030 : 0xFFFFFF);      // new
                 p.Fill((int)(330 * k), (int)(80 * k), (int)(60 * k), (int)(34 * k), 0xFFFFFF);                             // current: white
@@ -420,6 +566,117 @@ internal sealed class MadeUpDialog
         };
     }
 
+    /// <summary>The colors of an indexed picture, 16 by 16 of them, to click on: all
+    /// grays, or all of a kind. With a line between them, or without.</summary>
+    public static MadeUpDialog ColorTable(bool gray, bool line)
+    {
+        return new MadeUpDialog("a table of " + (gray ? "grays" : "colors") + (line ? " with lines" : ""), 400, 330, false,
+            "Static 14 14 40 14; ComboBox 60 11 130 23; Button 300 12 80 26; Button 300 46 80 26; Button 300 80 80 26; Button 300 180 80 18")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                int side = (int)(15 * k), x0 = (int)(14 * k), y0 = (int)(48 * k);
+                for (int i = 0; i < 256; i++)
+                    p.Fill(x0 + i % 16 * side, y0 + i / 16 * side, side, side,
+                           gray ? Picture.Gray(i) : (i * 7 & 255) << 16 | (i * 3 & 255) << 8 | (255 - i));
+                for (int i = 0; line && i <= 16; i++)
+                {
+                    p.Fill(x0 + i * side, y0, 1, 16 * side, Picture.Gray(Math.Max(0, theme - 45)));
+                    p.Fill(x0, y0 + i * side, 16 * side, 1, Picture.Gray(Math.Max(0, theme - 45)));
+                }
+            },
+        };
+    }
+
+    /// <summary>A book of inks: grays, with their names on them.</summary>
+    public static MadeUpDialog Inks()
+    {
+        return new MadeUpDialog("a book of inks", 420, 340, false,
+            "Static 14 14 40 14; ComboBox 60 11 240 23; Button 330 12 80 26; Button 330 46 80 26; Button 330 80 80 26; Static 250 200 100 14")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                var any = new Random(12);
+                for (int i = 0; i < 9; i++)
+                {
+                    int y = (int)((44 + 30 * i) * k), h = (int)((74 + 30 * i) * k) - y;
+                    p.Fill((int)(14 * k), y, (int)(170 * k), h, Picture.Gray(235 - 24 * i));
+                    p.Outline((int)(14 * k), y, (int)(170 * k), h, Picture.Gray(20));
+                    p.Text((int)(24 * k), y + (int)(6 * k), (int)(60 * k), (int)(16 * k), Picture.Gray(i < 5 ? 0 : 255), any);
+                }
+            },
+        };
+    }
+
+    /// <summary>A few pale yellows, which are as light as paper.</summary>
+    public static MadeUpDialog PaleColors()
+    {
+        return new MadeUpDialog("a list of pale colors", 420, 300, false,
+            "Static 10 8 160 14; ComboBox 10 26 240 23; Button 310 10 100 26; Button 310 44 100 26; Static 300 200 60 14")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                int[] colors = { 0xFFFAB4, 0xFFF08C, 0xFFFFC8, 0xE0A040, 0xFFF6A0 };
+                for (int i = 0; i < colors.Length; i++)
+                    p.Fill((int)(10 * k), (int)((60 + 44 * i) * k), (int)(130 * k), (int)(44 * k) + 1, colors[i]);
+            },
+        };
+    }
+
+    /// <summary>With so few lines in it that it has no scroll bar.</summary>
+    public static MadeUpDialog ShortList(int rows)
+    {
+        return new MadeUpDialog(rows == 0 ? "an empty list" : "a list with " + Wording.Count(rows, "line", "lines"), 460, 350, false,
+            "Static 14 14 120 14; Button 370 12 78 26; Button 370 46 78 26; Button 370 100 78 26; Static 14 312 200 14")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                p.Fill((int)(14 * k), (int)(36 * k), (int)(300 * k), (int)(260 * k), Picture.Gray(theme < 128 ? theme - 12 : 255));
+                p.Outline((int)(14 * k), (int)(36 * k), (int)(300 * k), (int)(260 * k), Picture.Gray(theme < 128 ? theme + 28 : theme - 50));
+                var any = new Random(14);
+                for (int i = 0; i < rows; i++)
+                    p.Text((int)(22 * k), (int)((40 + 21 * i) * k), (int)((230 + any.Next(50)) * k), (int)(14 * k),
+                           Picture.Gray(theme < 128 ? 214 : 30), any);
+            },
+        };
+    }
+
+    /// <summary>Two bars with all hues, one above the other, and the marks of a range
+    /// between them.</summary>
+    public static MadeUpDialog HueBars()
+    {
+        return new MadeUpDialog("two bars with all hues", 430, 370, false,
+            "Static 12 14 50 14; ComboBox 65 11 200 23; ComboBox 28 50 110 23; Static 28 88 70 14; Edit 250 88 40 15; Static 28 136 70 14;" +
+            "Edit 250 136 40 15; Button 340 12 78 26; Button 340 46 78 26; Button 340 340 78 18")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                foreach (int y in new[] { 280, 310 })
+                    p.Put(Picture.HueBar((int)(300 * k), (int)(18 * k)), (int)(28 * k), (int)(y * k));
+                p.Fill((int)(150 * k), (int)(298 * k), (int)(30 * k), (int)(12 * k) + 1, Picture.Gray(150));
+            },
+        };
+    }
+
+    /// <summary>With a preview so large that a part of what it shows is as large as one
+    /// elsewhere.</summary>
+    public static MadeUpDialog LargePreview()
+    {
+        return new MadeUpDialog("a dialog with a large preview", 960, 560, true,
+            "Static 650 14 60 14; ComboBox 720 11 200 23; Static 650 60 60 14; Edit 720 60 50 15; Static 650 92 60 14; Edit 720 92 50 15;" +
+            "Button 650 200 90 18; Button 760 520 90 26; Button 860 520 90 26") { Preview = Rect(10, 10, 620, 540) };
+    }
+
+    /// <summary>Hardly anything but numbers to fill in, each with a border around it that
+    /// the application has drawn.</summary>
+    public static MadeUpDialog Numbers()
+    {
+        string fields = "";
+        for (int i = 0; i < 25; i++) fields += "Edit " + (250 + 50 * (i % 5)) + " " + (20 + 32 * (i / 5)) + " 34 15;";
+        return new MadeUpDialog("a dialog full of numbers", 600, 250, false, fields + "Button 510 20 80 26; Button 510 54 80 26")
+        { Preview = Rect(10, 10, 210, 220) };
+    }
+
     /// <summary>Small pictures to choose from, without a gap between them, and a
     /// scroll bar.</summary>
     public static MadeUpDialog Thumbnails()
@@ -447,11 +704,14 @@ internal sealed class MadeUpDialog
         };
     }
 
-    public static MadeUpDialog Curves() { return WithGraph("Curves", 300, 300, true); }
-    public static MadeUpDialog Levels() { return WithGraph("Levels", 256, 100, false); }
+    public static MadeUpDialog Curves(Histogram of = Histogram.OfAPhoto) { return WithGraph("Curves", 300, 300, true, of); }
+    public static MadeUpDialog Levels(Histogram of = Histogram.OfAPhoto) { return WithGraph("Levels", 256, 100, false, of); }
+    public static MadeUpDialog Threshold(Histogram of) { return WithGraph("Threshold", 300, 130, false, of); }
 
-    private static MadeUpDialog WithGraph(string name, int w, int h, bool curve)
+    private static MadeUpDialog WithGraph(string name, int w, int h, bool curve, Histogram of)
     {
+        name += of == Histogram.WithGaps ? ", a histogram with gaps" : of == Histogram.OfAPage ? ", the histogram of a page" :
+                of == Histogram.OfNothing ? ", an empty histogram" : "";
         return new MadeUpDialog(name, w + 170, h + 120, false,
             "Static 10 12 50 14; ComboBox 66 9 150 23; Static 10 42 50 14; ComboBox 66 39 150 23;" +
             "Static 40 " + (h + 88) + " 40 14; Edit 84 " + (h + 88) + " 34 15; Static 150 " + (h + 88) + " 40 14;" +
@@ -461,7 +721,7 @@ internal sealed class MadeUpDialog
             Drawn = (p, theme, k) =>
             {
                 bool dark = theme < 128;
-                p.Put(Picture.Graph((int)(w * k), (int)(h * k), curve, Picture.Gray(dark ? theme - 12 : 255),
+                p.Put(Picture.Graph((int)(w * k), (int)(h * k), curve, of, Picture.Gray(dark ? theme - 12 : 255),
                                     Picture.Gray(dark ? 190 : 90), Picture.Gray(dark ? theme + 22 : 205),
                                     Picture.Gray(dark ? 225 : 20)), (int)(20 * k), (int)(76 * k));
             },
