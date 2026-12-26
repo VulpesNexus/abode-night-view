@@ -6,7 +6,7 @@ Phase 1 established the concept against InDesign. Phase 2 (section 12) tried to 
 
 Sections 0–12 are phases 1 and 2 and are left as written, which is why they call the product "Night View" — that was its name at the time, and rewriting an engineering log to match a later decision makes it useless as a record. Only the form of address was made impersonal later; no number, name, or conclusion changed. Where a name, a number, or a conclusion has changed since, the current one is in section 13 or 14.
 
-The log ends with 1.2.0. What came later is in the [changelog](CHANGELOG.md) and in the documentation. One thing in it changes what sections 12.6 and 14.4 say about reading: since 1.6.0, the program looks at the picture of an open Photoshop dialog to find the preview in it. [Internals](docs/internals.md#previews-in-dialogs) says how, and the [Safety check](README.md#safety-check) how far that goes.
+The log ends with 1.2.0. What came later is in the [changelog](CHANGELOG.md) and in the documentation. Two things in it change what is said here. Section 3.4 has a correction about input queues. And sections 12.6 and 14.4 speak about reading: since 1.6.0, the program looks at the picture of an open Photoshop dialog to find the preview in it. [Internals](docs/internals.md#previews-in-dialogs) says how, and the [Safety check](README.md#safety-check) how far that goes.
 
 ---
 
@@ -193,7 +193,7 @@ The third is the interesting one. The canvas was found by taking the largest win
 
 The fourth is structural. Clicking inside an **already-foreground** InDesign raises it above the overlay without firing `EVENT_SYSTEM_FOREGROUND` or anything else hookable, so recovery falls to the 250 ms safety-net timer. Measured gaps were 15–16 ms when a hook caught it and **187–218 ms when only the timer did**. Two hundred milliseconds of full-brightness white at night is precisely the complaint.
 
-No amount of tuning fixes this, because the notification does not exist. The answer is to stop chasing: set the InDesign frame as the overlay's **owner** (`GWLP_HWNDPARENT`). Windows then maintains "above the owner" as an invariant, with no polling and no gap. Ownership is not parenting — it sets the owner of a top-level window and does not attach input queues, so it costs nothing in input behavior.
+No amount of tuning fixes this, because the notification does not exist. The answer is to stop chasing: set the InDesign frame as the overlay's **owner** (`GWLP_HWNDPARENT`). Windows then maintains "above the owner" as an invariant, with no polling and no gap. Ownership is not parenting — it sets the owner of a top-level window. It was taken to cost nothing in input behavior, and that was wrong: between two processes, the link merges their input queues. Since 1.6.0, they are taken apart again right after it; see [Internals](docs/internals.md#z-order).
 
 It is also more correct than chasing. Owned windows are ordered among themselves by recency, so any popup InDesign raises later automatically lands above the overlay — which is exactly what keeps menus and floating panels undimmed. A run that happened to catch two open popups confirmed both were above the overlay.
 
@@ -659,6 +659,8 @@ RegOpenKey         0   CurrentVersion.Run 0   schtasks           0
 keybd_event        0   SendInput          0   mouse_event        0
 PostMessage        0   SendMessage        0   AttachThreadInput  0
 ```
+
+`AttachThreadInput` is 1 since 1.6.0. It is only ever called to detach: the owner link of an overlay merges the input queues of two programs, and this call takes them apart again.
 
 Three things deserve to be named rather than buried:
 

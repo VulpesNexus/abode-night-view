@@ -12,17 +12,21 @@ The page stays covered while you work, and the previews in Photoshop's dialogs a
 
 ### Added
 
-- **The preview pictures in Photoshop's dialogs are dimmed.** *Image Size*, the blur filters, and many other dialogs show a preview, which glared next to the dimmed document. The picture is now dimmed like the document; the rest of the dialog stays as it is. The dimming follows the dialog when it is moved or resized, stays when the preview shows something dark, is there at once when the same dialog is opened again, and is gone the moment the dialog is. Lists, graphs, swatches, and color fields are left alone, and so is everything doubtful: a preview that stays bright is an annoyance, but a color field that is dimmed shows wrong colors.
+- **The preview pictures in Photoshop's dialogs are dimmed.** *Image Size*, the blur filters, and many other dialogs show a preview, which glared next to the dimmed document. The picture is now dimmed like the document; the rest of the dialog stays as it is. The dimming follows the dialog when it is moved or resized, stays when the preview shows something dark, is there at once when the same dialog is opened again, and is gone the moment the dialog is. Lists, graphs, swatches, color fields, and tables of colors are left alone, and so is everything doubtful: a preview that stays bright is an annoyance, but a color field that is dimmed shows wrong colors.
 
-  It works where Photoshop is ticked under *Targets*. *Dim previews in dialogs* in the tray menu, *--previews=off*, or `previews=0` in the settings file switches it off.
+  It works where Photoshop is ticked under *Targets*. If it is ticked already, the first notification after the update says so. *Dim previews in dialogs* in the tray menu, *--previews=off*, or `previews=0` in the settings file switches it off.
 
   **To find a preview, the program looks at the picture of the open dialog.** Until now, it went by window rectangles alone. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent, and with the switch off, no dialog is looked at. The [Safety check](README.md#safety-check) has the details.
 
   **The previews have been tested on stand-in windows, and not yet in Photoshop itself.**
 
-- *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it.
+- *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
+
+- A setting that is on or off understands `on` and `off` as well, in any case.
 
 ### Fixed
+
+- **While one Adobe application is busy, the others no longer wait for it.** The tie that keeps an overlay on top of its application window also joined the mouse and keyboard input of all applications that had one. While one of them was computing, a click into another one arrived only when it was done, and after a click on the tray icon, the dimming stood still everywhere until then.
 
 - **Clicking, zooming, and moving panels no longer make the dimming flicker.** Each overlay is tied to its application window so that Windows keeps it on top. When Windows refused that tie once, which it does for a window that is just closing, the overlay did without it until the program was restarted, and every click then showed the undimmed page for up to a quarter of a second. A refused tie is now asked for again a second later, and *--diagnostics* counts the refusals.
 

@@ -26,7 +26,7 @@ tray icon's Enabled item    on / off
 tray icon's Schedule item   on and off by the clock, on a range you set
 ```
 
-One file, 430 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
+One file, 436 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is taken from every program on the machine, not just from Adobe, and no combination is free of AltGr, free inside Adobe, and present on every keyboard at once. Set your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 
@@ -50,11 +50,11 @@ Photoshop starts switched off deliberately, and the ruler column is a consequenc
 
 ### Previews in dialogs
 
-*Image Size*, the blur filters, and many other dialogs in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, graphs, swatches, and color fields are left alone, and so is everything doubtful.
+*Image Size*, the blur filters, and many other dialogs in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, graphs, swatches, and whatever colors are chosen from are left alone, and so is everything doubtful.
 
 *Dim previews in dialogs* in the tray menu switches it off. The dialogs of the other products are not looked at.
 
-**The previews have been tested on stand-in windows, and not yet in Photoshop itself.** The stand-ins have the window classes, the sizes, and the controls of dialogs in Photoshop 2027. If a preview stays bright, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
+**The previews have been tested on stand-in windows, and not yet in Photoshop itself.** *Image Size*, a blur dialog, and *Layer Style* have the sizes and the controls that were recorded in Photoshop 2027; the other stand-ins, the *Color Picker* and *Curves* among them, are made up after what those dialogs look like. If a preview stays bright, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
 
 ---
 
@@ -78,9 +78,10 @@ If you want to satisfy yourself before running it on a machine with unsaved work
 - **No network.** There is no socket, no HTTP client, no telemetry.
 - **No elevation.** No manifest requests it and nothing needs it.
 - **No writes to Adobe.** It calls window *query* APIs and positions its own windows. It never sends a message to an Adobe window, never posts input to one, never scripts one, and never opens a document.
-- **One look at pixels, with a switch.** Everything else goes by window rectangles, but the preview in a dialog is not a window. To find it, the program copies the picture of the dialog into memory, searches it for a rectangle, and overwrites it. That is done only while a dialog of a ticked product is open, which for now means Photoshop, a few times when it appears and every second or so after that. It reads that one window and never the screen. Nothing of the picture is kept, written, or sent. It waits until the application has painted the dialog, because before that, the picture of a window can hold what lies under it. With *Dim previews in dialogs* switched off, no dialog is looked at. The code is [one short file](src/DialogPicture.cs).
+- **One look at pixels, with a switch.** Everything else goes by window rectangles, but the preview in a dialog is not a window. To find it, the program copies the picture of the dialog into memory, searches it for a rectangle, and overwrites it. That is done only while a dialog of a ticked product is open, which for now means Photoshop: ten to thirty times in the first six seconds, every second and a half after that, and more often for a moment after its layout has changed. It reads that one window and never the screen. After a dialog has opened, and after each change of its size, it waits until the application has painted it, however long that takes, because whatever has yet to be painted is a copy of what the screen shows in its place. Nothing of the picture is kept, written, or sent. What remains until you exit is where the rectangles were, and a few numbers about each, such as how much of it is bright; *Diagnostics...* shows them. With *Dim previews in dialogs* switched off, no dialog is looked at. The code is [one short file](src/DialogPicture.cs).
+- **Photographs only on request.** *--verify* and *--baseline*, which measure the dimming, photograph the document view on the screen, and *--shot*, which the tests use, photographs the part of the screen it is given. They run when you start them, and at no other time.
 
-The whole Win32 surface is about 65 imports, all documented functions: window, DPI, monitor, bitmap, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
+The whole Win32 surface is 67 imports, all documented functions: window, DPI, monitor, bitmap, and DWM calls, plus a few for the console, the keyboard layout, the notification area, and renaming the settings file into place. *--diagnostics* lists which of them this machine actually has.
 
 You do not have to take any of that on trust either — [*--verify*](docs/development.md#verifying-it-yourself) measures it.
 

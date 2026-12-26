@@ -36,7 +36,7 @@ Region  >
 
 Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
 ──────────────────────────
-✓ Dim previews in dialogs (Photoshop, not selected)    <- no effect until Photoshop is ticked
+✓ Dim previews in dialogs (needs Photoshop under Targets)    <- no effect until that is ticked
 ✓ Include in screen captures
 ──────────────────────────
 Shortcuts...
@@ -55,7 +55,7 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 
 *Strength* puts the setting above the slider and its consequence below it: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it. The percentage is what you chose; k is what the compositor multiplies by.
 
-*Dim previews in dialogs* dims the preview pictures in the dialogs of the products it names, for now Photoshop: *Image Size*, the blur filters, and others. It needs the product to be ticked under *Targets*, and it follows the same switch, schedule, and strength as the documents. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, or a color field stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Switched off, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
+*Dim previews in dialogs* dims the preview pictures in the dialogs of the products it names, for now Photoshop: *Image Size*, the blur filters, and others. It needs the product to be ticked under *Targets*, and it follows the same switch, schedule, and strength as the documents. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Switched off, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
 
 **Every checkmark is computed when the menu opens**, from the live state. Nothing stores a tick. The tooltip and the menu are produced by the same two functions from the same values, so they cannot disagree — asserted mechanically in `Audit.exe --selftest`.
 
@@ -94,6 +94,8 @@ The notification opens with the same state, on a line of its own:
 ```
 
 Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; the previews in dialogs are not counted.
+
+At the first launch after an update from 1.5.1 or earlier, it also says that the previews in dialogs are new, if Photoshop is ticked.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray item, a double-click on the icon, or a shortcut. The clock does not raise one: a scheduled change at 03:00 is not worth waking anybody for.
 
@@ -174,7 +176,7 @@ AbodeNightView.exe --portable          settings beside the executable only; no p
 
 Diagnostics:
 AbodeNightView.exe --version           one line: version | arch | CLR | Windows
-AbodeNightView.exe --diagnostics       write and open AbodeNightView-diagnostics.txt
+AbodeNightView.exe --diagnostics       write AbodeNightView-diagnostics.txt
 AbodeNightView.exe --probe             why did this Adobe version not attach?
 AbodeNightView.exe --probe=photoshop
 AbodeNightView.exe --verify            photometric and structural self-test
@@ -241,6 +243,8 @@ hotkey.darker=
 hotkey.quit=
 ```
 
+A setting that is on or off understands `1`, `on`, `true`, and `yes`, and `0`, `off`, `false`, and `no`, in any case, and so does *--previews=*. A value that is none of these gives the default, except for `previews`: there it means off, so that no dialog is looked at because of a typing error.
+
 An empty `hotkey.` value means nothing is bound, which is what ships. See [Shortcuts](#shortcuts) for why, and for what an upgrade from 1.2 does to the four values that used to be there.
 
 Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, the previews in dialogs, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
@@ -288,7 +292,7 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
 ```
     previews in dialogs    on; 2 dialogs so far, 14 looks, the longest 9 ms
       Photoshop PSFloatC 548x330, dpi 96, 19 visible controls; 9 looks, the longest 9 ms, the last at 22:14:07
-        background 50,50,50, 87 % of the places looked at; 19 controls seen
+        background 50,50,50, 87 % of the places looked at; 18 controls seen
         10,30 256x256      bright  37 %  not dimmed: colors in even steps, like a color field
                            edges 97/100/100/100, inside 99, paper 0, colored 61, one color 0, four 0, ...
       Photoshop PSFloatC 321x311, dpi 96, 7 visible controls; 5 looks, the longest 4 ms, the last at 22:13:51
@@ -297,4 +301,6 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
                            edges 100/100/100/100, inside 99, paper 40, colored 0, one color 48, four 71, ...
 ```
 
-Each rectangle in it was large and solid enough to be a preview. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.
+Each rectangle in it was large enough to be asked about. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.
+
+If the dialog is not in the list, look at the end of it for a line like `Photoshop SomeClass with a title bar, 656x413: not a dialog this build knows`. Those are the other windows that Photoshop has open at that moment, so leave the dialog open while the report is written. Many of them are panels.

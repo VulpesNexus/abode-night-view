@@ -24,8 +24,9 @@ body:
         **Is it a preview in a dialog that stays bright?** Then open that dialog, and
         while it is open choose *Diagnostics...* under the tray icon. That report,
         unlike the one from the command line, says what was found in the dialog and
-        why it was not dimmed: window class, size, rectangles, and shares in percent,
-        without a title, a text, or anything of a picture.
+        why it was not dimmed, or that the window was not taken for a dialog: window
+        class, size, rectangles, and shares in percent, without a title, a text, or
+        anything of a picture.
 
   - type: checkboxes
     id: the-two-usual-answers

@@ -1,8 +1,8 @@
 # The previews in dialogs
 
-How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
+How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, tied to each other, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
 
-**No Adobe application was involved.** The dialogs are stand-ins with the window classes, the styles, the sizes, and the controls that were recorded in Photoshop 2027, and a preview that is painted straight into them. Tool: `Audit.exe --previews-only`.
+**No Adobe application was involved.** The dialogs are stand-ins with the window classes and the styles that were recorded in Photoshop 2027, and a preview that is painted straight into them. *Image Size*, a blur dialog, and *Layer Style* also have the sizes and the controls as recorded. The others, the *Color Picker* and *Curves* among them, are made up after what those dialogs look like. Tool: `Audit.exe --previews-only`.
 
 Machine: a virtual machine with Windows 10 22H2 (19045), one processor core, 1920x1080, and a desktop that is drawn by the processor instead of a graphics card. Build: AbodeNightView.exe 1.6.0, x64.
 
@@ -20,7 +20,9 @@ A stand-in was shown over a document and not painted for half a second. This is 
 | its picture is read after 30 ms, with `GetDC` and `BitBlt` | what lies under it, 3 of 3 times, once with a frame of its own opening animation mixed in |
 | the same, but Windows opens it without an animation | white, 3 of 3 times |
 
-So a look that comes too early is a look at the document, and it changes what is on the screen until the application paints. The program has to wait for that. `GetUpdateRect` says whether there is something left to paint, without a message to the application. Asked every 2 ms, from another process, about a stand-in whose program took no message for 900 ms, it answered at once each time: *to be painted* until 916 ms, and *painted* from 919 ms on (Windows 11).
+What the reader gets is a copy of what the screen shows in that place, and that is not only what lies under the dialog. A stand-in that lay over a white page, with a red window of another program over a part of it, was left unpainted for 2.6 to 4.5 s and read 31 times in the meantime. Each time, 87 % of its picture was the page and 13 % the red window. Once it had been painted, neither was in there. The new part of a window that has been painted and is then made larger behaves in the same way. Read 0, 30, 150, and 600 ms after the change, before its program had painted it, the new part was red all over where a red window lay over it, and black where none did. (Measured with programs of their own, which are not in the repository.)
+
+So a look that comes too early is a look at the screen, and it changes what is on the screen until the application paints. The program has to wait for that, however long it takes, after a dialog has appeared and after each change of its size. `GetUpdateRect` says whether there is something left to paint, without a message to the application. Asked every 2 ms, from another process, about a stand-in whose program took no message for 900 ms, it answered at once each time: *to be painted* until 916 ms, and *painted* from 919 ms on (Windows 11).
 
 ### An overlay outlives its owner
 
@@ -37,25 +39,43 @@ A dark rectangle would stay on the bare desktop, for as long as Abode Night View
 
 `IsHungAppWindow` says that a program hangs 5.0 s after it took its last message, and about 25 ms later, Windows has put a window of the class `Ghost` in the place of the dialog, and one in the place of the frame. To every query, the dialog itself is still visible and where it was. A ghost is there to be moved out of the way, as Microsoft documents it, and what lies on the dialog would stay behind. When the program answers again, the ghosts are gone within 25 ms.
 
+### An owner in another process ties the input of both together
+
+Giving an overlay an owner in another process (`GWLP_HWNDPARENT`) also attaches the input queue of its thread to that of the owner, as `AttachThreadInput` does. With an overlay on each of two applications, all three share one queue. The first application took no message for 3 s, and this is what the second one had of it:
+
+| | without Abode Night View | tied | tied, and the queues taken apart again |
+|---|---|---|---|
+| a click into it arrives after | 36 to 45 ms | 2,715 and 2,724 ms | 24 and 26 ms |
+| it activates its own window within | 1 to 5 ms | 2,724 and 2,716 ms | 3 and 1 ms |
+| it opens a dialog within | 2 to 5 ms | 2,712 and 2,705 ms | 45 and 8 ms |
+
+The overlays suffer as well, once a window of Abode Night View is open that takes part in the input. With the tray menu open, the second application closed a dialog, and its overlay stayed on the bare page for 3.4 s, until the first one answered. With the queues taken apart, not one of 2,575 looks, 2.3 ms apart, saw it without its dialog. The owner link itself does not depend on them: the overlay is still raised with its owner.
+
+One wait stays, with the queues taken apart or not. An application that raises, activates, shows, or hides its window waits for the thread of the overlay on it: 1.36 s, when that thread took no message for 1.5 s. Moving, resizing, and disabling the window took 0.5 to 8 ms in the same test. (Both tests were made with programs of their own, which are not in the repository, the first one in the guest, the second one on Windows 11.)
+
 ---
 
 ## 2. How fast
 
-From the first look after the call that changed the dialog, with looks about 2.5 ms apart: 0 ms means that the overlay was right at the first one. Where something was done more than once, the first number is the median.
+From the first look after the call that changed the dialog, with looks about 2.5 ms apart: 0 ms means that the overlay was right at the first one. Where something was done more than once, the first number is the median. In the last four rows, a program takes no message for a few seconds.
 
 | the overlay is | 100 % | 125 % | 150 % |
 |---|---|---|---|
-| covered after a dialog has appeared, the first time: *Image Size* and a blur | 179 and 307 ms | 217 and 129 ms | 257 and 110 ms |
-| after a dialog that was late to draw itself has done so | 56 ms | 48 ms | 75 ms |
+| covered after a dialog has appeared, the first time: *Image Size* and a blur | 137 and 129 ms | 134 and 97 ms | 130 and 185 ms |
+| after a dialog that was late to draw itself has done so | 45 ms | 48 ms | 68 ms |
 | after a dialog of a shape seen before has appeared, 8 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
-| in place again after a move, 20 times | 3 ms, at most 8 | 2 ms, at most 5 | 2 ms, at most 5 |
-| in place again after a change of size, 12 times | 2 ms, at most 7 | 2 ms, at most 7 | 0 ms, at most 6 |
-| gone after the dialog has closed, 6 times | 0 ms, at most 3 | 0 ms, at most 0 | 0 ms, at most 0 |
-| the same in quick succession, 30 dialogs open for 0 to 145 ms | 0 ms, at most 0 | 0 ms, at most 9 | 0 ms, at most 0 |
-| gone after the dialog has been hidden, 3 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 5 |
-| gone after three controls have appeared in its place | 16 ms | 4 ms | 13 ms |
-| gone after the program of the dialog has been killed | 32 ms | 1 ms | 33 ms |
-| gone after the program of the dialog has hung | 5036 ms | 5045 ms | 5033 ms |
+| in place again after a move, 20 times | 2 ms, at most 5 | 2 ms, at most 6 | 2 ms, at most 6 |
+| in place again after a change of size, 12 times | 2 ms, at most 6 | 2 ms, at most 3 | 0 ms, at most 2 |
+| *(the one on the page)* under the dialog again, after that had got under it | 119 ms | 154 ms | 90 ms |
+| gone after the dialog has closed, 6 times | 0 ms, at most 2 | 0 ms, at most 2 | 0 ms, at most 3 |
+| the same in quick succession, 30 dialogs open for 0 to 145 ms | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
+| gone after the dialog has been hidden, 3 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
+| gone after three controls have appeared in its place | 30 ms | 6 ms | 16 ms |
+| gone after the program of the dialog has been killed | 1 ms | 26 ms | 24 ms |
+| gone after the program of the dialog has hung | 5030 ms | 5045 ms | 5026 ms |
+| the same with the tray menu open | 5052 ms | 5045 ms | 5041 ms |
+| gone after the dialog has closed, with another application busy and the tray menu open | 0 ms | 0 ms | 0 ms |
+| *(no overlay)* a click has arrived in one application, with another one busy | 9 ms | 8 ms | 14 ms |
 
 **The first cover** takes two looks that agree, 30 ms apart at best. The rest is the processor of the guest, which is drawing the opening of the window at the same time.
 
@@ -69,17 +89,17 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 ## 3. What it costs
 
-Processor time of the program in two runs. The counter has steps of 15.6 ms, so the short rows are rough.
+Processor time of the program, by the cycle counter of the processor. (The time that Windows counts for a process moves in steps of 15.6 ms and misses a part of what a timer starts: it came to between 0 and 86 % of the figures below.)
 
 | | processor time | of one core |
 |---|---|---|
-| a document view alone, 40 s | 0 and 0 ms | 0.0 % |
-| *Image Size*, 640x374, covered: its first 6 s | 47 and 141 ms | 0.8 and 2.3 % |
-| the 40 s after that | 63 and 78 ms | 0.2 % |
-| *Curves*, 470x420, with nothing to cover: its first 6 s | 31 and 0 ms | 0.5 and 0.0 % |
-| the 40 s after that | 94 and 109 ms | 0.2 and 0.3 % |
+| a document view alone, 30 s | 21 ms | 0.1 % |
+| *Image Size*, covered: its first 6 s | 109 ms | 1.8 % |
+| the 30 s after that | 149 ms | 0.5 % |
+| *Layer Style*, with nothing to cover: its first 6 s | 131 ms | 2.2 % |
+| the 30 s after that | 175 ms | 0.6 % |
 
-One look at a dialog took 1 to 9 ms, from 321x311 pixels at 100 % to 1164x740 at 150 %, and the first one of a run 14 to 52 ms, because the code for it is compiled then. With no dialog open, there is no look, no timer, and no thread.
+The slowest look at each dialog took 1 to 9 ms at 100 %, and up to 23 ms at 150 %, where the largest one has 1164x740 pixels. The very first one of a run took 25 to 48 ms, because the code for it is compiled then. With no dialog open, there is no look, no timer, and no thread; what the first row shows is the search for windows four times a second.
 
 ---
 
@@ -89,11 +109,14 @@ On made-up pictures, because there was nothing else to try it on:
 
 | | tried | wrong |
 |---|---|---|
-| previews that have to be found to the pixel, in *Image Size* and in a blur dialog, in Photoshop's four interface colors, at 100, 150, and 200 % (`Audit.exe --selftest`) | 198 | 0 |
-| the same two with a picture that is to be left alone, a dark one for example, and eleven other dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, groups of controls | 234 | 0 |
+| previews that have to be found to the pixel, in *Image Size*, in a blur dialog, and in two others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 294 | 0 |
+| pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 486 | 0 |
+| another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 18 |
+| previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,137 | 308 not found, 9 at the wrong size |
+| the same in light themes | 5,218 | 2,214 not found, 10 at the wrong size |
 | dialogs that have not drawn themselves, over a page in every position, asked for the proof that they have | 8,424 | 34 |
 
-The first two lines say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. In the 34, the page happened to end where the controls of the dialog will be. Such a cover would be in the wrong place until 0.3 to 0.4 s after the dialog has drawn itself. That line was measured with a program of its own, which is not in the repository.
+The first two lines say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. The 18 are lists of gradients without a scroll bar beside them. In light themes, what is not found is line art and flat color, which look like a list or a graph there. In the 34, the page happened to end where the controls of the dialog will be. Such a cover would be in the wrong place until 0.3 to 0.4 s after the dialog has drawn itself. The last four lines were measured with programs of their own, which are not in the repository.
 
 ---
 

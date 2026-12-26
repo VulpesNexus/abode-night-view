@@ -83,7 +83,7 @@ The only candidate was a fixed inset — start the overlay 16 px right of and be
 * Deriving the ruler thickness from the scrollbar thickness — they are both about 16 px at 100 % — is a coincidence dressed up as geometry. Adobe's OWL theme specifies them separately and nothing guarantees they stay equal.
 * Being wrong in either direction is visible: too small leaves an undimmed band inside the canvas, too large puts a dimmed band across the artwork.
 
-Everything else on the list was already ruled out by the project's own constraints: pixel-color detection, screenshot analysis, and capture-based masking all mean reading rendered content, which is the thing Neutral exists to avoid.
+Everything else on the list was already ruled out by the project's own constraints: pixel-color detection, screenshot analysis, and capture-based masking all mean reading rendered content, which is the thing Neutral exists to avoid. (Since 1.6.0, there is one exception, the preview in an open Photoshop dialog. It does not reach the document view: see [Internals](../docs/internals.md#previews-in-dialogs).)
 
 Left as a documented cosmetic limitation.
 

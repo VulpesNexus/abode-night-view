@@ -63,12 +63,12 @@ logs every transition with a duration, and reports count / median / p95 / p99 / 
 Development-tree tools:
 
 ```powershell
-.\Audit.exe               # mechanical checks against windows it owns: 112 on
+.\Audit.exe               # mechanical checks against windows it owns: 130 on
                           #   one monitor, more on several
 .\Audit.exe --windows-only     # without what reads the screen or needs the
                                #   foreground
 .\Audit.exe --previews-only    # only the previews in dialogs
-.\Audit.exe --selftest    # 511 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 585 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, finding previews, the notification,
                           #   restart state, dialog layout, text measurement,
                           #   text spacing, and the license notice
@@ -78,7 +78,7 @@ Development-tree tools:
 
 *Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and dialogs with the classes and controls of Photoshop's — so geometry, photometry, ownership, input transparency, lifecycle, the whole multi-target state machine, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
 
-Without a switch, it takes over the desktop for about a minute and a half: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and starts the program with *--previews=off*, so that no dialog is looked at: on a desktop that is not shown, Windows may answer that with a picture of the one that is.
+Without a switch, it takes over the desktop for about two and a half minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and starts the program with *--previews=off*, so that no dialog is looked at: on a desktop that is not shown, Windows may answer that with a picture of the one that is.
 
 ---
 
@@ -94,7 +94,7 @@ Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full t
 
 Tracking is event-driven; the 250 ms timer is a safety net, not the mechanism. There is no capture, no swap chain, and no per-frame work — the overlays are ordinary layered windows and their cost is a blend DWM was already doing.
 
-The previews in dialogs cost nothing while no dialog is open. While one is, looking at it now and then took 0.2 to 0.3 % of one core; see [*measurements/previews.md*](../measurements/previews.md).
+The previews in dialogs cost nothing while no dialog is open. While one is, looking at it took about 2 % of one core in the first six seconds, and about 0.5 % after that; see [*measurements/previews.md*](../measurements/previews.md).
 
 ---
 
@@ -120,7 +120,8 @@ Already done, and recorded as **manual visual validation** rather than as a meas
 
 Still outstanding:
 
-- **The previews in Photoshop's own dialogs.** They have only been tried on stand-ins. Open *Image Size*, a blur, *Layer Style*, *Canvas Size*, *Curves*, *Levels*, and the *Color Picker*, move and resize them, close them with *OK*, *Cancel*, *Esc*, and the title bar, and look for a preview that stays bright, for anything else that is dimmed, and above all for a dark rectangle that stays behind. In a dark and in a light interface color, and on a scaled monitor. *Diagnostics...* under the tray icon has the reasons.
+- **The previews in Photoshop's own dialogs.** They have only been tried on stand-ins. Open *Image Size*, a blur, *Print*, and *Save for Web*, move and resize them, close them with *OK*, *Cancel*, *Esc*, and the title bar, and look for a preview that stays bright, and above all for a dark rectangle that stays behind. Open the tray menu while Photoshop is busy with a filter. In a dark and in a light interface color, and on a scaled monitor. *Diagnostics...* under the tray icon has the reasons.
+- **Everything in a dialog that is no preview.** Nobody has compared the stand-ins with these, and each of them is told from a picture by one or two measures, so look for anything that is dimmed in: the *Color Picker*, with H, S, B, L, a, and b selected in turn and a pale color chosen; *Hue/Saturation* with a single range of colors selected, which has two bars with all hues; the *Gradient Editor* and its list of presets; the *Color Table* of an indexed picture; *Color Libraries*; *Layer Style*; *Canvas Size*; *Curves*; and *Levels*, a second time on a picture it has just been applied to.
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent by construction; 100 % is measured and 125 % has been eyeballed.
 - Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas *discovery* in CPU mode is the one thing the renderer-independence measurement does not cover.
