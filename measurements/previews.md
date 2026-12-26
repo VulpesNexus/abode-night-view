@@ -63,6 +63,14 @@ A dark rectangle would stay on the bare desktop, for as long as Abode Night View
 
 `IsHungAppWindow` says that a program hangs 5.0 s after it took its last message, and about 25 ms later, Windows has put a window of the class `Ghost` in the place of the dialog, and one in the place of the frame. To every query, the dialog itself is still visible and where it was. A ghost is there to be moved out of the way, as Microsoft documents it, and what lies on the dialog would stay behind. When the program answers again, the ghosts are gone within 25 ms.
 
+The window of the application gets such a ghost as well, with the very same rectangle, also when it is maximized. In the virtual machine, the ghost of a stand-in with a document and a docked *Navigator* was dragged by its title bar and then minimized, with the mouse of the machine:
+
+| | an earlier build | this one |
+|---|---|---|
+| dragged | both overlays stay where the window was, on the bare desktop, until the program answers, 25 s later | both are gone 0.1 s after it has begun to move |
+| minimized | the same, also when the window was maximized | nothing is left on the desktop |
+| nobody touches it for 9 s | the document stays covered | the document stays covered |
+
 ### An owner in another process ties the input of both together
 
 Giving an overlay an owner in another process (`GWLP_HWNDPARENT`) also attaches the input queue of its thread to that of the owner, as `AttachThreadInput` does. With an overlay on each of two applications, all three share one queue. The first application took no message for 3 s, and this is what the second one had of it:
@@ -85,26 +93,26 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 | the overlay is | 100 % | 125 % | 150 % |
 |---|---|---|---|
-| covered after a dialog has appeared, the first time: *Image Size* and a blur | 155 and 98 ms | 196 and 325 ms | 191 and 302 ms |
-| after *Liquify* has appeared, by the place of its picture and without a look, 6 times | 0 ms, at most 7 | 0 ms, at most 3 | 0 ms, at most 4 |
-| after a dialog that was late to draw itself has done so | 41 ms | 49 ms | 69 ms |
+| covered after a dialog has appeared, the first time: *Image Size* and a blur | 244 and 146 ms | 275 and 319 ms | 268 and 167 ms |
+| after *Liquify* has appeared, by the place of its picture and without a look, 6 times | 0 ms, at most 10 | 0 ms, at most 0 | 0 ms, at most 4 |
+| after a dialog that was late to draw itself has done so | 43 ms | 73 ms | 70 ms |
 | after a dialog of a shape seen before has appeared, 8 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
-| in place again after a move, 20 times | 2 ms, at most 4 | 2 ms, at most 6 | 2 ms, at most 6 |
-| in place again after a change of size, 12 times | 3 ms, at most 5 | 2 ms, at most 3 | 1 ms, at most 4 |
-| *(the one on the page)* under the dialog again, after that had got under it | 122 ms | 61 ms | 46 ms |
-| gone after the dialog has closed, 6 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 3 |
+| in place again after a move, 20 times | 2 ms, at most 6 | 3 ms, at most 6 | 3 ms, at most 11 |
+| in place again after a change of size, 12 times | 2 ms, at most 4 | 2 ms, at most 3 | 2 ms, at most 6 |
+| *(the one on the page)* under the dialog again, after that had got under it | 69 ms | 224 ms | 191 ms |
+| gone after the dialog has closed, 6 times | 0 ms, at most 2 | 0 ms, at most 4 | 0 ms, at most 2 |
 | the same in quick succession, 30 dialogs open for 0 to 145 ms | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
 | gone after the dialog has been hidden, 3 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
-| gone after three controls have appeared in its place | 31 ms | 4 ms | 9 ms |
-| gone after the program of the dialog has been killed | 1 ms | 1 ms | 18 ms |
-| gone after the program of the dialog has hung | 5035 ms | 5057 ms | 5029 ms |
-| the same with the tray menu open | 5035 ms | 5034 ms | 5026 ms |
+| gone after three controls have appeared in its place | 28 ms | 2 ms | 20 ms |
+| gone after the program of the dialog has been killed | 1 ms | 41 ms | 37 ms |
+| gone after the program of the dialog has hung | 5039 ms | 5027 ms | 5050 ms |
+| the same with the tray menu open | 5022 ms | 5043 ms | 5033 ms |
 | gone after the dialog has closed, with another application busy and the tray menu open | 0 ms | 0 ms | 0 ms |
-| *(no overlay)* a click has arrived in one application, with another one busy | 7 ms | 9 ms | 12 ms |
+| *(no overlay)* a click has arrived in one application, with another one busy | 9 ms | 9 ms | 10 ms |
 
-**The first cover** takes two looks that agree, 30 ms apart at best. The rest is the processor of the guest, which is drawing the opening of the window at the same time.
+**The first cover** takes two looks that agree, some 30 ms apart at best, and before the first one, the program asks twice whether there is anything left to paint, 15 ms apart. The rest is the processor of the guest, which is drawing the opening of the window at the same time. With 60 dialogs, each of a size of its own, and a quarter of them late to paint, the median was 117 ms and 106 ms in two runs. An earlier build that asked once came to 97 and 86 ms.
 
-**In Photoshop itself** (28.0.1, Windows 11, 100 % scaling, the second-darkest interface color, a made-up page), a script opened 27 dialogs while the program was running, and the screen was read 30 to 60 times a second. The first number is the median.
+**In Photoshop itself** (28.0.1, Windows 11, 100 % scaling, the second-darkest interface color, a made-up page), a script opened 27 dialogs while the program was running, and the screen was read 30 to 60 times a second. That was the earlier build. The first number is the median.
 
 | from the moment the dialog is there | |
 |---|---|
@@ -112,6 +120,8 @@ From the first look after the call that changed the dialog, with looks about 2.5
 | it is covered after that, in 18 dialogs opened for the first time | 64 ms, 33 to 142 |
 | it is covered in a dialog of a shape seen before, 3 of them | 13 ms, 0 to 50, each time before it was bright |
 | the overlay is gone after the dialog | 0 to 15 ms |
+
+With the build that asks twice, and the machine busy with other work, a cover came 109 to 748 ms after the preview had become bright, 40 times, with a median of 252 ms, and 607 to 1,438 ms after that in the *Filter Gallery*, 4 times. Photoshop takes longer to say that a dialog is painted then, and the program does not look before that.
 
 *Color Range*, a third of whose controls are parked far below the dialog, was bright from 280 ms and covered from 344 ms on. Before such controls were left out, it took 3.4 s.
 
@@ -123,12 +133,12 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 | the overlay on the page in it is | Windows 10, in the virtual machine | Windows 11 |
 |---|---|---|
-| gone after another tab of its group has been clicked, 8 times | 0 ms, at most 0 | 0 ms, at most 1 |
-| back after its own tab has been clicked, 8 times | 0 ms, at most 0 | 1 ms, at most 2 |
-| in place again after a change of its size, 12 times | 0 ms, at most 0 | 0 ms, at most 1 |
-| in place again after a move of the application, 10 times | 0 ms, at most 0 | 2 ms, at most 3 |
-| there after a flyout has appeared, 6 times | 18 ms, at most 32 | 0 ms, at most 13 |
-| gone after the flyout has been hidden, 5 times | 18 ms, at most 22 | 1 ms, at most 2 |
+| gone after another tab of its group has been clicked, 8 times | 0 ms, at most 0 | 10 ms, at most 17 |
+| back after its own tab has been clicked, 8 times | 0 ms, at most 0 | 10 ms, at most 14 |
+| in place again after a change of its size, 12 times | 0 ms, at most 0 | 5 ms, at most 13 |
+| in place again after a move of the application, 10 times | 0 ms, at most 0 | 23 ms, at most 28 |
+| there after a flyout has appeared, 6 times | 25 ms, at most 34 | 3 ms, at most 12 |
+| gone after the flyout has been hidden, 5 times | 17 ms, at most 31 | 3 ms, at most 13 |
 
 **Displays.** Measured with a program of its own, which is not in the repository. With two dialogs open, a change from 1920x1080 to 1680x1050 and back never left an overlay beside its preview. A change of the scaling, from 100 to 175 % and then to 125 %, did for up to 0.4 s, because the title bar changes its height and the preview with it. The overlay stayed inside its dialog.
 
@@ -136,17 +146,17 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 ## 3. What it costs
 
-Processor time of the program, by the cycle counter of the processor. (The time that Windows counts for a process moves in steps of 15.6 ms and misses a part of what a timer starts: it came to between 0 and 80 % of the figures below.)
+Processor time of the program, by the cycle counter of the processor. (The time that Windows counts for a process moves in steps of 15.6 ms and misses a part of what a timer starts: it came to between 0 and 73 % of the figures below.)
 
 | | processor time | of one core |
 |---|---|---|
-| a document view alone, 30 s | 23 ms | 0.1 % |
-| *Image Size*, covered: its first 6 s | 152 ms | 2.5 % |
-| the 30 s after that | 206 ms | 0.7 % |
-| *Layer Style*, with nothing to cover: its first 6 s | 156 ms | 2.6 % |
-| the 30 s after that | 197 ms | 0.7 % |
+| a document view alone, 30 s | 29 ms | 0.1 % |
+| *Image Size*, covered: its first 6 s | 236 ms | 3.9 % |
+| the 30 s after that | 255 ms | 0.8 % |
+| *Layer Style*, with nothing to cover: its first 6 s | 225 ms | 3.7 % |
+| the 30 s after that | 286 ms | 0.9 % |
 
-The slowest look at each dialog took 2 to 12 ms at 100 %, and 21 and 26 ms for the two largest, *Export As* and *Save for Web*. At 150 %, it was up to 34 ms. With no dialog open, there is no look, no timer, and no thread; what the first row shows is the search for windows four times a second.
+The slowest look at each dialog took 7 to 48 ms at 100 % and 14 to 47 ms at 150 %. The very first one took 74 and 116 ms, because Windows has yet to compile what it needs. (The virtual machine shared its processor with other work. When it did not, the slowest look at each dialog took 2 to 26 ms at 100 %.) With no dialog open, there is no look, no timer, and no thread; what the first row shows is the search for windows four times a second.
 
 ---
 
@@ -157,19 +167,23 @@ The first row is from Photoshop itself, the second one from pictures of its dial
 | | tried | wrong |
 |---|---|---|
 | dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 42 in 2027, and 24 in the other three interface colors | 96 | 5 previews not found, all in the two light colors, and that in *Liquify*, which has been dimmed by its place since. One picture dimmed that is no preview, the chosen sky in *Sky Replacement*, which glares like one |
-| dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, asked for the proof that they have | 6,221 | 0 |
+| dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, all of it on white paper, asked for the proof that they have | 6,221 | 0 |
+| 58 recorded layouts over windows with lines of text on white, cream, gray, and dark paper, and over lists and a plain color, asked for the same | 17,400 | 35; by the controls alone, as in an earlier build, 6,540 |
+| the same over gray and dark pages with photos between the lines | 3,480 | 1; by the controls alone, 867, and a photo was taken for a preview in 583 of them |
 | 67 recorded layouts over made-up windows of other programs, with lines of text, lists, and pictures on 17 background colors, asked for the same | 20,100 | 201; by the controls alone, as in an earlier build, 8,516 |
-| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 468 | 0 |
+| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 546 | 0 |
 | pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
-| the *Color Picker* of that collection with each of its nine modes selected and fourteen colors chosen, in the four interface colors, with the interface at the scaling of the monitor and at another one | 4,032 | 0 |
-| the newer *Color Picker*, at twelve sizes from 130x249 to 1600x460, with colors from all over the range | 3,723 | 2 |
-| the color table of *Save for Web* with 33 to 256 colors at random, in the four interface colors, at 100, 125, 150, and 200 % | 1,164 | 0 |
+| the recorded *Color Picker* with the field and the bar of each of its nine modes, 27 colors, with *Only Web Colors* ticked and not, in the four interface colors, with the interface at the scaling of the monitor and at another one | 7,776 | 8 |
+| the newer *Color Picker* as the self-test makes it up, at twelve sizes from 130x249 to 1600x460, with the plane of five modes, dark to light, in the four interface colors | 7,040 | 0 |
+| the color table of *Save for Web* with 33 to 256 colors at random, in the four interface colors, with the interface and the monitor each at 100 to 200 % | 9,152 | 0; in an earlier build, 1,660, all of them with the interface smaller than the scaling of the monitor |
+| the graphs in *Curves*, *Levels*, and *Threshold* of Photoshop 2026 with made-up histograms, of photos and with gaps for example, in the four interface colors, with the interface and the monitor each at 100 to 200 % | 11,712 | 0 |
+| the graph in *Curves* with the histograms of 38 ordinary pictures, with both grids and three curves | 1,368 | 0; in an earlier build, 478 |
 | the panels of Photoshop 2026 and 2027 that were recorded, asked which one is the *Navigator*: 3 of them are | 108 | 0 |
-| previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,138 | 292 not found, 9 at the wrong size |
-| the same in light themes | 5,218 | 2,200 not found, 10 at the wrong size |
+| previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,138 | 301 not found, 9 at the wrong size |
+| the same in light themes | 5,217 | 2,206 not found, 10 at the wrong size |
 
-The self-test rows say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. In light themes, what is not found is line art and flat color, which look like a list or a graph there. The 2 are the case that is named under [Known limitations](../docs/compatibility.md#known-limitations). All rows but the two of the self-test were measured with programs of their own, which are not in the repository.
+The self-test rows say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. In light themes, what is not found is line art and flat color, which look like a list or a graph there. The 8 are the case that is named under [Known limitations](../docs/compatibility.md#known-limitations). All rows but the two of the self-test were measured with programs of their own, which are not in the repository.
 
 ---
 
@@ -179,9 +193,9 @@ A dialog showed a picture made of 4,096 colors that hardly occur by chance, and 
 
 | | 100 % | 125 % | 150 % | without the overwriting |
 |---|---|---|---|---|
-| of the 4,096 colors | 9 | 7 | 5 | 4,096 |
-| rows of the page, in the map of where the background is | 0 | 0 | 0 | 2,690 |
-| rows of the page, in the list of where each bar begins and ends | 0 | 0 | 0 | 6,267 |
+| of the 4,096 colors | 8 | 9 | 10 | 4,096 |
+| rows of the page, in the map of where the background is | 0 | 0 | 0 | 1,076 |
+| rows of the page, in the list of where each bar begins and ends | 0 | 0 | 0 | 5,204 |
 
 A few of the colors turn up by chance. The last column is an earlier build, at 100 %, which overwrote the picture itself, but not what the search had written down about it.
 

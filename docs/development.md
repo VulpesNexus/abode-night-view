@@ -64,12 +64,12 @@ Development-tree tools:
 
 ```powershell
 .\Audit.exe               # mechanical checks against windows it owns: about
-                          #   200 on one monitor, more on several
+                          #   225 on one monitor, more on several
 .\Audit.exe --windows-only     # without what reads the screen or needs the
                                #   foreground
 .\Audit.exe --previews-only    # only what is dimmed besides the documents, the
                                #   previews in dialogs above all
-.\Audit.exe --selftest    # 718 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 775 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, finding previews, the Navigator,
                           #   the notification, restart state, dialog layout,
                           #   text measurement, text spacing, and the license

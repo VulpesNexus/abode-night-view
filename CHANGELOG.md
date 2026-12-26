@@ -36,7 +36,7 @@ The page stays covered while you work, and two other places where Photoshop show
 
 - **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.
 
-- **An Adobe application no longer stays undimmed because of the number it got.** Windows gives the number of a program that has ended to a new one. The name that went with it was kept, so that an Adobe application with such a number was taken for the other program until *Re-scan for Adobe applications* or a restart.
+- **An Adobe application no longer stays undimmed because of the process number it got.** Windows gives the number of a program that has ended to a new one. The name that went with it was kept, so that an Adobe application with such a number was taken for the other program until *Re-scan for Adobe applications* or a restart.
 
 - **An application that hangs no longer leaves dark rectangles behind.** Windows then shows a picture of its window, which can be moved and minimized. The dimming stayed where the window had been, on the bare desktop, until the application answered. It now goes as soon as that picture is somewhere else.
 

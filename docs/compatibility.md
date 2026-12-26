@@ -170,7 +170,7 @@ Off as it comes; *Navigator panel* under *Also dim* switches it on.
 
 **One color field can be dimmed.** In the older *Color Picker*, with *Only Web Colors* ticked, S selected, and the color #333333 chosen, half of the bar beside the field has the color of the darkest interface, and the bar is what the field is told by. It is uncovered as soon as another color is chosen.
 
-**A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright. The next time, a dialog of the same shape is covered at once.
+**A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright, with an earlier build that was some 0.02 s faster, and 0.1 to 1.4 s on a machine that was busy with other work: Photoshop takes longer to paint a dialog then, and the program waits for it. The next time, a dialog of the same shape is covered at once.
 
 **A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Previews in dialogs* ticked, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
 
