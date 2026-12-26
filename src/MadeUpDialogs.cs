@@ -528,6 +528,72 @@ internal sealed class Picture
         p.Outline(0, 0, w, h, lines);
         return p;
     }
+
+    /// <summary>How high the bar of each level is in such a histogram, from 0 to 1.</summary>
+    private static double[] Heights(Histogram of)
+    {
+        var any = new Random(9);
+        var high = new double[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double t = i / 255.0, hill = Math.Exp(-Math.Pow((t - 0.35) * 5, 2)) + 0.6 * Math.Exp(-Math.Pow((t - 0.8) * 9, 2));
+            high[i] = hill * (0.85 + 0.15 * any.NextDouble());
+            if (of == Histogram.WithGaps && (int)Math.Round((int)Math.Round(i / 1.46) * 1.46) != i) high[i] = 0;
+            if (of == Histogram.OfAPage) high[i] = i < 5 || i > 250 ? 1 : 0;
+            if (of == Histogram.OfNothing) high[i] = 0;
+        }
+        return high;
+    }
+
+    /// <summary>As Photoshop 2026 draws it in Levels and Threshold: it is scaled as a picture is, so
+    /// that a pixel can have a part of one bar and a part of the next.</summary>
+    public static Picture HistogramOf2026(int w, int h, Histogram of, int paper, int bars)
+    {
+        double[] high = Heights(of);
+        return Of(w, h, delegate(int x, int y)
+        {
+            double sum = 0, from = 256.0 * x / w, to = 256.0 * (x + 1) / w;
+            for (int i = (int)from; i < to && i < 256; i++)
+                sum += (Math.Min(i + 1, to) - Math.Max(i, from)) * Math.Max(0, Math.Min(1, y + 1 - (h - 1) * (1 - high[i])));
+            return Gray((int)Math.Round(paper + (bars - paper) * sum / (to - from)));
+        });
+    }
+
+    /// <summary>The graph in Curves of Photoshop 2026: the bars of the histogram are two pixels wide
+    /// and blend with each other and with the grid, which has lines as wide, and the curve is
+    /// smooth.</summary>
+    /// <param name="grid">Four by four cells, or ten by ten.</param>
+    public static Picture CurveOf2026(int w, int h, int theme, Histogram of, int grid, bool bent)
+    {
+        int[] c = theme == 50 ? new[] { 0x29, 0x26, 0x20, 103, 255 } : theme == 83 ? new[] { 0x45, 0x3E, 0x39, 137, 255 }
+                : theme == 184 ? new[] { 0xD1, 0x99, 0x8F, 83, 15 } : new[] { 0xFC, 0xD9, 0xCC, 153, 41 };
+        var level = new double[w * h];
+        for (int i = 0; i < level.Length; i++) level[i] = c[0];
+        for (int i = 1; i < grid; i++)
+            for (int two = -1; two < 1; two++)
+            {
+                for (int y = 0; y < h; y++) level[y * w + w * i / grid + two] = i * 2 == grid ? c[2] : c[1];
+                for (int x = 0; x < w; x++) level[(h * i / grid + two) * w + x] = i * 2 == grid ? c[2] : c[1];
+            }
+        double[] high = Heights(of);
+        for (int i = 0; i < 256; i++)
+            for (int two = 0; two < 2; two++)
+                for (int x = i * (w - 1) / 255 + two, y = 0; x < w && y < h; y++)
+                    level[y * w + x] += 0.485 * Math.Max(0, Math.Min(1, y + 1 - (h - (h - 1) * high[i]))) * (c[3] - level[y * w + x]);
+        for (int straight = bent ? 1 : 0; straight >= 0; straight--)       // with the curve bent, there is a thinner line where it was
+            for (int x = 0; x < w; x++)
+                for (int y = 0; y < h; y++)
+                {
+                    double t = x / (w - 1.0), bend = bent && straight == 0 ? 0.12 : 0, slope = 1 - bend * 2 * Math.PI * Math.Cos(2 * Math.PI * t);
+                    double off = Math.Abs(y - (h - 1) * (1 - t + bend * Math.Sin(2 * Math.PI * t))) / Math.Sqrt(1 + slope * slope);
+                    level[y * w + x] += Math.Max(0, Math.Min(1, (straight == 0 ? 1.5 : 1) - off)) * ((straight == 0 ? c[4] : (c[0] + c[4]) / 2) - level[y * w + x]);
+                }
+        return Of(w, h, (x, y) => Gray((int)Math.Round(level[y * w + x])));
+    }
+
+    /// <summary>All tones from one end to the other.</summary>
+    public static Picture Tones(int w, int h, bool upright)
+    { return Of(w, h, (x, y) => Gray(upright ? 255 - 252 * y / (h - 1) : 5 + 248 * x / (w - 1))); }
 }
 
 /// <summary>What a graph shows: a photo; the same once Levels has been applied to it,
@@ -1060,6 +1126,64 @@ internal sealed class MadeUpDialog
                                     Picture.Gray(dark ? 225 : 20)), (int)(20 * k), (int)(76 * k));
             },
         };
+    }
+
+    /// <summary>Curves in Photoshop 2026, as recorded, but for the grid, the curve, and what the
+    /// histogram is of. The bars with all tones beside the graph and under it do not change with
+    /// the color of the interface.</summary>
+    public static MadeUpDialog CurvesOf2026(Histogram of, int grid, bool bent)
+    {
+        return new MadeUpDialog("Curves of 2026" + Named(of) + ", " + grid + " by " + grid + " cells, a " + (bent ? "bent" : "straight") + " curve", 671, 415, false,
+            "Static 10 20 43 14; ComboBox 58 17 290 17; Static 31 51 52 14; ComboBox 87 48 134 23; Static 20 299 47 14; Static 20 317 60 14; Static 94 353 38 14;" +
+            "Static 94 373 60 14; Button 270 371 112 18; Button 418 32 114 18; Button 418 65 121 18; Button 418 209 130 18; Button 418 236 91 18; Button 418 262 80 18;" +
+            "Button 418 289 127 18; Button 574 16 87 26; Button 574 50 87 26; Button 574 91 87 26; Button 574 133 87 26; Button 574 167 87 26; Button 574 209 87 18")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                p.Fill(s(95), s(78), s(352) - s(95), s(336) - s(78), Picture.Gray(theme < 128 ? theme - 35 : 0x8F));      // its outline
+                p.Put(Picture.CurveOf2026(s(351) - s(96), s(335) - s(79), theme, of, grid, bent), s(96), s(79));
+                p.Put(Picture.Tones(s(92) - s(89), s(335) - s(78), true), s(89), s(78));
+                p.Put(Picture.Tones(s(351) - s(95), s(339) - s(336), false), s(95), s(336));
+            },
+        };
+    }
+
+    /// <summary>Levels in Photoshop 2026, as recorded, but for what the histogram is of.</summary>
+    public static MadeUpDialog LevelsOf2026(Histogram of)
+    {
+        return new MadeUpDialog("Levels of 2026" + Named(of), 415, 349, false,
+            "Static 10 14 43 14; ComboBox 61 11 207 17; Static 31 55 52 14; ComboBox 87 52 160 23; Static 20 82 76 14; Edit 65 223 38 15; Edit 155 223 38 15;" +
+            "Edit 244 223 38 15; Static 20 257 84 14; Edit 65 310 38 15; Edit 244 310 38 15; Button 315 10 90 26; Button 315 44 90 26; Button 315 85 90 26;" +
+            "Button 315 127 90 26; Button 315 209 90 18")
+        {
+            Drawn = (p, theme, k) =>
+            {
+                Histogram2026(p, theme, k, of, 24, 101, 258, 102);
+                p.Put(Picture.Tones((int)(258 * k), (int)(13 * k), false), (int)(24 * k), (int)(276 * k));
+            },
+        };
+    }
+
+    /// <summary>And Threshold.</summary>
+    public static MadeUpDialog ThresholdOf2026(Histogram of)
+    {
+        return new MadeUpDialog("Threshold of 2026" + Named(of), 378, 167, false, "Static 64 14 103 14; Edit 175 14 42 15; Button 290 10 78 26; Button 290 44 78 26; Button 290 85 78 18")
+        { Drawn = (p, theme, k) => Histogram2026(p, theme, k, of, 14, 41, 257, 102) };
+    }
+
+    private static void Histogram2026(Picture p, int theme, double k, Histogram of, int x, int y, int w, int h)
+    {
+        int x0 = (int)Math.Round(x * k), y0 = (int)Math.Round(y * k), wide = (int)Math.Round(w * k), high = (int)Math.Round(h * k);
+        int one = k > 1 ? (int)(2 * k) : 1;                            // the outline, as when the whole dialog is enlarged
+        p.Fill(x0, y0, wide, high, Picture.Gray(theme < 128 ? theme - 17 : theme - 40));
+        p.Put(Picture.HistogramOf2026(wide - 2 * one, high - 2 * one, of, theme < 128 ? theme - 14 : theme == 184 ? 0xD1 : 0xFC, theme < 128 ? 0xD1 : 0x40), x0 + one, y0 + one);
+    }
+
+    private static string Named(Histogram of)
+    {
+        return of == Histogram.WithGaps ? ", a histogram with gaps" : of == Histogram.OfAPage ? ", the histogram of a page" :
+               of == Histogram.OfNothing ? ", an empty histogram" : ", the histogram of a photo";
     }
 
     /// <summary>With the field of three by three arrows that says where the picture

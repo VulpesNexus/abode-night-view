@@ -76,6 +76,10 @@ internal enum PreviewKind
     /// <summary>Flat colors: a swatch, an icon, a graph; or a low, long bar.</summary>
     Flat,
 
+    /// <summary>A graph that tones are set in: the one in Curves, by the bars with all tones
+    /// along two of its sides, or a histogram.</summary>
+    Graph,
+
     /// <summary>The field in the Color Picker, by the bar beside it.</summary>
     Picker,
 
@@ -116,6 +120,7 @@ internal sealed class PreviewCandidate
                 case PreviewKind.Frame: return "not dimmed: a frame, mostly background inside";
                 case PreviewKind.Panel: return "not dimmed: controls on it";
                 case PreviewKind.Flat: return "not dimmed: flat colors, like a swatch or a graph";
+                case PreviewKind.Graph: return "not dimmed: all tones along two of its sides, like the graph in Curves, or bars side by side, like a histogram";
                 case PreviewKind.Picker: return "not dimmed: a bar beside it, as high as itself, like the field in the Color Picker";
                 case PreviewKind.Color: return "not dimmed: colors in even steps, like a gradient";
                 case PreviewKind.Table: return "not dimmed: lines at equal distances, like a table of colors";
@@ -826,14 +831,91 @@ internal static class PreviewFinder
         else if (Inside < 50) found.Kind = PreviewKind.Frame;
         else if (HasControls(box, controls)) found.Kind = PreviewKind.Panel;
         else if (background == theme && IsPicker(px, w, h, box, background)) found.Kind = PreviewKind.Picker;
+        else if (HasTones(px, w, h, box)) found.Kind = PreviewKind.Graph;
         else if (black >= seen * 0.995) found.Kind = PreviewKind.Black;
         else if (found.Bright < BrightShare) found.Kind = PreviewKind.Dark;
         else if (computed) found.Kind = PreviewKind.Color;
+        else if (IsHistogram(px, w, box, k)) found.Kind = PreviewKind.Graph;
         else if (bar || small && Four >= 60 || drawn && !page) found.Kind = PreviewKind.Flat;
         else if (Four < ManyColors ? Flat >= FlatCells && IsTable(px, w, box, k, true)
                                    : Four < 90 && Flat >= 70 && IsTable(px, w, box, k, false)) found.Kind = PreviewKind.Table;
         else found.Kind = PreviewKind.Picture;
         return found;
+    }
+
+    /// <summary>
+    /// The graph in Curves. With a fine grid and the histogram of a photo in it, it is as full of
+    /// detail as a picture. But there is a thin bar with all tones right under it, as wide as
+    /// itself, and another one beside it to the left, as high.
+    /// </summary>
+    private static bool HasTones(int[] px, int w, int h, Native.RECT box)
+    {
+        // By its size, because the interface can have another scaling than the monitor. Each bar
+        // is a hundredth of it wide, and as far away.
+        int reach = Math.Min(box.W, box.H) / 20;
+        bool under = false, beside = false;
+        for (int i = -reach; i < reach && !(under && beside); i++)
+        {
+            int y = box.Bottom + i, x = box.Left + i;
+            under = under || y < h && IsRamp(px, y * w + box.Left + reach, 1, box.W - 2 * reach);
+            beside = beside || x >= 0 && IsRamp(px, (box.Top + reach) * w + x, w, box.H - 2 * reach);
+        }
+        return under && beside;
+    }
+
+    /// <summary>Do the colors go evenly from one end of this line to the other, over most of what
+    /// there is between dark and light?</summary>
+    private static bool IsRamp(int[] px, int at, int step, int n)
+    {
+        int first = px[at], last = px[at + (n - 1) * step];
+        if (Step(first, last) < 160) return false;
+        for (int s = 0; s <= 16; s += 8)
+        {
+            int from = (first >> s) & 255, to = (last >> s) & 255;
+            for (int i = 0; i < n; i++)
+            {
+                int c = (px[at + i * step] >> s) & 255;
+                if (Math.Abs(c - from - (to - from) * i / (n - 1)) > 32) return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A histogram, as in Levels and Threshold. In a scaled interface, its bars run into each
+    /// other, and it has as many colors as a picture. But from the top down, there is the same
+    /// ground over all of them, and each goes from that to the color of the bars without ever
+    /// turning back. And they are of many heights, or two colors above each other would be one.
+    /// </summary>
+    private static bool IsHistogram(int[] px, int w, Native.RECT box, double k)
+    {
+        // Without its outline. That can be thicker than the scaling of the monitor says.
+        int line = Math.Max((int)Math.Round(Thick * k), Math.Min(box.W, box.H) / 25);
+        int left = box.Left + line, right = box.Right - line, top = box.Top + line, bottom = box.Bottom - line, ground = 0, most = 0;
+        for (int i = 1; i < 8; i++)                                    // the color that most columns begin with
+        {
+            int color = px[top * w + left + (right - left) * i / 8], same = 0;
+            for (int x = left; x < right; x++) if (Near(px[top * w + x], color)) same++;
+            if (same > most) { most = same; ground = color; }
+        }
+        int fit = 0, steps = 0, last = 0, dark = Luma(ground), light = 0;
+        for (int x = left; x < right; x++) light += Luma(px[(bottom - 1) * w + x]) - dark;
+        int up = light >= 0 ? 1 : -1;                                  // light bars on dark, or the other way round
+        for (int x = left; x < right; x++)
+        {
+            int far = dark, y = top, high = 0;
+            for (; y < bottom; y++)
+            {
+                int c = Luma(px[y * w + x]);
+                if ((c - far) * up < -Tolerance) break;
+                if ((c - far) * up > 0) far = c;
+                if (Math.Abs(c - dark) > 2 * Tolerance) high++;
+            }
+            if (y == bottom) fit++;
+            if (Math.Abs(high - last) > 1) steps++;
+            last = high;
+        }
+        return fit * 10 >= (right - left) * 9 && steps * 10 >= right - left;
     }
 
     /// <summary>

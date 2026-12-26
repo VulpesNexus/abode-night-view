@@ -328,9 +328,18 @@ internal static class SelfTest
         foreach (Histogram of in new[] { Histogram.OfAPhoto, Histogram.WithGaps, Histogram.OfNothing })
         {
             Find(null, MadeUpDialog.Curves(of), null, false);
-            Find(null, MadeUpDialog.Levels(of), null, false, says: of == Histogram.OfNothing ? "Dark" : "Flat");
+            Find(null, MadeUpDialog.Levels(of), null, false, says: of == Histogram.OfNothing ? "Dark" : "Graph");
         }
         Find(null, MadeUpDialog.Threshold(Histogram.OfAPage), null, false, says: "Flat");
+        // Photoshop 2026 looks another way there, and is looked at. With the histogram of a photo and
+        // a fine grid, the graph in Curves has as much detail as a picture.
+        foreach (Histogram of in new[] { Histogram.OfAPhoto, Histogram.WithGaps })
+        {
+            foreach (int grid in new[] { 4, 10 })
+                foreach (bool bent in new[] { false, true }) Graph(MadeUpDialog.CurvesOf2026(of, grid, bent), "Graph");
+            Graph(MadeUpDialog.LevelsOf2026(of), null);
+            Graph(MadeUpDialog.ThresholdOf2026(of), null);
+        }
         Find(null, MadeUpDialog.CanvasSize(), null, false, says: "Flat");
         Find(null, MadeUpDialog.Groups(), null, false, says: "Frame Frame");
         Find(null, MadeUpDialog.OnlyControls(), null, false, says: "");
@@ -987,6 +996,26 @@ internal static class SelfTest
             }
         Check(wrong == null, d.Name + (shows == null ? "" : ", " + shows) + (dimmed ? ": found exactly" : ": left alone"),
               wrong ?? (dimmed ? looks + " times" : reasons));
+    }
+
+    /// <summary>In a dialog in which tones are set, nothing is dimmed, whatever scaling the interface
+    /// has, and whatever the monitor.</summary>
+    static void Graph(MadeUpDialog d, string says)
+    {
+        string wrong = null, saw = null;
+        foreach (int theme in MadeUpDialog.Themes)
+            foreach (double k in new[] { 1, 1.25, 1.5, 2 })
+            {
+                Picture p = d.Paint(theme, k, null);
+                foreach (int dpi in new[] { 96, 120, 144, 192 })
+                {
+                    PreviewReading r = PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), dpi, false);
+                    saw = saw ?? Saw(r);
+                    if (r.Failure != null || Dims(r) || says != null && !r.Candidates.Exists(c => c.Kind.ToString() == says))
+                        wrong = wrong ?? "theme " + theme + ", the interface at " + k * 100 + " % and the monitor at " + dpi * 100 / 96 + " %: " + Saw(r);
+                }
+            }
+        Check(wrong == null, d.Name + ": left alone, at any two scalings", wrong ?? saw);
     }
 
     /// <summary>
