@@ -49,6 +49,7 @@
 //      schema=3                     bumped when a key changes MEANING
 //      enabled / strength / mode    global
 //      previews=1|0                 dim the preview pictures in dialogs
+//      navigator=1|0                dim the page in the Navigator panel
 //      schedule=1|0                 switch on and off by the clock
 //      schedule.from / schedule.to  HH:mm, and the range may cross midnight
 //      target.<product>=1|0         which products get an overlay

@@ -842,7 +842,7 @@ internal static partial class Audit
             unknown.Hide();
             string left = Line(report, "not a dialog this build knows");
             Check(left.Contains(StandInDialog.DialogClass + " without a title bar"), "the report names a window that was not taken for a dialog", left);
-            Check(report.Contains("on document views and 1 on previews in dialogs") && report.Contains(" 1 on document views"),
+            Check(report.Contains(" 1 on document views, 0 on the Navigator, and 1 on previews in dialogs"),
                   "the report counts the document views and the previews apart", Line(report, "overlays in use"));
             Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview;
             string line = Line(report, (r.Left - c.Left) + "," + (r.Top - c.Top) + " " + r.W + "x" + r.H);
@@ -875,12 +875,12 @@ internal static partial class Audit
 
             IntPtr menu = TrayMenu();
             if (menu != IntPtr.Zero) KeepRect(Native.RectOf(menu), "audit-tray-menu.png");
-            Choose(menu, 7);                         // Dim previews in dialogs, counted from the bottom
+            Choose(menu, 8, VK_RIGHT, VK_RETURN);    // Also dim, counted from the bottom, and in there the first one
             double t = Until(() => On(d) == IntPtr.Zero, 3000);
             Check(t >= 0 && Covers(app.CanvasRect(0)), "switched off in the tray, the preview is uncovered and the page is not",
                   t < 0 ? AllRects() : Ms(t));
             Check(Saved("previews=0"), "and that is saved", null);
-            Choose(TrayMenu(), 7);
+            Choose(TrayMenu(), 8, VK_RIGHT, VK_RETURN);
             t = Until(() => On(d) != IntPtr.Zero, 3000);
             Check(t >= 0, "switched on again, it is covered", t < 0 ? AllRects() : Ms(t));
 

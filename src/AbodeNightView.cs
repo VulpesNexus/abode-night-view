@@ -51,6 +51,7 @@
 //        --region.photoshop=document                   applies to one product
 //        --products=indesign,illustrator               only these, this run
 //        --previews=on|off            dim the previews in dialogs, or look at none
+//        --navigator=on|off           dim the page in the Navigator panel
 //        --zmode=owned|above|topmost
 //        --capture=exclude            keep the overlays out of screenshots
 //        --pid=1234                   restrict to one process
@@ -332,7 +333,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     private string _mode = Modes.Neutral;
     private NightSchedule _schedule = new NightSchedule();
     private bool _visibleInCaptures = true;
-    private bool _dimPreviews;
+    private bool _dimPreviews, _dimNavigator;
     // "owned" by default: measured at zero z-order transitions over 25 s of editing,
     // against 8 fall-behind/raise pairs for "above" over the same kind of session.
     private string _wantZmode = "owned";
@@ -346,13 +347,19 @@ internal sealed class AbodeNvContext : ApplicationContext
     private uint _pinnedPid;
     private bool _captureAffinityFailed;
     private readonly PreviewWatch _previews;
+    private readonly NavigatorWatch _navigators = new NavigatorWatch();
+
+    /// <summary>The windows with panels that are not docked, and those of them with a Navigator
+    /// in them that is dimmed.</summary>
+    private List<IntPtr> _panelWindows = new List<IntPtr>();
+    private readonly Dictionary<IntPtr, FrameTrack> _drawers = new Dictionary<IntPtr, FrameTrack>();
     private readonly bool _previewsAreNew;
 
     /// <summary>How many document views are covered. What the tray and the
-    /// notification count, so without the previews in dialogs, which come and go
-    /// with every filter.</summary>
+    /// notification count, so without the Navigator, and without the previews in
+    /// dialogs, which come and go with every filter.</summary>
     private int _liveOverlays;
-    private int _livePreviews;
+    private int _livePreviews, _liveNavigators;
 
     // What the hover text was last built from. The tooltip used to be refreshed
     // only on user actions, so opening a document in an already-running product
@@ -574,6 +581,14 @@ internal sealed class AbodeNvContext : ApplicationContext
         SaveConfig();
     }
 
+    /// <summary>Switched off, no panel is looked for.</summary>
+    private void SetNavigator(bool on)
+    {
+        _dimNavigator = on;
+        Sync(true);
+        SaveConfig();
+    }
+
     private void SetRegionFor(AdobeTarget t, string region)
     {
         _productRegion[t.Id] = region;
@@ -670,6 +685,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         // survives the topology change and re-take it a moment later.
         foreach (var s in _slots) { s.Shown = false; s.LastRect = new Native.RECT(); }
         _previews.Clear();      // found again below, and covered where they were
+        _navigators.Clear();
         Sync(true);
     }
 
@@ -709,7 +725,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // click.
                 if (_tracks.ContainsKey(hwnd)) { Sync(true); return; }
                 if (Tracked(hwnd)) { Invalidate(hwnd); Sync(false); }
-                else if (_previews.Touched(hwnd)) Sync(false);
+                else if (_previews.Touched(hwnd) || _navigators.Has(hwnd)) Sync(false);
                 return;
 
             case Native.EVENT_OBJECT_SHOW:
@@ -722,8 +738,9 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // A dialog is not one of those: for a window that is owned,
                 // GetParent gives the owner.
                 DetectedDialog dialog = DialogOf(hwnd);
-                if (dialog != null) { _previews.Opened(dialog); Sync(false); }
-                else _previews.Touched(hwnd);
+                if (dialog != null) { _previews.Opened(dialog); Sync(false); return; }
+                _previews.Touched(hwnd);
+                if (_navigators.Has(hwnd) || IsNewNavigator(hwnd)) Sync(false);
                 return;
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:
@@ -731,7 +748,13 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // rectangles. Everything else moving inside Adobe is none of our
                 // business, and there is a great deal of it.
                 if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd))
-                { if (_previews.Touched(hwnd)) Sync(false); return; }
+                {
+                    // A text field that has moved may be the one that a panel is told by, which
+                    // has only now got to its place.
+                    if (_previews.Touched(hwnd) || _navigators.Has(hwnd) ||
+                        _dimNavigator && Native.ClassOf(hwnd) == "Edit" && IsNewNavigator(hwnd)) Sync(false);
+                    return;
+                }
                 Sync(false);
                 return;
 
@@ -778,6 +801,14 @@ internal sealed class AbodeNvContext : ApplicationContext
         return null;
     }
 
+    /// <summary>Is this, or is there in it, a Navigator that was not known?</summary>
+    private bool IsNewNavigator(IntPtr hwnd)
+    {
+        if (!_enabled || !_dimNavigator) return false;
+        uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
+        return _detected.Exists(f => f.Pid == pid && f.Adapter.PanelClass != null) && _navigators.Appeared(hwnd);
+    }
+
     // ------------------------------------------------------------------ sync
 
     /// <summary>
@@ -787,7 +818,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private void Sync(bool rediscover)
     {
-        if (!_enabled) { _previews.Clear(); ReleaseAll(); RefreshTrayIfChanged(); return; }
+        if (!_enabled) { _previews.Clear(); _navigators.Clear(); ReleaseAll(); RefreshTrayIfChanged(); return; }
 
         if (rediscover) Rediscover();
 
@@ -865,11 +896,60 @@ internal sealed class AbodeNvContext : ApplicationContext
         // The previews in dialogs go through the same hands as the document views
         // from here on, with the dialog in the place of the application frame.
         _liveOverlays = wanted.Count;
+        AddNavigators(wanted, wantedVp);
+        _liveNavigators = wanted.Count - _liveOverlays;
         _previews.AddTo(wanted, wantedVp);
-        _livePreviews = wanted.Count - _liveOverlays;
+        _livePreviews = wanted.Count - _liveOverlays - _liveNavigators;
 
         Assign(wanted, wantedVp);
         RefreshTrayIfChanged();
+    }
+
+    /// <summary>
+    /// The page in Photoshop's Navigator, by its place and without a look at it.
+    ///
+    /// Only while the application shows a document: without one, the panel is empty and dark.
+    /// Docked, it is one more rectangle in the application's window, unless what is dimmed
+    /// there already reaches that far: the whole window, or a document that fills it, with
+    /// the panels over it. In a window of its own, as a flyout or floating, it lies above all
+    /// that, and its overlay belongs to that window.
+    /// </summary>
+    private void AddNavigators(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> ids)
+    {
+        int views = wanted.Count;
+        var drawers = new List<IntPtr>();
+        foreach (NavigatorPlace place in _navigators.Places(Environment.TickCount))
+        {
+            uint pid; Native.GetWindowThreadProcessId(place.Top, out pid);
+            FrameTrack ft = null;
+            foreach (var t in _tracks.Values) if (t.Pid == pid && (ft == null || t.Frame == place.Top)) ft = t;
+            if (ft == null) continue;
+
+            bool docked = ft.Frame == place.Top, document = false, dimmed = false;
+            int x = (place.Page.Left + place.Page.Right) / 2, y = (place.Page.Top + place.Page.Bottom) / 2;
+            for (int i = 0; i < views; i++)
+            {
+                Native.RECT r = wanted[i].Value;
+                if (wanted[i].Key.Pid != pid) continue;
+                document = true;
+                if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) dimmed = true;
+            }
+            string region = RegionFor(ft.Adapter);
+            if (region == Region.Window || region == Region.Client) document = ViewportsOf(ft).Count > 0;
+            if (!document || docked && dimmed) continue;
+            if (!docked)
+            {
+                if (Native.IsCloaked(place.Top) || Native.IsHungAppWindow(place.Top)) continue;
+                FrameTrack own;
+                if (!_drawers.TryGetValue(place.Top, out own))
+                    _drawers[place.Top] = own = new FrameTrack { Adapter = ft.Adapter, Frame = place.Top, Pid = pid, Label = ft.Label + " (panel)" };
+                drawers.Add(place.Top);
+                ft = own;
+            }
+            wanted.Add(new KeyValuePair<FrameTrack, Native.RECT>(ft, place.Page));
+            ids.Add(place.View);
+        }
+        foreach (IntPtr h in new List<IntPtr>(_drawers.Keys)) if (!drawers.Contains(h)) _drawers.Remove(h);
     }
 
     /// <summary>
@@ -890,7 +970,8 @@ internal sealed class AbodeNvContext : ApplicationContext
     private void Rediscover()
     {
         var dialogs = _dimPreviews ? new List<DetectedDialog>() : null;
-        var found = TargetRegistry.Discover(ActiveAdapters(), dialogs);
+        _panelWindows.Clear();
+        var found = TargetRegistry.Discover(ActiveAdapters(), dialogs, _dimNavigator ? _panelWindows : null);
 
         if (_pinnedPid != 0)
         {
@@ -900,6 +981,8 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         _detected = found;
         if (dialogs == null) _previews.Clear(); else _previews.Follow(dialogs);
+        if (_dimNavigator) _navigators.Follow(found.FindAll(d => d.Adapter.PanelClass != null).ConvertAll(d => d.Frame), _panelWindows);
+        else _navigators.Clear();
 
         var live = new HashSet<IntPtr>();
         foreach (var d in found)
@@ -953,7 +1036,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     private void ReleaseAll()
     {
         foreach (var s in _slots) if (s.InUse || s.Shown) s.Release();
-        _liveOverlays = _livePreviews = 0;
+        _liveOverlays = _livePreviews = _liveNavigators = 0;
     }
 
     /// <summary>Take away whatever lies on this dialog, without looking at anything
@@ -1099,7 +1182,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             // Four separate conditions, and they are not the same question:
             //   - not above the owner at all      -> the burial defect
             //   - a FOREIGN window in between     -> we are dimming somebody else
-            //   - a dialog we follow in between   -> we are dimming a dialog
+            //   - a dialog we follow in between   -> we are dimming a dialog, or a panel
             //   - just activated                  -> re-seat below the owner's own
             //                                        floating panels, once
             // What is deliberately NOT here is "not adjacent to the owner", checked
@@ -1258,7 +1341,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             if (Native.IsCloaked(h)) continue;             // in the z-order, not on the screen
             if (Native.RectOf(h).IsEmpty) continue;
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
-            if (pid == _selfPid || pid == framePid && !_previews.IsOpen(h)) continue;
+            if (pid == _selfPid || pid == framePid && !_previews.IsOpen(h) && !_drawers.ContainsKey(h)) continue;
             return true;
         }
         return false;   // owner not found below us; IsAbove already covers that case
@@ -1373,7 +1456,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     // ------------------------------------------------------------------ tray
 
-    private ToolStripMenuItem _miEnabled, _miTargets, _miRegion, _miStrength, _miSchedule;
+    private ToolStripMenuItem _miEnabled, _miTargets, _miRegion, _miAlso, _miStrength, _miSchedule;
 
     /// <summary>
     /// Nothing here stores a checkmark. Every Checked flag is computed from the
@@ -1424,6 +1507,14 @@ internal sealed class AbodeNvContext : ApplicationContext
         _miRegion.DropDownItems.Add(new ToolStripMenuItem("(scanning)") { Enabled = false });
         menu.Items.Add(_miRegion);
 
+        // What is dimmed comes before how much. A submenu, although there are only two things in
+        // it: neither has an effect until Photoshop is ticked, and it is not, out of the box, so
+        // most people would have two long lines in front of them that do nothing.
+        _miAlso = new ToolStripMenuItem("Also dim");
+        _miAlso.DropDownOpening += delegate { BuildAlsoMenu(); };
+        _miAlso.DropDownItems.Add(new ToolStripMenuItem("(scanning)") { Enabled = false });
+        menu.Items.Add(_miAlso);
+
         _miStrength = new ToolStripMenuItem("Strength");
         _miStrength.DropDownOpening += delegate { BuildStrengthMenu(); };
         _miStrength.DropDownItems.Add(new ToolStripMenuItem("(scanning)") { Enabled = false });
@@ -1434,10 +1525,6 @@ internal sealed class AbodeNvContext : ApplicationContext
         // The filter is named in --diagnostics.
 
         menu.Items.Add(new ToolStripSeparator());
-
-        var previews = new ToolStripMenuItem(PreviewsText());
-        previews.Click += delegate { SetPreviews(!_dimPreviews); };
-        menu.Items.Add(previews);
 
         var cap = new ToolStripMenuItem("Include in screen captures");
         cap.Click += delegate
@@ -1465,6 +1552,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             TargetRegistry.ForgetAll();
             _tracks.Clear();
             _previews.Forget();
+            _navigators.Clear();
             foreach (var s in _slots) s.Release();
             Sync(true);
             // Same artwork as the state balloon: two notifications from the
@@ -1488,9 +1576,8 @@ internal sealed class AbodeNvContext : ApplicationContext
             _miSchedule.Checked = _schedule.Active;
             _miTargets.Text = TargetsSuffix();
             _miRegion.Enabled = _adapters.Count > 0;
+            _miAlso.Text = TrayState.AlsoDimItem(_dimPreviews, _dimNavigator);
             _miStrength.Text = TrayState.StrengthItem(_strength);
-            previews.Text = PreviewsText();
-            previews.Checked = _dimPreviews;
             cap.Checked = _visibleInCaptures;
         };
 
@@ -1558,19 +1645,26 @@ internal sealed class AbodeNvContext : ApplicationContext
         return TrayState.TargetsItem(on, running);
     }
 
-    /// <summary>The products whose dialogs are looked into, as they are called under
-    /// Targets.</summary>
-    private string DialogProducts(string between)
+    /// <summary>What can be dimmed besides the documents.</summary>
+    private void BuildAlsoMenu()
     {
-        var names = new List<string>();
-        foreach (var t in Alphabetical()) if (t.HasDialogs && !names.Contains(t.ShortName)) names.Add(t.ShortName);
-        return string.Join(between, names.ToArray());
+        _miAlso.DropDownItems.Clear();
+        var previews = new ToolStripMenuItem(ViewText(TrayState.PreviewsInDialogs, t => t.HasDialogs)) { Checked = _dimPreviews };
+        previews.Click += delegate { SetPreviews(!_dimPreviews); };
+        _miAlso.DropDownItems.Add(previews);
+        var navigator = new ToolStripMenuItem(ViewText(TrayState.NavigatorPanel, t => t.PanelClass != null)) { Checked = _dimNavigator };
+        navigator.Click += delegate { SetNavigator(!_dimNavigator); };
+        _miAlso.DropDownItems.Add(navigator);
     }
 
-    private string PreviewsText()
+    /// <summary>With the products that have such a thing, as they are called under
+    /// Targets.</summary>
+    private string ViewText(string what, Predicate<AdobeTarget> has)
     {
-        bool selected = _adapters.Exists(t => t.HasDialogs && ProductOn(t));
-        return TrayState.PreviewsItem(DialogProducts(selected ? ", " : " or "), selected);
+        var names = new List<string>();
+        foreach (var t in Alphabetical()) if (has(t) && !names.Contains(t.ShortName)) names.Add(t.ShortName);
+        bool selected = _adapters.Exists(t => has(t) && ProductOn(t));
+        return TrayState.ViewItem(what, string.Join(selected ? ", " : " or ", names.ToArray()), selected);
     }
 
     private void BuildTargetsMenu()
@@ -1765,7 +1859,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 {
                     w.WriteLine("Abode Night View – Adobe application probe");
                     w.WriteLine("==========================================");
-                    TargetRegistry.Probe(w, null);
+                    TargetRegistry.Probe(w, null, _dimPreviews, _dimNavigator);
                 }
                 else Diag.Write(w);
             }
@@ -1853,8 +1947,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         if (_schedule.Active)
             sb.AppendLine("                           " + _schedule.Status(DateTime.Now));
         sb.AppendLine("    z-order mode requested " + _wantZmode);
-        sb.AppendLine("    overlays in use        " + _liveOverlays + " on document views and " + _livePreviews +
-                      " on previews in dialogs, of " + _slots.Count + " in the pool");
+        sb.AppendLine("    overlays in use        " + _liveOverlays + " on document views, " + _liveNavigators + " on the Navigator, and " +
+                      _livePreviews + " on previews in dialogs, of " + _slots.Count + " in the pool");
         sb.AppendLine("    overlays rebuilt       " + _rebuiltSlots + " (owner window destroyed under us)");
         sb.AppendLine("    owner links refused    " + _linkRefusals +
                       (_lastRefusal == null ? "" : " (last: " + _lastRefusal + ")"));
@@ -1910,6 +2004,16 @@ internal sealed class AbodeNvContext : ApplicationContext
         sb.Append(_previews.Describe(_dimPreviews));
         if (_dimPreviews)
             foreach (string line in TargetRegistry.NotDialogs(ActiveAdapters())) sb.AppendLine("      " + line);
+
+        sb.AppendLine("    Navigator panel        " + (!_dimNavigator ? "off (no panel is looked for)" : _liveNavigators > 0 ? "on, and dimmed" : "on, and nothing to dim"));
+        if (_dimNavigator)
+            foreach (var d in _detected)
+            {
+                if (d.Adapter.PanelClass == null) continue;
+                var windows = new List<IntPtr> { d.Frame };
+                foreach (IntPtr h in _panelWindows) { uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == d.Pid) windows.Add(h); }
+                sb.Append(NavigatorWatch.Describe(d.Adapter.ShortName, windows));
+            }
 
         sb.AppendLine("    hotkeys");
         sb.Append(_hotkeys.Summary());
@@ -2050,6 +2154,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 else if (a.StartsWith("--zmode=")) _wantZmode = a.Substring(8).ToLowerInvariant();
                 else if (a.StartsWith("--capture=")) _visibleInCaptures = a.Substring(10) != "exclude";
                 else if (a.StartsWith("--previews=")) _dimPreviews = Config.Switch(a.Substring(11)) == true;
+                else if (a.StartsWith("--navigator=")) _dimNavigator = Config.Switch(a.Substring(12)) == true;
                 else if (a.StartsWith("--schedule="))
                 {
                     // A malformed range keeps the stored schedule rather than
@@ -2110,6 +2215,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         _schedule = NightSchedule.Load();
         _visibleInCaptures = Config.Bool("captures", _visibleInCaptures);
         _dimPreviews = ProductPrefs.DimPreviews;
+        _dimNavigator = ProductPrefs.DimNavigator;
         _wantZmode = Config.Str("zmode", _wantZmode).ToLowerInvariant();
 
         foreach (var t in _adapters)
@@ -2134,6 +2240,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         live["enabled"] = _enabled ? "1" : "0";
         live["captures"] = _visibleInCaptures ? "1" : "0";
         live[ProductPrefs.PreviewsKey] = _dimPreviews ? "1" : "0";
+        live[ProductPrefs.NavigatorKey] = _dimNavigator ? "1" : "0";
         live["zmode"] = _wantZmode;
         foreach (var t in _adapters)
         {
@@ -2587,6 +2694,7 @@ Abode Night View – a display-only dimmer for Adobe document viewports.
   AbodeNightView.exe --region.photoshop=document
   AbodeNightView.exe --products=indesign,illustrator
   AbodeNightView.exe --previews=off      leave the previews in Photoshop's dialogs alone
+  AbodeNightView.exe --navigator=on      dim the page in Photoshop's Navigator as well
   AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
   AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
   AbodeNightView.exe --pid=1234          track one process only
@@ -2664,7 +2772,7 @@ switches that off. Disable the dimming for color-critical visual judgment.
             sw.WriteLine("Abode Night View – Adobe application probe");
             sw.WriteLine("==========================================");
             sw.WriteLine("Windows " + Native.OsVersionString() + " | " + Native.DpiAwarenessApplied);
-            TargetRegistry.Probe(sw, only);
+            TargetRegistry.Probe(sw, only, ProductPrefs.DimPreviews, ProductPrefs.DimNavigator);
             Console.WriteLine(sw.ToString());
             string path = System.IO.Path.Combine(
                 System.IO.Path.GetDirectoryName(Config.Path) ?? ".", "AbodeNightView-probe.txt");

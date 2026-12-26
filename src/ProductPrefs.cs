@@ -51,7 +51,11 @@ internal static class ProductPrefs
         return v ?? t.DefaultRegion;
     }
 
-    public const string PreviewsKey = "previews";
+    public const string PreviewsKey = "previews", NavigatorKey = "navigator";
+
+    /// <summary>Whether the page in the Navigator panel is dimmed, if somebody has asked for
+    /// it.</summary>
+    public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }
 
     /// <summary>
     /// Whether the previews in dialogs are dimmed. On, unless the settings say

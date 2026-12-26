@@ -32,6 +32,8 @@
 //    steadiness   a click, a refused owner link, a second window, and a view that
 //                 is gone for a moment must not uncover the page, and the overlay
 //                 on it must not stay above the application's own windows.
+//    Navigator    the page in that panel is covered by its place, docked or as a
+//                 flyout, and only while the panel is in front.
 //    previews     the preview in a dialog is covered, stays so, and is uncovered
 //                 the moment the dialog is gone (AuditPreviews.cs).
 //
@@ -267,6 +269,8 @@ internal static partial class Audit
             MultiTarget();
             Say("");
             Steadiness();
+            Say("");
+            Navigator();
             if (!_windowsOnly)
             {
                 Say("");
@@ -1118,6 +1122,169 @@ internal static partial class Audit
             if (a != null) a.Dispose();
         }
         StopNv();
+    }
+
+    /// <summary>
+    /// The Navigator of Photoshop, from windows that are built like its own. Nothing is read
+    /// there, so a desktop that nobody sees will do.
+    /// </summary>
+    static void Navigator()
+    {
+        Say("  Navigator panel");
+        Say("  ------------------------------------------------------------------");
+        StopNv();
+        Pump(200);
+        string harness = "--on --products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
+                         ":photoshop --strength=" + _strength + " --zmode=owned --navigator=";
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 1))
+        {
+            app.PanelWidth = 420;
+            app.SetBounds(new Rectangle(60, 60, 1240, 760));
+            Native.RECT c = app.ClientRect;
+            using (var panel = new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
+            {
+                _nv = Start(harness + "on --region=canvas");
+                bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)) && Covers(panel.Page); }, 15000);
+                Check(ready, "the page in the Navigator is covered exactly, down to the line over its zoom field",
+                      "want " + panel.Page + " and " + app.CanvasRect(0) + ", have " + AllRects());
+                if (!ready) return;
+                IntPtr page = OverlayOver(app.CanvasRect(0)), ov = OverlayOver(panel.Page);
+                Check(Native.GetWindow(ov, Native.GW_OWNER) == app.Frame && IsAbove(ov, app.Frame) && Overlays().Count == 2,
+                      "its overlay belongs to the application and is above it, and is the only one besides that on the document", OverlayCount());
+
+                // --- the tabs of its group ----------------------------------
+                Native.RECT canvas = app.CanvasRect(0);
+                var pageSeen = new Watcher(() => Native.IsWindowVisible(page) && Native.RectOf(page).Same(canvas) && IsAbove(page, app.Frame));
+                Times gone = new Times(), back = new Times();
+                Native.RECT r = panel.Page;
+                for (int i = 0; i < 8; i++)
+                {
+                    panel.Turn(false);
+                    gone.Add(Until(() => !Covers(r), 2000, pageSeen));
+                    Pump(120, pageSeen);
+                    panel.Turn(true);
+                    back.Add(Until(() => Covers(r), 2000, pageSeen));
+                    Pump(120, pageSeen);
+                }
+                Check(gone.AtOnce, "with the other panel of its group in front, it is uncovered at once", "8 times, " + gone);
+                Check(back.AtOnce, "and covered again at once when it is back", "8 times, " + back);
+                panel.Turn(false);
+                var alone = new Watcher(() => Overlays().Count == 1);
+                Pump(150);
+                Pump(900, alone, pageSeen);
+                Check(alone.Missed == 0, "the other panel is left alone", alone.ToString());
+                panel.Turn(true);
+                Until(() => Covers(r), 2000, pageSeen);
+
+                // --- its size -----------------------------------------------
+                var sizes = new Times();
+                for (int i = 1; i <= 12; i++)
+                {
+                    panel.SetBounds(new Rectangle(c.W - 410 + 6 * i, 40, 380 - 6 * i, 520 + (i % 3 - 1) * 45));
+                    sizes.Add(Until(() => Covers(panel.Page), 1000, pageSeen));
+                    Pump(60, pageSeen);
+                }
+                Check(sizes.AtOnce, "it follows the panel when that is resized, at once", "12 sizes, " + sizes);
+                Check(pageSeen.Missed == 0, "all the while, the overlay on the document is not disturbed", pageSeen.ToString());
+
+                // --- with the application -----------------------------------
+                var moves = new Times();
+                for (int i = 1; i <= 10; i++)
+                {
+                    app.SetBounds(new Rectangle(60 + 9 * i, 60 + 5 * i, 1240, 760));
+                    moves.Add(Until(() => Covers(app.CanvasRect(0)) && Covers(panel.Page), 1000));
+                }
+                Check(moves.AtOnce, "and the application when that is moved", "10 moves, " + moves);
+                app.Minimize();
+                double t = Until(() => Overlays().Count == 0, 3000);
+                app.Restore();
+                double again = Until(() => Covers(app.CanvasRect(0)) && Covers(panel.Page), 3000);
+                Check(t >= 0 && again >= 0, "minimized with it, it is uncovered, and covered again afterward", t < 0 || again < 0 ? AllRects() : null);
+
+                // --- without a document -------------------------------------
+                app.SetViewportCount(0);
+                t = Until(() => Overlays().Count == 0, 4000);
+                Check(t >= 0, "without a document, the panel is empty, and is not covered", t < 0 ? AllRects() : Ms(t));
+                app.SetViewportCount(1);
+                t = Until(() => Covers(app.CanvasRect(0)) && Covers(panel.Page), 4000);
+                Check(t >= 0, "with the next one, it is", t < 0 ? AllRects() : Ms(t));
+
+                // --- over the document --------------------------------------
+                //     As in full screen mode: the document fills the window, and the panels
+                //     lie over it, where they are dimmed along with it.
+                app.PanelWidth = 0;
+                app.SetViewportCount(1);
+                Native.SetWindowPos(panel.Outer, Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                Until(() => Covers(app.CanvasRect(0)), 4000);
+                Pump(700);
+                Check(Overlays().Count == 1 && Covers(app.CanvasRect(0)), "over a document, it is dimmed with that and not twice", AllRects());
+                app.PanelWidth = 420;
+                app.SetViewportCount(1);
+                Until(() => Covers(app.CanvasRect(0)) && Covers(panel.Page), 4000);
+            }
+            double closed = Until(() => Overlays().Count == 1, 2000);
+            Check(closed >= 0 && closed <= 100, "a panel that is closed takes its overlay along", closed < 0 ? AllRects() : Ms(closed));
+
+            // --- a flyout ---------------------------------------------------
+            Native.RECT f = Native.RectOf(app.Frame);
+            using (var fly = new StandInPanels(app, true, new Rectangle(f.Left + 300, f.Top + 200, 260, 330)))
+            {
+                Times shown = new Times(), hidden = new Times();
+                for (int i = 0; i < 6; i++)
+                {
+                    fly.Show();
+                    shown.Add(Until(() => Covers(fly.Page), 2000));
+                    Pump(120);
+                    if (i == 5) break;
+                    fly.Hide();
+                    hidden.Add(Until(() => Overlays().Count == 1, 2000));
+                    Pump(120);
+                }
+                IntPtr ov = OverlayOver(fly.Page);
+                Check(shown.AtOnce, "as a flyout in a window of its own, it is covered as well", "6 times, " + shown);
+                Check(ov != IntPtr.Zero && Native.GetWindow(ov, Native.GW_OWNER) == fly.Outer && IsAbove(ov, fly.Outer),
+                      "by an overlay that belongs to that window and is above it", AllRects());
+                Check(hidden.AtOnce, "and goes with it", "5 times, " + hidden);
+                var moves = new Times();
+                for (int i = 1; i <= 10; i++)
+                {
+                    fly.SetBounds(new Rectangle(f.Left + 300 + 12 * i, f.Top + 200 + 7 * i, 260 + 4 * i, 330));
+                    moves.Add(Until(() => Covers(fly.Page), 1000));
+                }
+                Check(moves.AtOnce, "it follows that window", "10 moves, " + moves);
+
+                // Under the overlay on the document, as with an application in the background.
+                IntPtr page = OverlayOver(app.CanvasRect(0));
+                Native.SetWindowPos(fly.Outer, page, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+                bool beneath = IsAbove(page, fly.Outer);
+                double ms = HowLongAbove(page, fly.Outer);
+                Check(beneath && ms <= 400, "a flyout that has got under the overlay on the document is above it again soon",
+                      beneath ? "after " + Ms(ms) : "it could not be put there");
+            }
+            closed = Until(() => Overlays().Count == 1, 2000);
+            Check(closed >= 0 && closed <= 100, "closed, it leaves nothing behind", closed < 0 ? AllRects() : Ms(closed));
+
+            // --- the whole window is dimmed ---------------------------------
+            StopNv();
+            using (new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
+            using (var fly = new StandInPanels(app, true, new Rectangle(f.Left + 300, f.Top + 200, 260, 330)))
+            {
+                fly.Show();
+                _nv = Start(harness + "on --region=client");
+                Until(() => Covers(app.ClientRect) && Covers(fly.Page), 15000);
+                Pump(700);
+                Check(Overlays().Count == 2 && Covers(app.ClientRect) && Covers(fly.Page),
+                      "where the whole window is dimmed, a docked one is not dimmed twice, and a flyout, which lies over that, is", AllRects());
+                StopNv();
+
+                _nv = Start(harness + "off --region=canvas");
+                Until(() => Covers(app.CanvasRect(0)), 15000);
+                Pump(900);
+                Check(Overlays().Count == 1 && Covers(app.CanvasRect(0)), "with --navigator=off, neither is covered", AllRects());
+                StopNv();
+            }
+        }
+        Pump(300);
     }
 
     static double HowLongAbove(IntPtr overlay, IntPtr window)

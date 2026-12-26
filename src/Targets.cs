@@ -242,6 +242,10 @@ internal abstract class AdobeTarget
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
     public virtual string LeftAlone(string cls) { return null; }
 
+    /// <summary>The class of the windows this product has panels in that are not docked, if it
+    /// has a Navigator that can be dimmed, or null. See Navigator.cs.</summary>
+    public virtual string PanelClass { get { return null; } }
+
     /// <summary>Whether dialogs of this class have their preview between two scroll bars, and
     /// nothing to look for without them.</summary>
     public virtual bool HasOnlyViews(string dialogClass) { return false; }
@@ -654,8 +658,9 @@ internal static class TargetRegistry
     /// </summary>
     /// <param name="dialogs">Gets the open dialogs of the same products, in the same
     /// pass. Null when nobody wants to know.</param>
+    /// <param name="panels">The same for the windows with panels that are not docked.</param>
     public static List<DetectedFrame> Discover(IEnumerable<AdobeTarget> adapters,
-                                               List<DetectedDialog> dialogs = null)
+                                               List<DetectedDialog> dialogs = null, List<IntPtr> panels = null)
     {
         var wanted = new List<AdobeTarget>(adapters);
         var result = new List<DetectedFrame>();
@@ -673,6 +678,9 @@ internal static class TargetRegistry
                     DetectedDialog d = AsDialog(h, cls, pid, t);
                     if (d != null) { dialogs.Add(d); return true; }
                 }
+            if (panels != null)
+                foreach (var t in wanted)
+                    if (cls == t.PanelClass && t.OwnsProcess(NameOf(pid))) { panels.Add(h); return true; }
 
             AdobeTarget hit = null;
             foreach (var t in wanted)
@@ -879,7 +887,9 @@ internal static class TargetRegistry
     /// for someone reading it in a bug report with no debugger and no Visual
     /// Studio, so it names each thing it looked for and what it found instead.
     /// </summary>
-    public static void Probe(System.IO.TextWriter w, AdobeTarget only)
+    /// <param name="previews">Whether the previews in dialogs are dimmed, and, with
+    /// <paramref name="navigator"/>, the Navigator.</param>
+    public static void Probe(System.IO.TextWriter w, AdobeTarget only, bool previews, bool navigator)
     {
         var adapters = new List<AdobeTarget>();
         if (only != null) adapters.Add(only); else adapters.AddRange(All);
@@ -891,9 +901,10 @@ internal static class TargetRegistry
             w.WriteLine("   process names        " + string.Join(", ", t.ProcessNames));
             w.WriteLine("   frame window class   " + string.Join(", ", t.FrameClasses));
             w.WriteLine("   expected structure   " + t.ExpectedStructure);
-            w.WriteLine("   dialog classes       " + (t.HasDialogs
-                ? string.Join(", ", t.DialogClasses) + ", with a title bar: searched for a preview to dim"
-                : "none: its dialogs are not looked at"));
+            w.WriteLine("   previews in dialogs  " + (!t.HasDialogs ? "not known here: its dialogs are not looked at"
+                : (previews ? "on" : "off, so no dialog is looked at") + "; dialogs are " + string.Join(", ", t.DialogClasses) + ", with a title bar"));
+            w.WriteLine("   Navigator panel      " + (t.PanelClass == null ? "not known here"
+                : (navigator ? "on" : "off") + "; it is docked, or in a window of the class " + t.PanelClass));
             w.WriteLine("   default region       " + t.DefaultRegion);
             w.WriteLine("   default state        " + (t.DefaultEnabled ? "on" : "off") +
                         (t.SemanticNote == null ? "" : " – " + t.SemanticNote));
@@ -1095,6 +1106,10 @@ internal sealed class PhotoshopTarget : OwlTarget
     { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
 
     public override string[] PaintedClasses { get { return new[] { "PSViewC" }; } }
+
+    /// <summary>The flyout of a panel that is an icon, and a group of panels that
+    /// floats.</summary>
+    public override string PanelClass { get { return "OWL.FrameDrawer"; } }
 
     /// <summary>
     /// Camera Raw is a dialog like the Filter Gallery, and everything in it is there to

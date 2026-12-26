@@ -9,6 +9,7 @@ How the dimming is produced, and how the windows that produce it are found and k
 - [Input](#input)
 - [Tracking](#tracking)
 - [Previews in dialogs](#previews-in-dialogs)
+- [The Navigator](#the-navigator)
 
 ---
 
@@ -193,3 +194,21 @@ A blur with a radius of some 30 pixels or more leaves so little of a picture tha
 **And it goes with the dialog, because the program sees to it.** Windows does not: when the owner is closed, or its process is killed, an overlay that belongs to another process stays on the screen, visible and without an owner. Measured on Windows 10 and Windows 11. So a dialog that closes or hides is the first thing the window hook looks for, and a timer that runs only while a dialog is open checks about 30 times a second that each one is still there. A dialog whose program hangs counts as closed until the program answers again: Windows shows a picture of the window in its place, and that can be moved away from under the overlay.
 
 **The thread that owns the overlays is never kept waiting.** Windows makes the application wait for it when it raises, activates, shows, or hides a window that owns one of them. (Moving, resizing, and disabling such a window do not wait.) Reading and searching therefore happen on a worker, one dialog at a time, and a result that comes back to a dialog that has closed or changed is thrown away.
+
+---
+
+## The Navigator
+
+Photoshop's *Navigator* shows the whole page for as long as somebody works. It is a panel, so there are windows to go by, and nothing in it is read:
+
+```
+OWL.Palette          one for each panel; of a tab group, only the one in front can be seen
+  PSViewC            the page, a line under it, a slider, and two buttons are painted here
+    Edit             the zoom field, in the lower left corner
+```
+
+**It is told by that field.** The *Navigator* is the only panel whose view has a single control, a text field of one line in its lower left corner. Recorded in Photoshop 2026 and 2027; of the 23 panels of 2027 that were opened one after another, no other one is built like that. The page ends at the line over the field, 7 pixels above it at 100 %, and that is measured by the height of the field instead of the scaling of the display, because Photoshop can scale its interface by itself. While a panel is resized, its field is somewhere else for a moment, so the panel is taken for the *Navigator* for another half a second.
+
+**It goes and comes with its tab.** Photoshop hides the panel of a tab that is no longer in front and shows the other one. The window hook follows the view and every window it is in, so the overlay goes in the same moment and is back in the same moment. The windows of the application are searched for a new *Navigator* when a panel appears, and every two seconds in case an event was lost.
+
+**Docked, it is one more rectangle in the application's window**, with the same owner and the same z-order rules as the document views. It is left out where that place is dimmed already: when the region is the whole window or its client area, and in full screen mode, where the document fills the window and lies under the panels. As a flyout or floating, it is in a window of its own (`OWL.FrameDrawer`) that lies above all of that, and its overlay belongs to that window, as with a dialog. Without a document, the panel is empty and dark, and is left alone.

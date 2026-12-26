@@ -11,6 +11,7 @@ What was tested, on what, how sure — and what is known not to work.
 - [Rulers](#rulers)
 - [What the Illustrator overlay covers](#what-the-illustrator-overlay-covers)
 - [Previews in dialogs](#previews-in-dialogs)
+- [The Navigator](#the-navigator)
 - [Known limitations](#known-limitations)
 
 ---
@@ -150,6 +151,15 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 ---
 
+## The Navigator
+
+| product | status | evidence |
+|---|---|---|
+| Photoshop | Tested on stand-in windows | The windows of the panel and of 22 others were recorded in 2026 (27.11.2) and 2027 (28.0.1), at 100 % scaling, docked and as a flyout. The dimming was tested on windows built like them: covered to the pixel, gone and back with the tab, along with every change of size, as a flyout, and never twice |
+| Illustrator | Not supported | It has a *Navigator* as well, which has not been examined |
+
+---
+
 ## Known limitations
 
 **A preview in a dialog can stay bright.** The search leaves alone whatever is not clearly a picture. In a dark interface, that is a preview in flat colors of which less than a quarter is white paper, a comic without shading on a colored background for example, and a blur dialog that opens with a radius of some 30 pixels or more, because what is left of the picture then changes as evenly as a gradient does. In a light interface, it is line art in black and white as well, because lists and graphs are drawn the same way there, and a blank page is only recognized in the top left corner of its dialog, where *Image Size* and the blur dialogs have it. In the two light colors of Photoshop 2027, the preview of *Color Range* stayed bright, and so did the white squares on which *Twirl* and *Shear* draw their lines. A preview smaller than 40 pixels (at 100 % scaling), a long one less than 100 pixels high, or one with a scroll bar at its right edge and none under it is not recognized either. *Diagnostics...* under the tray icon says which rule it was. None of this holds for the older filters and the large ones, such as the *Filter Gallery*: their preview has two scroll bars, and is dimmed whatever is in it.
@@ -158,7 +168,7 @@ The overlay covers the whole document viewport, so it dims the artboards, the pa
 
 **A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright. The next time, a dialog of the same shape is covered at once.
 
-**A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Dim previews in dialogs* on, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
+**A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Previews in dialogs* on, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
 
 **An Adobe application running as administrator flickers.** Windows does not let a program with normal rights tie its window to one of a program with administrator rights, so the overlay can only be put back on top after each click. Start both with the same rights. *--diagnostics* shows it as a growing number of refused owner links.
 

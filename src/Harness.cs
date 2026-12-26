@@ -158,6 +158,12 @@ internal sealed class SyntheticApp : IDisposable
     private readonly List<IntPtr> _popups = new List<IntPtr>();
     private int _viewports;
 
+    /// <summary>Room at the right that the documents leave to panels.</summary>
+    public int PanelWidth;
+
+    /// <summary>What a window of the harness is filled with.</summary>
+    internal static void Fill(IntPtr h, int color) { _fill[h] = color; }
+
     // ------------------------------------------------------------- registration
 
     internal static void EnsureClasses()
@@ -173,7 +179,8 @@ internal sealed class SyntheticApp : IDisposable
                                         "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document",
                                         StandInDialog.DialogClass, StandInDialog.ViewClass,
                                         "StandardMultiplugin_WindowClass", "PSFilter_WindowClass",
-                                        "Liquify_D3D12Window", "CRProxyPane", "CRHistogram" })
+                                        "Liquify_D3D12Window", "CRProxyPane", "CRHistogram",
+                                        "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView" })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -319,7 +326,7 @@ internal sealed class SyntheticApp : IDisposable
         // never the whole client area -- an overlay that covered the chrome would
         // otherwise pass a test it should fail.
         const int chrome = 40;
-        int usableW = w - chrome * 2, usableH = h - chrome * 2;
+        int usableW = w - chrome * 2 - PanelWidth, usableH = h - chrome * 2;
         if (usableW <= 40 || usableH <= 40) return;
 
         bool rebuild = Documents.Count != _viewports;
@@ -512,6 +519,105 @@ internal sealed class SyntheticApp : IDisposable
         _wedge[h] = true;
         Reveal(h);
         return h;
+    }
+}
+
+/// <summary>
+/// Two panels in one tab group, the Navigator and another one, built as Photoshop builds
+/// them: docked at the right edge of a stand-in frame, or in a window of their own, as the
+/// flyout of an icon is. They paint nothing but white.
+/// </summary>
+internal sealed class StandInPanels : IDisposable
+{
+    /// <summary>The dock, or the window of the flyout.</summary>
+    public readonly IntPtr Outer;
+
+    private const int Tabs = 24;
+    private readonly IntPtr _shadow, _pane, _group, _field, _bar;
+    private readonly IntPtr[] _palettes = new IntPtr[2], _views = new IntPtr[2], _grips = new IntPtr[2];
+    private readonly double _k;
+
+    /// <param name="where">In the client area of the frame, or on the screen for a
+    /// flyout.</param>
+    public StandInPanels(SyntheticApp app, bool flyout, Rectangle where)
+    {
+        SyntheticApp.EnsureClasses();
+        _k = Native.DpiOf(app.Frame) / 96.0;
+        const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
+        if (flyout)
+        {
+            _shadow = Make("OWL.ShadowView", HarnessNative.WS_POPUP, app.Frame);
+            Outer = Make("OWL.FrameDrawer", HarnessNative.WS_POPUP | HarnessNative.WS_CLIPCHILDREN, _shadow);
+        }
+        else Outer = Make("OWL.Dock", child, app.Frame);
+        _pane = flyout ? Outer : Make("OWL.TabPane", child, Outer);
+        _group = Make("OWL.TabGroup", child, _pane);
+        for (int i = 0; i < 2; i++)
+        {
+            _palettes[i] = Make("OWL.Palette", i == 0 ? child : child & ~HarnessNative.WS_VISIBLE, _group);
+            _grips[i] = Make("OWL.ResizeGripper", child, _palettes[i]);
+            _views[i] = Make("PSViewC", child, _palettes[i]);
+            SyntheticApp.Fill(_views[i], HarnessNative.Bgr(255, 255, 255));
+        }
+        _field = Make("Edit", child, _views[0]);
+        _bar = Make("ScrollBar", child | 1, _views[1]);
+        SetBounds(where);
+        if (!flyout) Native.SetWindowPos(Outer, Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    private static IntPtr Make(string cls, uint style, IntPtr parent)
+    {
+        return HarnessNative.CreateWindowExW(0, cls, "", style, 0, 0, 10, 10, parent, IntPtr.Zero,
+                                             HarnessNative.GetModuleHandleW(null), IntPtr.Zero);
+    }
+
+    /// <summary>As on a drag of an edge: from the outside to the inside, and the controls
+    /// last.</summary>
+    public void SetBounds(Rectangle r)
+    {
+        int tabs = (int)(Tabs * _k), w = r.Width - 2, h = r.Height - tabs - 1;
+        Func<double, int> s = v => (int)Math.Round(v * _k);
+        HarnessNative.MoveWindow(Outer, r.X, r.Y, r.Width, r.Height, true);
+        if (_pane != Outer) HarnessNative.MoveWindow(_pane, 0, 0, r.Width, r.Height, true);
+        HarnessNative.MoveWindow(_group, 0, 0, r.Width, r.Height, true);
+        for (int i = 0; i < 2; i++)
+        {
+            HarnessNative.MoveWindow(_palettes[i], 1, tabs, w, h, true);
+            HarnessNative.MoveWindow(_views[i], 0, 0, w, h, true);
+            HarnessNative.MoveWindow(_grips[i], w - s(15), h - s(15), s(15), s(15), true);
+        }
+        HarnessNative.MoveWindow(_bar, w - s(16), 0, s(16), h, true);
+        HarnessNative.MoveWindow(_field, s(2), h - s(18), s(52), s(12), true);
+    }
+
+    /// <summary>Where the page is, as measured at 100 %: down to the line, which is 7 pixels
+    /// above the field.</summary>
+    public Native.RECT Page
+    {
+        get
+        {
+            Native.RECT r = Native.RectOf(_views[0]), f = Native.RectOf(_field);
+            r.Bottom = f.Top - (int)Math.Round(f.H * 7 / 12.0, MidpointRounding.AwayFromZero);
+            return r;
+        }
+    }
+
+    public Native.RECT View { get { return Native.RectOf(_views[0]); } }
+
+    /// <summary>A click on the tab of the Navigator, or on the other one.</summary>
+    public void Turn(bool navigator)
+    {
+        HarnessNative.ShowWindow(_palettes[navigator ? 1 : 0], HarnessNative.SW_HIDE);
+        HarnessNative.ShowWindow(_palettes[navigator ? 0 : 1], HarnessNative.SW_SHOWNA);
+    }
+
+    public void Show() { if (_shadow != IntPtr.Zero) HarnessNative.ShowWindow(_shadow, HarnessNative.SW_SHOWNA); HarnessNative.ShowWindow(Outer, HarnessNative.SW_SHOWNA); }
+    public void Hide() { HarnessNative.ShowWindow(Outer, HarnessNative.SW_HIDE); if (_shadow != IntPtr.Zero) HarnessNative.ShowWindow(_shadow, HarnessNative.SW_HIDE); }
+
+    public void Dispose()
+    {
+        if (Native.IsWindow(Outer)) HarnessNative.DestroyWindow(Outer);
+        if (_shadow != IntPtr.Zero && Native.IsWindow(_shadow)) HarnessNative.DestroyWindow(_shadow);
     }
 }
 

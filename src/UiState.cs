@@ -266,17 +266,29 @@ internal static class TrayState
                              (int)Math.Round(255 * (1.0 - strength / 100.0)));
     }
 
+    /// <summary>What can be dimmed besides the documents, as Photoshop and everybody else call
+    /// it.</summary>
+    public const string PreviewsInDialogs = "Previews in dialogs", NavigatorPanel = "Navigator panel";
+
     /// <summary>
-    /// The item that switches the dimming of previews on and off: "Dim previews in
-    /// dialogs (Photoshop)". The parenthesis names the products it works in, because
-    /// a bare promise would be broken in the dialogs of every other one. If none of
-    /// them is selected, the tick has no effect yet, and the item says what it takes
+    /// The item for those two: "Also dim (nothing)", or what has a tick under it. Like
+    /// Schedule and Strength, it says how it is set before anybody opens it.
+    /// </summary>
+    public static string AlsoDimItem(bool previews, bool navigator)
+    {
+        return Labeled("Also dim", !previews && !navigator ? "nothing" : (previews ? "previews" : "") +
+                                   (previews && navigator ? ", " : "") + (navigator ? "Navigator" : ""));
+    }
+
+    /// <summary>
+    /// One of the two under it: "Previews in dialogs (Photoshop)". The parenthesis names the
+    /// products it works in, because a bare promise would be broken in every other one. If
+    /// none of them is selected, the tick has no effect yet, and the item says what it takes
     /// and where that is.
     /// </summary>
-    public static string PreviewsItem(string products, bool selected)
+    public static string ViewItem(string what, string products, bool selected)
     {
-        return Labeled("Dim previews in dialogs", selected || string.IsNullOrEmpty(products) ? products
-                                                           : "needs " + products + " under Targets");
+        return Labeled(what, selected || string.IsNullOrEmpty(products) ? products : "needs " + products + " under Targets");
     }
 
     /// <summary>

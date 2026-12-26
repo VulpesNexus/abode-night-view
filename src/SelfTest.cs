@@ -106,6 +106,8 @@ internal static class SelfTest
         Console.WriteLine();
         CoveringPreviews();
         Console.WriteLine();
+        TellingTheNavigator();
+        Console.WriteLine();
         Notification();
         Console.WriteLine();
         MenuState();
@@ -155,6 +157,73 @@ internal static class SelfTest
               "and a burst of them does not use the time up", TrackingRules.HoldMs + " ms");
         Check(!TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, TrackingRules.HoldMs),
               "a view that stays away is let go", null);
+    }
+
+    // ----------------------------------------------------- the Navigator
+
+    /// <summary>
+    /// Which panel of Photoshop is the Navigator, and where the page ends in it: on numbers,
+    /// as recorded from outside at 100 %. Audit.exe has windows of that kind.
+    /// </summary>
+    static void TellingTheNavigator()
+    {
+        Console.WriteLine("  The Navigator panel");
+        Console.WriteLine("  -------------------");
+
+        // The size of the view, and each control as class, x, y, width, and height.
+        Func<int, int, string, double, int> strip = (w, h, controls, k) =>
+        {
+            var list = new List<DialogControl>();
+            foreach (string c in controls.Split(';'))
+            {
+                if (c.Trim() == "") continue;
+                string[] f = c.Trim().Split(' ');
+                list.Add(new DialogControl { Class = f[0], Rect = MadeUpDialog.Scaled(MadeUpDialog.Rect(int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4])), k) });
+            }
+            return NavigatorPanel.Strip((int)Math.Round(w * k), (int)Math.Round(h * k), list, 96);
+        };
+        Check(strip(378, 492, "Edit 2 474 52 12", 1) == 25, "in the Navigator of Photoshop 2027, the page ends at the line over the zoom field",
+              "378x" + (492 - strip(378, 492, "Edit 2 474 52 12", 1)) + " of 378x492");
+        Check(strip(378, 500, "Edit 2 482 52 12", 1) == 25, "and in that of 2026",
+              "378x" + (500 - strip(378, 500, "Edit 2 482 52 12", 1)) + " of 378x500");
+
+        string wrong = null;
+        foreach (string panel in new[] {
+            "Layers 378x399: ScrollBar 362 89 16 285; Edit 183 67 32 12; Edit 183 39 32 12; ComboBox 3 35 131 23; ComboBox 3 7 88 23",
+            "Styles 378x492: ScrollBar 362 66 16 400; Edit 24 12 345 15",
+            "Swatches 378x500: ScrollBar 362 110 16 364; Edit 22 56 199 12; Edit 129 10 52 12",
+            "Channels 378x391: ScrollBar 362 4 16 362",
+            "History 206x95: ",
+            "Paths 215x189: Edit 138 93 51 12; Edit 31 93 51 12; Edit 31 67 51 12; Edit 138 46 51 12; Edit 31 46 51 12",
+            "Timeline 1466x126: ScrollBar 423 106 1027 20; Button 653 59 138 24" })
+        {
+            string[] f = panel.Split(new[] { ' ', 'x', ':' }, 4);
+            if (strip(int.Parse(f[1]), int.Parse(f[2]), f[3], 1) != 0) wrong = wrong ?? f[0];
+        }
+        Check(wrong == null, "seven other panels are not taken for it", wrong);
+
+        // One condition out at a time.
+        foreach (string panel in new[] {
+            "nothing in it: ", "a second control beside the field: Edit 2 474 52 12; Button 330 474 20 12", "something else in the corner: ComboBox 2 474 52 12",
+            "the field farther to the right: Edit 40 474 52 12", "the field higher up: Edit 2 440 52 12", "the field at the top: Edit 2 6 52 12",
+            "a field as wide as the panel: Edit 2 474 374 12", "a field for one figure: Edit 2 474 20 12", "a field for several lines: Edit 2 400 200 86",
+            "a field that reaches out of it: Edit 2 484 52 12", "a field that begins outside: Edit -4 474 52 12", "a flat line: Edit 2 482 28 5" })
+        {
+            string[] f = panel.Split(':');
+            if (strip(378, 492, f[1], 1) != 0) wrong = wrong ?? f[0];
+        }
+        Check(wrong == null, "nor is one with " + (wrong ?? "anything else in it, or with the field anywhere else"), null);
+        Check(strip(378, 24, "Edit 2 6 52 12", 1) == 0, "nor one so low that there is no page over the field", null);
+        Check(strip(378, 492, "Edit 2 474 52 12; Edit 2 10474 52 12; ScrollBar 362 4 0 400", 1) == 25,
+              "a control that Photoshop has parked elsewhere, or that is empty, does not matter", null);
+
+        // Photoshop can scale its interface by itself, so the field is the measure.
+        foreach (double k in new[] { 1.25, 1.5, 2 })
+        {
+            int page = (int)Math.Round(492 * k) - strip(378, 492, "Edit 2 474 52 12", k), want = (int)Math.Round(467 * k);
+            if (Math.Abs(page - want) > 1) wrong = k * 100 + " %: " + page + ", not " + want;
+        }
+        Check(wrong == null, "at 125, 150, and 200 %, the page ends in proportion", wrong);
     }
 
     // ------------------------------------------------- previews in dialogs
@@ -3010,8 +3079,10 @@ internal static class SelfTest
         foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);
         var probe = new StringWriter();
-        TargetRegistry.Probe(probe, ps);
+        TargetRegistry.Probe(probe, ps, false, true);
         Check(Array.TrueForAll(ps.DialogClasses, c => probe.ToString().Contains(c)), "and --probe names the classes it looks for", null);
+        Check(probe.ToString().Contains("previews in dialogs  off") && probe.ToString().Contains("Navigator panel      on"),
+              "and says whether the previews and the Navigator are dimmed", null);
 
         // The tray menu lists products by the short name. "Adobe" in front of
         // every line sorts nothing and tells the reader nothing.
@@ -3138,6 +3209,7 @@ internal static class SelfTest
                   Config.Bool("enabled", true),
                   "clean first boot: the documented defaults are what loads", null);
             Check(ProductPrefs.DimPreviews, "clean first boot: the previews in dialogs are dimmed", null);
+            Check(!ProductPrefs.DimNavigator, "clean first boot: the Navigator is not", null);
             Check(ProductPrefs.Enabled(indesign) && !ProductPrefs.Enabled(photoshop),
                   "clean first boot: per-product defaults are the adapters' own", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas &&
@@ -3153,6 +3225,7 @@ internal static class SelfTest
                 "mode=warm\n" +
                 "enabled=0\n" +
                 "previews=0\n" +
+                "navigator=1\n" +
                 "target.indesign=0\n" +
                 "target.photoshop=1\n" +
                 "region.indesign=window\n" +
@@ -3162,7 +3235,7 @@ internal static class SelfTest
                   "35 -> " + Config.Int("strength", 55, 0, 90));
             Check(Config.Str("mode", "neutral") == "warm", "restart: mode is the last chosen value", null);
             Check(Config.Bool("enabled", true) == false, "restart: the off state is remembered", null);
-            Check(!ProductPrefs.DimPreviews, "restart: so are previews that are left alone", null);
+            Check(!ProductPrefs.DimPreviews && ProductPrefs.DimNavigator, "restart: so is what else is dimmed", null);
             Check(!ProductPrefs.Enabled(indesign) && ProductPrefs.Enabled(photoshop),
                   "restart: per-product choices survive, including turning a default around", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Window &&
@@ -3566,9 +3639,14 @@ internal static class SelfTest
             lines.Add(TrayState.TargetsItem(sel, sel == 0 ? 0 : 1));
         foreach (string products in new[] { "", "Photoshop", "InDesign, Photoshop" })
         {
-            lines.Add(TrayState.PreviewsItem(products, true));
-            lines.Add(TrayState.PreviewsItem(products, false));
+            foreach (string what in new[] { TrayState.PreviewsInDialogs, TrayState.NavigatorPanel })
+            {
+                lines.Add(TrayState.ViewItem(what, products, true));
+                lines.Add(TrayState.ViewItem(what, products, false));
+            }
         }
+        foreach (bool one in new[] { false, true })
+            foreach (bool other in new[] { false, true }) lines.Add(TrayState.AlsoDimItem(one, other));
         lines.Add(TrayState.PreviewsAreNew);
 
         // Product rows, built the way the menu and the notification build them,
@@ -3638,10 +3716,14 @@ internal static class SelfTest
               TrayState.ScheduleItem(false, "20:00 – 07:00") == "Schedule (off)",
               "the Schedule item carries the state, so the submenu does not have to",
               TrayState.ScheduleItem(false, "20:00 – 07:00"));
-        Check(TrayState.PreviewsItem("Photoshop", true) == "Dim previews in dialogs (Photoshop)",
-              "the item for the previews names the products it works in", TrayState.PreviewsItem("Photoshop", true));
-        Check(TrayState.PreviewsItem("Photoshop", false) == "Dim previews in dialogs (needs Photoshop under Targets)",
-              "and says what it takes while its tick has no effect", TrayState.PreviewsItem("Photoshop", false));
+        Check(TrayState.AlsoDimItem(false, false) == "Also dim (nothing)" && TrayState.AlsoDimItem(true, false) == "Also dim (previews)" &&
+              TrayState.AlsoDimItem(false, true) == "Also dim (Navigator)" && TrayState.AlsoDimItem(true, true) == "Also dim (previews, Navigator)",
+              "the item for everything besides the documents says what is ticked under it", TrayState.AlsoDimItem(true, true));
+        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", true) == "Previews in dialogs (Photoshop)" &&
+              TrayState.ViewItem(TrayState.NavigatorPanel, "Photoshop", true) == "Navigator panel (Photoshop)",
+              "each of them names the products it works in", TrayState.ViewItem(TrayState.NavigatorPanel, "Photoshop", true));
+        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false) == "Previews in dialogs (needs Photoshop under Targets)",
+              "and says what it takes while its tick has no effect", TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false));
         Check(TrayState.PreviewsAreNew.Contains("previews in dialogs"),
               "and the first notification after an update calls them the same", TrayState.PreviewsAreNew);
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
