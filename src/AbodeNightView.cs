@@ -76,11 +76,19 @@ internal sealed class TintOverlay : Form
     private const int WS_EX_LAYERED = 0x00080000, WS_EX_TRANSPARENT = 0x00000020,
                       WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x00000080,
                       WS_EX_APPWINDOW = 0x00040000;
-    private const int WM_NCHITTEST = 0x0084, WM_MOUSEACTIVATE = 0x0021;
+    private const int WM_NCHITTEST = 0x0084, WM_MOUSEACTIVATE = 0x0021, WM_WINDOWPOSCHANGED = 0x0047;
     private const int HTTRANSPARENT = -1, MA_NOACTIVATE = 3;
 
     private Color _tint = Color.Black;
     private int _strength;
+
+    /// <summary>Called when somebody else has given this window another place in the
+    /// z-order. Windows does, with everything an application owns, when that is
+    /// activated.</summary>
+    public Action Reordered;
+
+    /// <summary>True while this program does so itself.</summary>
+    public bool Placing;
 
     public TintOverlay()
     {
@@ -141,6 +149,9 @@ internal sealed class TintOverlay : Form
         if (m.Msg == WM_NCHITTEST) { m.Result = (IntPtr)HTTRANSPARENT; return; }
         if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
         base.WndProc(ref m);
+
+        if (m.Msg == WM_WINDOWPOSCHANGED && !Placing && Reordered != null &&
+            (((Native.WINDOWPOS)m.GetLParam(typeof(Native.WINDOWPOS))).Flags & Native.SWP_NOZORDER) == 0) Reordered();
     }
 
     public void ApplyLook(Color tint, int strengthPercent)
@@ -194,9 +205,10 @@ internal sealed class OverlaySlot
     public bool InUse;
 
     /// <summary>
-    /// Set when the application was just activated: re-seat the overlay directly
-    /// above its frame once, rather than merely checking that it is somewhere
-    /// above it. See AbodeNvContext.Place for why this is done on activation only.
+    /// Set when the application was just activated, or Windows has moved the overlay
+    /// in the z-order: re-seat it directly above its frame once, rather than merely
+    /// checking that it is somewhere above it. See AbodeNvContext.Place for why this
+    /// is not done all the time.
     /// </summary>
     public bool ReseatZ;
 
@@ -724,7 +736,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // of that group, above the application's own floating panels and
                 // toolbars. Left alone, those get dimmed for as long as the
                 // application stays active. Re-seat once, here, where it costs one
-                // SetWindowPos per activation and nothing at all while editing.
+                // SetWindowPos per activation and nothing at all while editing. This
+                // can still come too early: see Reordered.
                 foreach (var s2 in _slots) s2.ReseatZ = true;
                 Sync(false);
                 return;
@@ -968,9 +981,29 @@ internal sealed class AbodeNvContext : ApplicationContext
         bool captureOk;
         var made = new OverlaySlot(TintColor(), _strength, _visibleInCaptures, out captureOk);
         if (!captureOk && !_visibleInCaptures) _captureAffinityFailed = true;
+        made.Window.Reordered = delegate { Reordered(made); };
         _slots.Add(made);
         return made;
     }
+
+    /// <summary>
+    /// Windows has given an overlay another place in the z-order, as it does when it
+    /// raises everything an application owns: on top of the application's panels, and
+    /// of a dialog that has just opened, which would be dark then. The event about the
+    /// activation can come before that is done, and what was put right there is undone
+    /// half a millisecond later. The window itself is told when it has happened.
+    /// </summary>
+    private void Reordered(OverlaySlot slot)
+    {
+        slot.ReseatZ = true;
+        if (_seating) return;
+        _seating = true;
+        // Not right here: the application waits until this has returned.
+        _here.Post(delegate { _seating = false; if (!_leaving) Sync(false); }, null);
+    }
+
+    private bool _seating, _leaving;
+    private readonly System.Threading.SynchronizationContext _here = new WindowsFormsSynchronizationContext();
 
     private void Assign(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> viewports)
     {
@@ -1058,9 +1091,10 @@ internal sealed class AbodeNvContext : ApplicationContext
             // legitimately between them -- menus, dialogs, floating panels -- stays
             // above it.
             //
-            // Three separate conditions, and they are not the same question:
+            // Four separate conditions, and they are not the same question:
             //   - not above the owner at all      -> the burial defect
             //   - a FOREIGN window in between     -> we are dimming somebody else
+            //   - a dialog we follow in between   -> we are dimming a dialog
             //   - just activated                  -> re-seat below the owner's own
             //                                        floating panels, once
             // What is deliberately NOT here is "not adjacent to the owner", checked
@@ -1073,6 +1107,13 @@ internal sealed class AbodeNvContext : ApplicationContext
             zNeedsWork = !IsAbove(slot.Hwnd, ft.Frame)
                          || Sandwiched(slot.Hwnd, ft.Frame, ft.Pid)
                          || reseat;
+        }
+        else if (!Native.IsWindow(ft.Frame))
+        {
+            // It has closed since this sync began. Going on would put the overlay on
+            // top of everything, without an owner, until the next event or tick.
+            slot.Release();
+            return;
         }
         else if (_wantZmode == "topmost")
         {
@@ -1096,8 +1137,10 @@ internal sealed class AbodeNvContext : ApplicationContext
             if (!visible) flags |= Native.SWP_SHOWWINDOW;   // only when it truly is hidden
             if (!zNeedsWork) flags |= Native.SWP_NOZORDER;
 
+            slot.Window.Placing = true;
             Native.SetWindowPos(slot.Hwnd, zNeedsWork ? after : IntPtr.Zero,
                 r.Left, r.Top, r.W, r.H, flags);
+            slot.Window.Placing = false;
 
             slot.LastRect = r; slot.Shown = true;
         }
@@ -1107,8 +1150,16 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// Make the overlay an OWNED window of the application frame, and say whether
     /// it is one. Windows then keeps it above its owner and raises the pair
     /// together, so activating the application cannot produce even the one-frame
-    /// gap that chasing the z-order leaves behind. Ownership is not parenting: it
-    /// sets the owner of a top-level window and does not attach input queues.
+    /// gap that chasing the z-order leaves behind.
+    ///
+    /// It also does something nobody asked for: across processes, the link merges the
+    /// input queue of this thread with that of the application, and through this
+    /// thread, with those of all applications that have an overlay. While one of them
+    /// was busy, a click into another one arrived only when that one answered, and as
+    /// soon as a window of this program was opened, such as the tray menu, this thread
+    /// waited as well. A dialog that closed meanwhile left its overlay behind, a dark
+    /// rectangle on the bare page, until the busy application answered. The link does
+    /// not need the merged queues, so they are taken apart again at once.
     ///
     /// Ask the window, not the bookkeeping field. Window handles are recycled, so
     /// a stale OwnedTo can match a BRAND NEW frame that Windows happened to hand a
@@ -1143,6 +1194,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         }
         slot.OwnedTo = ft.Frame;
         ft.LinkRefusedAt = null;
+        uint pid;
+        Native.AttachThreadInput(Native.GetCurrentThreadId(), Native.GetWindowThreadProcessId(ft.Frame, out pid), false);
 
         // Take ownership and then SIT DOWN: place the overlay directly above the
         // frame, below everything else the application owns.
@@ -1177,12 +1230,15 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// flyouts, in-canvas editors -- constantly appear between the two, and
     /// correcting for each of them is a visible flash on every click. Windows
     /// belonging to the owner, and our own overlays, are therefore ignored here;
-    /// only a foreign window is a fault.
+    /// only a foreign window is a fault, and a dialog that is followed. There are few
+    /// of those, and they stay for a while. Windows leaves one under the overlay on the
+    /// page when its application is not in front, and tells nobody, because it is the
+    /// dialog that has been moved.
     ///
     /// Cost: normally one GetWindow step, because the overlay normally IS adjacent
     /// to its owner.
     /// </summary>
-    private static bool Sandwiched(IntPtr overlay, IntPtr frame, uint framePid)
+    private bool Sandwiched(IntPtr overlay, IntPtr frame, uint framePid)
     {
         if (_selfPid == 0)
             _selfPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
@@ -1197,7 +1253,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             if (Native.IsCloaked(h)) continue;             // in the z-order, not on the screen
             if (Native.RectOf(h).IsEmpty) continue;
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
-            if (pid == framePid || pid == _selfPid) continue;
+            if (pid == _selfPid || pid == framePid && !_previews.IsOpen(h)) continue;
             return true;
         }
         return false;   // owner not found below us; IsAbove already covers that case
@@ -2108,6 +2164,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     private void Quit()
     {
+        _leaving = true;
         // A strength shortcut pressed just before exiting has not been written yet.
         _save.Flush();
         _save.Dispose();

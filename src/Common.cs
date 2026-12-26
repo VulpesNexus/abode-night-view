@@ -50,6 +50,10 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
 
+    /// <summary>What WM_WINDOWPOSCHANGED points to.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPOS { public IntPtr Hwnd, After; public int X, Y, W, H; public uint Flags; }
+
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     public delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd,
                                       int idObject, int idChild, uint thread, uint time);
@@ -86,6 +90,11 @@ internal static class Native
     [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod,
         WinEventProc cb, uint pid, uint thread, uint flags);
     [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+
+    /// <summary>Only ever called to take two input queues apart again. See
+    /// AbodeNvContext.TakeLink.</summary>
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint thread, uint to, bool attach);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     public static extern IntPtr SetWindowLongPtr(IntPtr h, int index, IntPtr value);

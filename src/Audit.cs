@@ -30,7 +30,8 @@
 //                 dialogs undimmed.
 //    input        the overlay must never be what WindowFromPoint returns.
 //    steadiness   a click, a refused owner link, a second window, and a view that
-//                 is gone for a moment must not uncover the page.
+//                 is gone for a moment must not uncover the page, and the overlay
+//                 on it must not stay above the application's own windows.
 //    previews     the preview in a dialog is covered, stays so, and is uncovered
 //                 the moment the dialog is gone (AuditPreviews.cs).
 //
@@ -1010,6 +1011,38 @@ internal static partial class Audit
             Check(bare == 0, "raising the application, as a click does, leaves the page covered",
                   "bare after " + bare + " of 20");
 
+            // --- on top of a panel -----------------------------------------
+            //     Where Windows puts the overlay when it raises everything the
+            //     application owns. It can do so after the event about that has been
+            //     handled, so the program must not depend on the event.
+            //
+            //     First under the panel, where it belongs: a panel that is opened in the
+            //     background does not get on top of anything by itself.
+            const uint order = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER;
+            Native.RECT c = a.CanvasRect(0);
+            IntPtr panel = a.ShowOwnedPopup(new Rectangle(c.Left + 60, c.Top + 60, 300, 200));
+            Pump(300);
+            // The overlay can be back before anybody has seen it up there, so another
+            // panel shows that these two calls do put a window on top.
+            IntPtr another = a.ShowOwnedPopup(new Rectangle(c.Left + 400, c.Top + 60, 100, 100));
+            Pump(300);
+            Native.SetWindowPos(another, panel, 0, 0, 0, 0, order);
+            bool under = IsAbove(panel, another);
+            Native.SetWindowPos(another, Native.GetWindow(panel, Native.GW_HWNDPREV), 0, 0, 0, 0, order);
+            Check(under && IsAbove(another, panel), "precondition: a window can be put under a panel and on top of it", null);
+            double most = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                Native.SetWindowPos(ov, panel, 0, 0, 0, 0, order);
+                Pump(50);
+                Native.SetWindowPos(ov, Native.GetWindow(panel, Native.GW_HWNDPREV), 0, 0, 0, 0, order);
+                most = Math.Max(most, HowLongAbove(ov, panel));
+            }
+            Check(most <= 60 && IsAbove(ov, a.Frame), "the overlay, put on top of a panel, goes back under it by itself",
+                  "within " + most.ToString("0", CultureInfo.InvariantCulture) + " ms each time");
+            a.ClosePopups();
+            Pump(200);
+
             // --- a refused owner link --------------------------------------
             //     The overlay goes back to the pool, which holds only this one, and
             //     is made the owner of the frame. It is then the one the frame gets
@@ -1085,6 +1118,13 @@ internal static partial class Audit
             if (a != null) a.Dispose();
         }
         StopNv();
+    }
+
+    static double HowLongAbove(IntPtr overlay, IntPtr window)
+    {
+        var sw = Stopwatch.StartNew();
+        while (IsAbove(overlay, window) && sw.ElapsedMilliseconds < 1000) Pump(1);
+        return sw.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Raise the frame twenty times and count how often that put it over
