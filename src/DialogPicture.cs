@@ -15,13 +15,15 @@
 //
 //    * the client area of ONE window, whose handle it is given: a dialog of a
 //      product that is ticked under Targets, while it is open, and only with the
-//      previews switched on (PreviewWatch.cs decides that);
-//    * from that window's own picture, not from the screen. What lies over the
-//      dialog is never in it. What lies under it could be, for a moment: Windows
-//      fills a window with that when its picture is touched before it has been
-//      painted. So a new dialog is not looked at until its application has painted
-//      it (PreviewWatch.IsToBePainted), and should its controls not be in the
-//      picture then, nothing is searched for in it (PreviewFinder.Find).
+//      previews switched on (AbodeNightView.cs decides that, in DialogOf and in
+//      Rediscover);
+//    * from that window's own picture, not from the screen. What the application has
+//      painted is in there, and nothing that lies over it or under it. But what it has
+//      yet to paint is a copy of what the screen shows in its place, whosever windows
+//      those are. So a dialog that has appeared, or has another size than before, is
+//      not looked at until its application has painted it, however long that takes
+//      (PreviewWatch.IsToBePainted), and should the controls of a new one not be in
+//      the picture then, nothing is searched for in it (PreviewFinder.Find).
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
 //  and then it is overwritten with zeros. It is not kept, not written to a file,
@@ -73,6 +75,10 @@ internal static class DialogPicture
     /// <returns>Null, or why it could not be read.</returns>
     public static string Read(IntPtr dialog, uint process, int w, int h, int[] px)
     {
+        // The thread that owns the overlays must not wait for this: the application
+        // would wait for that thread. It is the one with a message loop.
+        if (System.Windows.Forms.Application.MessageLoop) return "asked for on the wrong thread";
+
         // Asked for no window at all, GetDC hands out the whole screen.
         if (dialog == IntPtr.Zero) return "no window";
         uint now;
@@ -106,6 +112,10 @@ internal static class DialogPicture
             }
             if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
             if (to != IntPtr.Zero) DeleteDC(to);
+            // Refused when the dialog has closed in between, and nothing else frees it
+            // then: it comes back when this thread ends, and the pool ends its threads
+            // once there has been nothing to look at for a while. One handle each time,
+            // of 10,000 that a process may have.
             ReleaseDC(dialog, from);
         }
     }

@@ -181,7 +181,7 @@ internal static class Native
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const uint WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000;
     public const uint GA_ROOT = 2;
-    public const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3, GW_OWNER = 4, GW_CHILD = 5;
+    public const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3, GW_OWNER = 4;
     public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004,
                       SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040, SWP_HIDEWINDOW = 0x0080,
                       SWP_NOOWNERZORDER = 0x0200, SWP_NOSENDCHANGING = 0x0400;

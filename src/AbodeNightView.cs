@@ -346,6 +346,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     private uint _pinnedPid;
     private bool _captureAffinityFailed;
     private readonly PreviewWatch _previews;
+    private readonly bool _previewsAreNew;
 
     /// <summary>How many document views are covered. What the tray and the
     /// notification count, so without the previews in dialogs, which come and go
@@ -387,6 +388,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         Config.Load();
         LoadConfig();
+        // Settings from a version that looked at nothing an application had drawn. Whoever
+        // had Photoshop ticked then is told that this one does.
+        _previewsAreNew = _dimPreviews && !Config.Has(ProductPrefs.PreviewsKey) &&
+                          _adapters.Exists(t => t.DialogClass != null && ProductOn(t));
 
         // Materialize the settings file on first run, and immediately after any
         // migration, so the migration is not re-done on every launch and so the
@@ -397,8 +402,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         // DroppedHotkeys is in that list for the same reason MigratedFrom is: if
         // the withdrawal is not written down, it happens again on the next
         // launch and the user is told about it again, every time, for as long as
-        // they never change a setting.
-        if (Config.MigratedFrom != null || Config.DroppedHotkeys > 0 ||
+        // they never change a setting. And so are previews that are new.
+        if (Config.MigratedFrom != null || Config.DroppedHotkeys > 0 || _previewsAreNew ||
             !File.Exists(Config.Path)) SaveConfig();
 
         // Then the per-user copy, which a later version started from another
@@ -1553,19 +1558,19 @@ internal sealed class AbodeNvContext : ApplicationContext
         return TrayState.TargetsItem(on, running);
     }
 
-    /// <summary>The item names the products it works in, as they are called under
+    /// <summary>The products whose dialogs are looked into, as they are called under
     /// Targets.</summary>
-    private string PreviewsText()
+    private string DialogProducts(string between)
     {
         var names = new List<string>();
-        bool selected = false;
-        foreach (var t in Alphabetical())
-        {
-            if (t.DialogClass == null) continue;
-            names.Add(t.ShortName);
-            selected |= ProductOn(t);
-        }
-        return TrayState.PreviewsItem(string.Join(", ", names.ToArray()), selected);
+        foreach (var t in Alphabetical()) if (t.DialogClass != null && !names.Contains(t.ShortName)) names.Add(t.ShortName);
+        return string.Join(between, names.ToArray());
+    }
+
+    private string PreviewsText()
+    {
+        bool selected = _adapters.Exists(t => t.DialogClass != null && ProductOn(t));
+        return TrayState.PreviewsItem(DialogProducts(selected ? ", " : " or "), selected);
     }
 
     private void BuildTargetsMenu()
@@ -1903,6 +1908,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 s.OwnedTo.ToInt64(), s.Alive ? Native.RectOf(s.Hwnd).ToString() : "(dead)"));
 
         sb.Append(_previews.Describe(_dimPreviews));
+        if (_dimPreviews)
+            foreach (string line in TargetRegistry.NotDialogs(ActiveAdapters())) sb.AppendLine("      " + line);
 
         sb.AppendLine("    hotkeys");
         sb.Append(_hotkeys.Summary());
@@ -2022,6 +2029,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 msg.Append("\nSettings imported from " + Config.MigratedFrom);
             if (Config.SeededFrom != null)
                 msg.Append("\nSettings carried over from your previous copy");
+            if (_previewsAreNew && _dimPreviews)
+                msg.Append("\n" + TrayState.PreviewsAreNew(DialogProducts(" and ")));
             if (Config.LoadFailed)
                 msg.Append("\nSettings could not be read, so changes will not be saved until a restart");
         }
@@ -2050,8 +2059,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 else if (a.StartsWith("--mode=")) _mode = a.Substring(7).ToLowerInvariant();
                 else if (a.StartsWith("--zmode=")) _wantZmode = a.Substring(8).ToLowerInvariant();
                 else if (a.StartsWith("--capture=")) _visibleInCaptures = a.Substring(10) != "exclude";
-                else if (a == "--previews=on") _dimPreviews = true;
-                else if (a == "--previews=off") _dimPreviews = false;
+                else if (a.StartsWith("--previews=")) _dimPreviews = Config.Switch(a.Substring(11)) == true;
                 else if (a.StartsWith("--schedule="))
                 {
                     // A malformed range keeps the stored schedule rather than
@@ -2601,7 +2609,7 @@ Products:  indesign, illustrator, incopy, photoshop, acrobat
 
 Diagnostics:
   AbodeNightView.exe --version
-  AbodeNightView.exe --diagnostics       write and open AbodeNightView-diagnostics.txt
+  AbodeNightView.exe --diagnostics       write AbodeNightView-diagnostics.txt
   AbodeNightView.exe --probe             why did this Adobe version not attach?
   AbodeNightView.exe --probe=photoshop   one product only
   AbodeNightView.exe --verify            photometric and structural self-test

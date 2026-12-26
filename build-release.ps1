@@ -318,11 +318,15 @@ foreach ($needed in 'Dim previews in dialogs', '--previews=off', 'no dialog is l
     if (-not $text.Contains($needed)) { throw "expected string missing from the binary: '$needed'" }
 }
 
-# Two promises that nothing would notice being broken, so they are looked for in
-# the source: the program sends no message to anybody's window, and only two files
-# look at pixels. DialogPicture.cs copies the picture of one dialog, and
-# Verify_Overlay.cs photographs the screen when it is asked to by --verify,
-# --baseline, or --shot.
+# Promises that nobody would notice being broken, so they are looked for in the
+# source. The program sends no message to anybody's window. Only two files look at
+# pixels: DialogPicture.cs copies the picture of one dialog, and Verify_Overlay.cs
+# photographs the screen when it is asked to by --verify, --baseline, or --shot.
+# What has been copied is overwritten in both places it was in, and of the three
+# files that handle it, none writes anything anywhere or reads a title.
+#
+# A function can be imported under another name, as LoadImage is, so its own name
+# counts in quotation marks as well.
 $devOnly = 'Audit.cs', 'AuditPreviews.cs', 'Harness.cs', 'MadeUpDialogs.cs', 'SelfTest.cs',
            'TestTarget.cs', 'ProtoA_HwndInspector.cs', 'Transfer_Curve.cs', 'VerifyMain.cs'
 $shipped = Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' |
@@ -334,12 +338,30 @@ if ($senders) {
     throw ("the shipped source sends a message to a window: " +
            (($senders | ForEach-Object { "{0}:{1}" -f $_.Filename, $_.LineNumber }) -join ', '))
 }
-$readers = @($code | Where-Object { $_.Line -cmatch '\b(GetDC|GetWindowDC|GetDCEx|BitBlt|StretchBlt|CopyFromScreen)\s*\(' } |
+$looks = '(GetDC|GetDCEx|GetWindowDC|CreateDC|CreateIC|BitBlt|StretchBlt|MaskBlt|PlgBlt|GetPixel|GetDIBits|' +
+         'CopyFromScreen|FromHwnd|FromHdc|DrawToBitmap)[AW]?'
+$readers = @($code | Where-Object { $_.Line -cmatch "\b$looks\s*\(" -or $_.Line -cmatch "`"$looks`"" } |
              ForEach-Object { $_.Filename } | Sort-Object -Unique)
 if (($readers -join ' ') -ne 'DialogPicture.cs Verify_Overlay.cs') {
     throw "pixels are looked at outside DialogPicture.cs and Verify_Overlay.cs: $($readers -join ', ')"
 }
-Write-Host "  only DialogPicture.cs looks at a dialog, and no message is sent" -ForegroundColor DarkGray
+$picture = [IO.File]::ReadAllText((Join-Path $root 'src\DialogPicture.cs'))
+$watch = [IO.File]::ReadAllText((Join-Path $root 'src\PreviewWatch.cs'))
+if ($picture -cnotmatch '= GetDC\(dialog\);' -or $picture -cmatch 'GetDC\((?!dialog\)|IntPtr h\))') {
+    throw "DialogPicture.cs reads something else than the dialog it is given"
+}
+if ($picture -cnotmatch 'BitBlt\(to, 0, 0, w, h, IntPtr\.Zero, 0, 0, BLACKNESS\);' -or
+    $watch -cnotmatch 'finally \{ Array\.Clear\(px, 0, w \* height\); \}') {
+    throw "the picture of a dialog is not overwritten after the search"
+}
+$leaks = $code | Where-Object {
+    'DialogPicture.cs', 'PreviewWatch.cs', 'Previews.cs' -contains $_.Filename -and
+    $_.Line -cmatch '\b(File|\w*Stream|\w*Writer|MemoryMapped\w*|Bitmap|Clipboard|\w*Socket|Web\w*|Tcp\w*|Http\w*|TitleOf|GetWindowText\w*)\b' }
+if ($leaks) {
+    throw ("what has to do with the picture of a dialog can write or send something, or reads a title: " +
+           (($leaks | ForEach-Object { "{0}:{1}" -f $_.Filename, $_.LineNumber }) -join ', '))
+}
+Write-Host "  only DialogPicture.cs looks at a dialog, nothing of it is kept, and no message is sent" -ForegroundColor DarkGray
 
 # 4c. License and provenance.
 #

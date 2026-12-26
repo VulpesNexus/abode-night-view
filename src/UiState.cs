@@ -270,11 +270,20 @@ internal static class TrayState
     /// The item that switches the dimming of previews on and off: "Dim previews in
     /// dialogs (Photoshop)". The parenthesis names the products it works in, because
     /// a bare promise would be broken in the dialogs of every other one. If none of
-    /// them is selected, the tick has no effect, and the item says why.
+    /// them is selected, the tick has no effect yet, and the item says what it takes
+    /// and where that is.
     /// </summary>
     public static string PreviewsItem(string products, bool selected)
     {
-        return Labeled("Dim previews in dialogs", products, selected ? null : "not selected");
+        return Labeled("Dim previews in dialogs", selected || string.IsNullOrEmpty(products) ? products
+                                                           : "needs " + products + " under Targets");
+    }
+
+    /// <summary>The line of the first notification after an update, for somebody whose
+    /// settings are from a version without the previews.</summary>
+    public static string PreviewsAreNew(string products)
+    {
+        return "New: previews in the dialogs of " + products + " are dimmed as well. The tray menu switches that off";
     }
 
     public static string TargetsItem(int selected, int running)

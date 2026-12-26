@@ -10,12 +10,17 @@
 // ============================================================================
 //  Abode Night View - Audit: the previews in dialogs
 // ----------------------------------------------------------------------------
-//  The shipping program against dialogs that this process owns: window classes,
-//  styles, and controls as recorded in Photoshop, and a preview that is painted
-//  into the view (StandInDialog in Harness.cs). What the finder makes of a picture
-//  is for the self-test. Here it is about real windows: is the overlay on the
-//  preview to the pixel, does it stay there through clicks, moves, and changes of
-//  the picture, and above all, is it gone when the dialog is?
+//  The shipping program against dialogs that this process owns, with the window
+//  classes and the styles of Photoshop's, and a preview that is painted into the
+//  view (StandInDialog in Harness.cs). The sizes and the controls of Image Size, of
+//  the blur, and of Layer Style are as recorded; those of the Color Picker and of
+//  Curves are made up (MadeUpDialogs.cs). What the finder makes of a picture is for
+//  the self-test. Here it is about real windows: is the overlay on the preview to
+//  the pixel, does it stay there through clicks, moves, and changes of the picture,
+//  and above all, is it gone when the dialog is?
+//
+//  And about what is promised: the picture is looked at only while it may be, and
+//  nothing of it is left in the memory of the program afterward.
 //
 //  This part looks at the screen, moves the pointer, clicks, and presses keys, so
 //  it needs a desktop of its own, such as a virtual machine's. --windows-only
@@ -38,6 +43,15 @@ internal static partial class Audit
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+    [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr at, out MemoryRegion region, IntPtr size);
+    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr process, IntPtr at, byte[] to, IntPtr size, out IntPtr read);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryRegion
+    { public IntPtr Base, Allocation; public uint AllocationProtect, Partition; public IntPtr Size; public uint State, Protect, Type, Unused; }
 
     const string PreviewHarness = "--products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
                                   ":photoshop --region=canvas --zmode=owned --strength=";
@@ -50,8 +64,10 @@ internal static partial class Audit
 
         StopNv();
         Pump(200);
-        // A shortcut to switch it off by hand, as somebody would.
-        File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
+        // Settings of a version that knew no previews, with Photoshop ticked, and a
+        // shortcut to switch it off by hand, as somebody would.
+        string ini = Path.Combine(_sandbox, "AbodeNightView.ini");
+        File.WriteAllText(ini, "schema=3\r\ntarget.photoshop=1\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
 
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
         {
@@ -62,8 +78,12 @@ internal static partial class Audit
             bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
             Check(ready, "precondition: the page is covered", OverlayCount());
             if (!ready) return;
+            Check(Saved("previews=1"),
+                  "after an update, the previews are written down at the first start, so that they are announced only once", null);
             IntPtr page = OverlayOver(app.CanvasRect(0));
-            SetForegroundWindow(app.Frame);
+            // Bring it to the front as a person would. Windows leaves the dialog of an
+            // application in the background under whatever is there already.
+            Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
             Pump(1500);                              // its notification comes and goes elsewhere
 
             Native.RECT where = MadeUpDialog.Rect(180, 150, 700, 480);
@@ -71,8 +91,10 @@ internal static partial class Audit
             Covering(app, page);
             Leaving(app, where, bare);
             NotDrawnYet(app);
+            BusyPrograms(app);
             OtherDialogs(app);
             LiveReport(app);
+            NothingKept(app);
         }
         Pump(500);
         Check(Overlays().Count == 0, "with everything closed, no overlay is left", OverlayCount());
@@ -91,16 +113,18 @@ internal static partial class Audit
             d.Shows(Picture.Manga(d.Preview.W, d.Preview.H));
             var pageSeen = new Watcher(() => Native.IsWindowVisible(page) && Native.RectOf(page).Same(canvas) &&
                                              IsAbove(page, app.Frame));
+            var under = new Watcher(() => !IsAbove(page, d.Handle));
             d.Show();
-            double ms = Until(() => On(d) != IntPtr.Zero, 5000, pageSeen);
+            double ms = Until(() => On(d) != IntPtr.Zero, 5000, pageSeen, under);
             IntPtr ov = On(d);
             Check(ov != IntPtr.Zero, "a preview in a dialog is covered exactly", ov == IntPtr.Zero
                   ? "want " + d.Preview + ", have " + AllRects() : d.Preview + " after " + Ms(ms));
             if (ov == IntPtr.Zero) return;
             Check(Native.GetWindow(ov, Native.GW_OWNER) == d.Handle && IsAbove(ov, d.Handle),
                   "its overlay belongs to the dialog and is above it", null);
-            Pump(700, pageSeen);                     // Windows fades a new dialog in
+            Pump(700, pageSeen, under);              // Windows fades a new dialog in
             Check(pageSeen.Missed == 0, "and is not the one that was on the page", pageSeen.ToString());
+            Check(under.Missed <= 5, "which stays under the dialog and does not dim it", under.ToString());
 
             int inside, outside;
             Compare(d, out inside, out outside);
@@ -181,22 +205,38 @@ internal static partial class Audit
             Pump(1500, on, pageSeen);
             Check(on.Missed == 0, "and so does any other picture in its place", on.ToString());
             Check(pageSeen.Missed == 0, "all the while, the overlay on the page is not disturbed", pageSeen.ToString());
+
+            // Under that one, as with an application in the background. It is the dialog
+            // that has been moved, so the overlay is not told.
+            Native.SetWindowPos(d.Handle, page, 0, 0, 0, 0,
+                                Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+            bool beneath = IsAbove(page, d.Handle);
+            ms = HowLongAbove(page, d.Handle);
+            Check(beneath && ms <= 400 && On(d) == ov, "a dialog that has got under it is above it again soon",
+                  beneath ? "after " + Ms(ms) : "it could not be put there");
             Say("    it costs " + Cost(6000) + " % of one processor core while this dialog is open");
         }
         Pump(400);
         Say("    and " + Cost(6000) + " % with the page alone");
     }
 
-    /// <summary>What the program under test uses, in percent of one core.</summary>
+    /// <summary>What the program under test uses, in percent of one core. In cycles of
+    /// the processor: the time that Windows counts for a process moves in steps of
+    /// 15.6 ms and misses most of what a timer starts.</summary>
     static string Cost(int ms)
     {
-        _nv.Refresh();
-        double before = _nv.TotalProcessorTime.TotalMilliseconds;
+        ulong from, to, before, after;
         var sw = Stopwatch.StartNew();
+        QueryThreadCycleTime(GetCurrentThread(), out from);
+        while (sw.ElapsedMilliseconds < 100) { }                       // how many cycles a millisecond has
+        QueryThreadCycleTime(GetCurrentThread(), out to);
+        double perMs = (to - from) / sw.Elapsed.TotalMilliseconds;
+
+        QueryProcessCycleTime(_nv.Handle, out before);
+        sw.Restart();
         System.Threading.Thread.Sleep(ms);
-        _nv.Refresh();
-        return ((_nv.TotalProcessorTime.TotalMilliseconds - before) * 100 / sw.Elapsed.TotalMilliseconds)
-               .ToString("0.0", CultureInfo.InvariantCulture);
+        QueryProcessCycleTime(_nv.Handle, out after);
+        return ((after - before) * 100 / perMs / sw.Elapsed.TotalMilliseconds).ToString("0.00", CultureInfo.InvariantCulture);
     }
 
     // ------------------------------------------------- and gone with the dialog
@@ -266,7 +306,9 @@ internal static partial class Audit
             t = Until(() => On(d) != IntPtr.Zero, 3000);
             Check(t >= 0, "and covered again when that comes back", t < 0 ? AllRects() : Ms(t));
 
-            // Another page of the dialog: controls where the preview was.
+            // Another page of the dialog: controls where the preview was. By now, it is
+            // looked at only every second and a half.
+            Pump(DialogCovers.NewForMs + 800);
             r = d.Preview;
             d.PutControlsOnPreview();
             t = Until(() => On(r) == IntPtr.Zero, 3000);
@@ -347,19 +389,60 @@ internal static partial class Audit
             Check(none.Missed == 0, "for as long as it hangs", none.ToString());
             t = Until(() => OwnedBy(dialog) != IntPtr.Zero, 4000);
             Check(t >= 0, "and covered again once it answers", t < 0 ? "never" : Ms(sw.Elapsed.TotalMilliseconds) + " after it hung");
+            r = Native.RectOf(OwnedBy(dialog));
+            Pump(300);
+            PostMessageW(dialog, HarnessNative.WM_HANG, new IntPtr(7500), IntPtr.Zero);
+            sw.Restart();
+            Pump(500);
+            ClickTrayIcon();
+            Until(() => On(r) == IntPtr.Zero, 8000);
+            Check(sw.ElapsedMilliseconds <= 6000, "a program that hangs has its preview uncovered with the tray menu open, too",
+                  sw.ElapsedMilliseconds <= 6000 ? Ms(sw.ElapsedMilliseconds) : "not within 8 s");
+            CloseTrayMenu();
             other.Kill();
             other.WaitForExit(3000);
             Pump(600);
 
             // One that is busy with something else before it paints its dialog. Until
-            // then, the dialog is blank, unless somebody touches its picture.
+            // then, the dialog is blank, unless somebody touches its picture. Windows
+            // fills it with a copy of the screen in that case, and with that, a part of
+            // a window that lies over it.
             other = Elsewhere(out dialog, true);
-            Pump(700);
             Native.RECT c = Native.ClientRectOnScreen(dialog);
+            using (Form over = RedWindow(c.Left + 40, c.Top + 60, 120, 90))
+            {
+                over.Show();
+                Pump(2800);
+            }
+            Pump(250);
             var seen = new Dictionary<int, bool>();
             if (!c.IsEmpty) using (Bitmap b = Photo(c)) foreach (int px in Pixels(b)) seen[px] = true;
-            Check(seen.Count == 1, "a dialog that has yet to be painted is not touched", "on the screen, " +
-                  Wording.Count(seen.Count, "color", "colors"));
+            Check(seen.Count == 1, "a dialog that has yet to be painted is not touched, however long that takes", "after 3 s, " +
+                  Wording.Count(seen.Count, "color", "colors") + " on the screen");
+            t = Until(() => OwnedBy(dialog) != IntPtr.Zero, 5000);
+            Check(t >= 0, "and is covered once it has been", t < 0 ? "never" : Ms(t) + " after that look");
+
+            // The same with the new part of a dialog that has become wider.
+            const int wider = 170;
+            r = Native.RectOf(OwnedBy(dialog));
+            c = Native.ClientRectOnScreen(dialog);
+            using (Form over = RedWindow(c.Right + 10, c.Top + 10, wider - 40, 120))
+            {
+                over.Show();
+                Pump(300);
+                PostMessageW(dialog, HarnessNative.WM_GROW, new IntPtr(wider), new IntPtr(2500));
+                Until(() => Native.ClientRectOnScreen(dialog).W > c.W, 1000);
+                Pump(900);
+            }
+            Pump(250);
+            int red = 0;
+            using (Bitmap b = Photo(new Native.RECT { Left = c.Right, Top = c.Top, Right = c.Right + wider, Bottom = c.Bottom }))
+                foreach (int px in Pixels(b)) if ((px >> 16 & 255) > 60 && (px >> 8 & 255) < 30 && (px & 255) < 30) red++;
+            Check(red == 0, "nor is one that has become wider, before that has been painted",
+                  Wording.Count(red, "pixel", "pixels") + " of a window that lay over the new part");
+            t = Until(() => OwnedBy(dialog) != IntPtr.Zero && Native.RectOf(OwnedBy(dialog)).W == r.W + wider, 5000);
+            Check(t >= 0, "and its preview is covered at the new size after that",
+                  t < 0 ? "want " + (r.W + wider) + " wide, have " + AllRects() : null);
         }
         finally
         {
@@ -368,16 +451,103 @@ internal static partial class Audit
         Pump(600);
     }
 
+    /// <summary>
+    /// An application that is busy takes no message for a while. Nobody else is to wait
+    /// for it: not another application, not the tray menu, and above all, not the
+    /// overlay of a dialog that closes in the meantime. All of them did, as long as the
+    /// owner links tied their input queues together.
+    /// </summary>
+    static void BusyPrograms(SyntheticApp app)
+    {
+        IntPtr dialog;
+        Process other = Elsewhere(out dialog);
+        try
+        {
+            Native.RECT r;
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(400, 400), 260, 200))
+            {
+                d.Show();
+                double t = Until(() => On(d) != IntPtr.Zero && OwnedBy(dialog) != IntPtr.Zero, 6000);
+                Check(t >= 0, "precondition: the dialogs of two applications are covered", t < 0 ? AllRects() : null);
+                if (t < 0) return;
+                ClickBeside(dialog);                                   // the other one is in front
+                Pump(400);
+                PostMessageW(dialog, HarnessNative.WM_HANG, new IntPtr(3000), IntPtr.Zero);
+                Pump(200);
+                int clicks = d.Clicks;
+                var sw = Stopwatch.StartNew();
+                Click(d.Preview.Left + 60, d.Preview.Top + 60);
+                t = Until(() => d.Clicks > clicks, 5000);
+                Check(t >= 0 && t <= 500, "while one application is busy, a click into another one arrives at once", t < 0 ? "never" : Ms(t));
+                Pump((int)Math.Max(0, 3200 - sw.ElapsedMilliseconds));
+
+                // Busy once more, because a click that was late has used up the first time.
+                // In front as well: that is the one Windows waits for when a menu opens.
+                ClickBeside(dialog);
+                Pump(400);
+                PostMessageW(dialog, HarnessNative.WM_HANG, new IntPtr(3000), IntPtr.Zero);
+                Pump(200);
+                ClickTrayIcon();
+                sw.Restart();
+                Pump(400);
+                r = d.Preview;
+                d.Dispose();
+                t = Until(() => On(r) == IntPtr.Zero, 5000);
+                Check(t >= 0 && t <= 150, "with the tray menu open, a dialog that closes takes its overlay along at once",
+                      t < 0 ? "not within 5 s" : Ms(t));
+                Until(() => OpenMenu() != IntPtr.Zero, 5000);
+                Check(OpenMenu() != IntPtr.Zero && sw.ElapsedMilliseconds <= 1000, "and that menu does open",
+                      sw.ElapsedMilliseconds <= 1000 ? null : "after " + Ms(sw.ElapsedMilliseconds));
+                CloseTrayMenu();
+            }
+            Pump(3000);
+
+            // The same with one application, which closes its own dialog while it is busy.
+            if (OwnedBy(dialog) == IntPtr.Zero) { Check(false, "precondition: the dialog of the other one is still covered", null); return; }
+            r = Native.RectOf(OwnedBy(dialog));
+            ClickBeside(dialog);
+            Pump(400);
+            PostMessageW(dialog, HarnessNative.WM_BUSY, new IntPtr(1200), new IntPtr(3000));
+            Pump(300);
+            ClickTrayIcon();
+            Until(() => !Native.IsWindowVisible(dialog), 4000);
+            double gone = Until(() => On(r) == IntPtr.Zero, 5000);
+            Check(gone >= 0 && gone <= 150, "and so does a dialog that the busy application closes itself", gone < 0 ? "not within 5 s" : Ms(gone));
+            CloseTrayMenu();
+        }
+        finally
+        {
+            try { if (!other.HasExited) { other.Kill(); other.WaitForExit(3000); } } catch { }
+        }
+        Pump(600);
+    }
+
+    static Form RedWindow(int x, int y, int w, int h)
+    {
+        return new Form
+        {
+            FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true,
+            BackColor = Color.Red, Bounds = new Rectangle(x, y, w, h),
+        };
+    }
+
+    /// <summary>On the dialog, but beside its preview and its controls.</summary>
+    static void ClickBeside(IntPtr dialog)
+    {
+        Native.RECT c = Native.ClientRectOnScreen(dialog);
+        Click(c.Right - 8, c.Bottom - 6);
+    }
+
     /// <summary>Audit.exe --stand-in [--late]: a frame with an open dialog, until
-    /// somebody ends the process. A late one paints the dialog after 1.2 s, and has a
+    /// somebody ends the process. A late one paints the dialog after 3.5 s, and has a
     /// size of its own, or it would be covered from memory.</summary>
     static int StandIn(bool late)
     {
         var app = new SyntheticApp("Harness elsewhere", new Rectangle(1040, 60, 800, 600), 1);
         Pump(200);
-        var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(400, 400), 1200, 160);
+        var d = new StandInDialog(app.Frame, MadeUpDialog.Blur(), 50, Picture.Manga(700, 500), 1200, 160);
         Native.RECT c = Native.ClientRectOnScreen(d.Handle);
-        if (late) { d.SetClient(c.W + 1, c.H + 1); d.ShowAndPaintLater(1200); }
+        if (late) { d.SetClient(c.W + 1, c.H + 1); d.ShowAndPaintLater(3500); }
         else d.Show();
         Application.Run();
         return 0;
@@ -449,11 +619,19 @@ internal static partial class Audit
     static void LiveReport(SyntheticApp app)
     {
         using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, Picture.Manga(1000, 1000), 180, 150))
+        using (var unknown = new StandInDialog(app.Frame, MadeUpDialog.OnlyControls(), 50, null, 1300, 500))
         {
             d.Show();
             Until(() => On(d) != IntPtr.Zero, 3000);
+            // One without a title bar, as a dialog of a later version could be another.
+            long style = Native.GetWindowLongPtrW(unknown.Handle, Native.GWL_STYLE).ToInt64();
+            Native.SetWindowLongPtr(unknown.Handle, Native.GWL_STYLE, new IntPtr(style & ~(long)Native.WS_CAPTION));
+            unknown.Show();
             Pump(800);                               // covered from memory; let it be looked at, too
             string report = Report();
+            unknown.Hide();
+            string left = Line(report, "not a dialog this build knows");
+            Check(left.Contains(StandInDialog.DialogClass + " without a title bar"), "the report names a window that was not taken for a dialog", left);
             Check(report.Contains("on document views and 1 on previews in dialogs") && report.Contains(" 1 on document views"),
                   "the report counts the document views and the previews apart", Line(report, "overlays in use"));
             Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview;
@@ -465,14 +643,25 @@ internal static partial class Audit
                   "but no title and no text of a control", null);
             foreach (string l in Section(report)) Say("      " + l);
 
+            // Only the report can say that nothing is looked at while the program is
+            // switched off.
+            Shortcut();
+            Until(() => Overlays().Count == 0, 3000);
+            Pump(300);
+            string looks = Line(Report(), "previews in dialogs  ");
+            Pump(1500);
+            string later = Line(Report(), "previews in dialogs  ");
+            Check(looks == later && looks.Contains(" looks"), "switched off by hand, the program looks at no dialog", later);
+            Shortcut();
+            Until(() => On(d) != IntPtr.Zero && Covers(app.CanvasRect(0)), 3000);
+
             IntPtr menu = TrayMenu();
             if (menu != IntPtr.Zero) KeepRect(Native.RectOf(menu), "audit-tray-menu.png");
             Choose(menu, 7);                         // Dim previews in dialogs, counted from the bottom
             double t = Until(() => On(d) == IntPtr.Zero, 3000);
-            string ini = File.ReadAllText(Path.Combine(_sandbox, "AbodeNightView.ini"));
             Check(t >= 0 && Covers(app.CanvasRect(0)), "switched off in the tray, the preview is uncovered and the page is not",
                   t < 0 ? AllRects() : Ms(t));
-            Check(ini.Contains("previews=0"), "and that is saved", null);
+            Check(Saved("previews=0"), "and that is saved", null);
             Choose(TrayMenu(), 7);
             t = Until(() => On(d) != IntPtr.Zero, 3000);
             Check(t >= 0, "switched on again, it is covered", t < 0 ? AllRects() : Ms(t));
@@ -488,22 +677,87 @@ internal static partial class Audit
         Pump(300);
     }
 
+    /// <summary>
+    /// Is anything of the picture left in the memory of the program once the dialog has
+    /// closed? Twelve pixels in a row that occur nowhere else are looked for in all of
+    /// it.
+    /// </summary>
+    static void NothingKept(SyntheticApp app)
+    {
+        var any = new Random(77);
+        var mark = new int[12];
+        for (int i = 0; i < mark.Length; i++) mark[i] = any.Next(0x1000000);
+        Picture shown = Picture.Manga(1000, 1000);
+        for (int y = 40; y < 300; y += 20) Array.Copy(mark, 0, shown.Px, y * shown.W + 60, mark.Length);
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, shown, 180, 150))
+        {
+            d.Show();
+            Until(() => On(d) != IntPtr.Zero, 5000);
+            Pump(1500);
+        }
+        Pump(700);
+        int mine = TimesInMemory(Process.GetCurrentProcess(), mark), left = TimesInMemory(_nv, mark);
+        Check(mine > 0 && left == 0, "nothing of a picture is left in the memory of the program once its dialog has closed",
+              left + " of its rows, while this process has " + mine);
+    }
+
+    static int TimesInMemory(Process process, int[] row)
+    {
+        const int Piece = 1 << 24, Committed = 0x1000, Guarded = 0x100, NoAccess = 1, Image = 0x1000000;
+        int found = 0, tail = 4 * row.Length;
+        var bytes = new byte[Piece + tail];
+        var px = new int[bytes.Length / 4];
+        MemoryRegion m;
+        for (long at = 0; VirtualQueryEx(process.Handle, new IntPtr(at), out m, new IntPtr(Marshal.SizeOf(typeof(MemoryRegion)))) != IntPtr.Zero;
+             at = m.Base.ToInt64() + m.Size.ToInt64())
+        {
+            if (m.State != Committed || (m.Protect & (Guarded | NoAccess)) != 0 || m.Type == Image) continue;
+            for (long from = 0; from < m.Size.ToInt64(); from += Piece)
+            {
+                IntPtr read;
+                long size = Math.Min(bytes.Length, m.Size.ToInt64() - from);
+                if (!ReadProcessMemory(process.Handle, new IntPtr(m.Base.ToInt64() + from), bytes, new IntPtr(size), out read)) continue;
+                int n = (int)(read.ToInt64() / 4);
+                Buffer.BlockCopy(bytes, 0, px, 0, 4 * n);
+                for (int i = 0; i + row.Length <= n; i++)
+                {
+                    int k = 0;
+                    while (k < row.Length && (px[i + k] & 0xFFFFFF) == row[k]) k++;
+                    if (k == row.Length) found++;
+                }
+            }
+        }
+        return found;
+    }
+
     static void SwitchedOff()
     {
+        SwitchedOff("previews=off in the settings", "previews=off\r\n", "");
+        SwitchedOff("--previews=OFF", "", "--previews=OFF ");
+    }
+
+    static void SwitchedOff(string how, string settings, string argument)
+    {
         StopNv();
+        File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\n" + settings);
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
         {
-            _nv = Start("--on --previews=off " + PreviewHarness + _strength);
+            _nv = Start("--on " + argument + PreviewHarness + _strength);
             _nvPid = (uint)_nv.Id;
             Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
+            // In front, or the overlay on the page would lie over the dialog.
+            Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
+            Pump(300);
             using (var d = new StandInDialog(app.Frame, MadeUpDialog.ImageSize(), 50, Picture.Manga(1000, 1000), 180, 150))
             {
                 d.Show();
                 var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
-                Pump(2000, none);
+                Pump(1500, none);
                 int inside, outside;
                 Compare(d, out inside, out outside, 1);
-                Check(none.Missed == 0 && inside <= 1 && outside <= 1, "with --previews=off, nothing in a dialog is covered", none.ToString());
+                Check(none.Missed == 0 && inside <= 1 && outside <= 1, "with " + how + ", nothing in a dialog is covered",
+                      none + ", and on the screen at most " + Math.Max(inside, outside) + " levels off");
+                if (inside > 1 || outside > 1) Keep(d, "audit-preview-left.png");
                 string line = Line(Report(), "previews in dialogs  ");
                 Check(line.Contains("no dialog is looked at") && line.Contains("0 looks"), "and no dialog is looked at", line);
             }
@@ -558,21 +812,50 @@ internal static partial class Audit
         return lines;
     }
 
-    /// <summary>Open the tray menu, as a right click on the icon does.</summary>
+    /// <summary>Is this line in the settings file, or in a moment? It is written after the
+    /// switch has taken effect.</summary>
+    static bool Saved(string line)
+    {
+        return Until(delegate
+        {
+            try { return File.ReadAllText(Path.Combine(_sandbox, "AbodeNightView.ini")).Contains(line); }
+            catch (IOException) { return false; }
+        }, 2000) >= 0;
+    }
+
+    /// <summary>Open the tray menu, and wait until it is there.</summary>
     static IntPtr TrayMenu()
     {
-        Func<IntPtr> open = delegate
+        ClickTrayIcon();
+        Until(() => OpenMenu() != IntPtr.Zero, 4000);
+        Pump(400);
+        return OpenMenu();
+    }
+
+    static IntPtr OpenMenu()
+    {
+        IntPtr menu = IntPtr.Zero;
+        Native.EnumWindows((h, lp) =>
         {
-            IntPtr menu = IntPtr.Zero;
-            Native.EnumWindows((h, lp) =>
-            {
-                uint pid; Native.GetWindowThreadProcessId(h, out pid);
-                if (pid == _nvPid && Native.IsWindowVisible(h) && Native.TitleOf(h) != "AbodeNV Overlay" &&
-                    Native.RectOf(h).H > 150) menu = h;
-                return menu == IntPtr.Zero;
-            }, IntPtr.Zero);
-            return menu;
-        };
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == _nvPid && Native.IsWindowVisible(h) && Native.TitleOf(h) != "AbodeNV Overlay" &&
+                Native.RectOf(h).H > 150) menu = h;
+            return menu == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return menu;
+    }
+
+    static void CloseTrayMenu()
+    {
+        IntPtr menu = OpenMenu();
+        if (menu != IntPtr.Zero) PostMessageW(menu, 0x0100, new IntPtr(VK_ESCAPE), new IntPtr(1));
+        Until(() => OpenMenu() == IntPtr.Zero, 2000);
+        Pump(200);
+    }
+
+    /// <summary>What a right click on the icon does.</summary>
+    static void ClickTrayIcon()
+    {
         SetCursorPos(Screen.PrimaryScreen.Bounds.Width - 200, Screen.PrimaryScreen.Bounds.Height - 60);
         Native.EnumWindows((h, lp) =>
         {
@@ -581,12 +864,9 @@ internal static partial class Audit
                 PostMessageW(h, 0x800, IntPtr.Zero, new IntPtr(0x205));      // NotifyIcon's message, right button up
             return true;
         }, IntPtr.Zero);
-        Until(() => open() != IntPtr.Zero, 4000);
-        Pump(400);
-        return open();
     }
 
-    const int VK_RETURN = 0x0D, VK_UP = 0x26, VK_RIGHT = 0x27;
+    const int VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_UP = 0x26, VK_RIGHT = 0x27;
 
     /// <summary>Press the arrow key up that many times, and then these keys, or Enter
     /// if there are none.</summary>
@@ -620,9 +900,11 @@ internal static partial class Audit
 
     /// <summary>
     /// How long something took each time. "At once" is a median of 40 ms: with the
-    /// window events, it takes a few, and without them, the timer that is the safety
-    /// net takes 125 on average. The median, because a machine that is busy with
-    /// something else can be late once.
+    /// window events, it takes a few. Without them, it would be 125 on average on a
+    /// document view, where a timer of 250 ms is the safety net, but only 15 on a
+    /// dialog, which has a faster one, so that these checks do not tell whether the
+    /// event about a dialog has arrived. The median, because a machine that is busy
+    /// with something else can be late once.
     /// </summary>
     sealed class Times
     {

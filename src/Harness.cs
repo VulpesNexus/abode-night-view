@@ -110,6 +110,14 @@ internal static class HarnessNative
     /// <summary>To a window of the harness: take no message for wParam milliseconds,
     /// as a program that hangs.</summary>
     public const uint WM_HANG = 0x8001;
+
+    /// <summary>To a stand-in dialog: be busy for wParam milliseconds, close, and be busy
+    /// for lParam more.</summary>
+    public const uint WM_BUSY = 0x8002;
+
+    /// <summary>To a stand-in dialog: become wParam pixels wider, and be busy for lParam
+    /// milliseconds before painting that.</summary>
+    public const uint WM_GROW = 0x8003;
     public const int GWLP_WNDPROC = -4;
     public const int SW_SHOW = 5, SW_SHOWNA = 8, SW_HIDE = 0, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public static readonly IntPtr IDC_ARROW = new IntPtr(32512);
@@ -185,6 +193,18 @@ internal sealed class SyntheticApp : IDisposable
         }
         if (dialog != null && msg == HarnessNative.WM_SIZE && h == dialog.Handle) dialog.Arrange();
         if (msg == HarnessNative.WM_HANG) System.Threading.Thread.Sleep(wp.ToInt32());
+        if (dialog != null && msg == HarnessNative.WM_BUSY)
+        {
+            System.Threading.Thread.Sleep(wp.ToInt32());
+            dialog.Dispose();
+            System.Threading.Thread.Sleep(lp.ToInt32());
+            return IntPtr.Zero;
+        }
+        if (dialog != null && msg == HarnessNative.WM_GROW)
+        {
+            dialog.GrowAndPaintLater(wp.ToInt32(), lp.ToInt32());
+            return IntPtr.Zero;
+        }
         if (msg == HarnessNative.WM_PAINT)
         {
             HarnessNative.PAINTSTRUCT ps;
@@ -592,7 +612,7 @@ internal sealed class StandInDialog : IDisposable
     internal void Arrange()
     {
         Native.RECT c = Native.ClientRectOnScreen(Handle);
-        if (c.IsEmpty) return;
+        if (c.IsEmpty || _busy) return;
         int wider = c.W - (int)Math.Round(_layout.W * _k);
         HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
         for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
@@ -680,6 +700,19 @@ internal sealed class StandInDialog : IDisposable
         SyntheticApp.Reveal(Handle);
         System.Threading.Thread.Sleep(ms);
     }
+
+    /// <summary>The same when it becomes wider.</summary>
+    internal void GrowAndPaintLater(int by, int ms)
+    {
+        Native.RECT outer = Native.RectOf(Handle);
+        _busy = true;
+        Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, outer.W + by, outer.H,
+                            Native.SWP_NOMOVE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        System.Threading.Thread.Sleep(ms);
+        _busy = false;
+        Arrange();
+    }
+    private bool _busy;
 
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
 

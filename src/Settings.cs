@@ -614,16 +614,23 @@ internal static class Config
 
     public static bool Bool(string key, bool dflt)
     {
+        // Anything but a word for on or off is corruption, not a preference. Fall
+        // back rather than silently reading "banana" as false, which is what the
+        // old code did.
         string v;
-        if (!_values.TryGetValue(key, out v)) return dflt;
-        v = v.Trim();
-        if (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase)
-                     || v.Equals("yes", StringComparison.OrdinalIgnoreCase)) return true;
-        if (v == "0" || v.Equals("false", StringComparison.OrdinalIgnoreCase)
-                     || v.Equals("no", StringComparison.OrdinalIgnoreCase)) return false;
-        // Anything else is corruption, not a preference. Fall back rather than
-        // silently reading "banana" as false, which is what the old code did.
-        return dflt;
+        return _values.TryGetValue(key, out v) ? Switch(v) ?? dflt : dflt;
+    }
+
+    /// <summary>What somebody may write for on and off, here and on the command line.
+    /// Null for anything else.</summary>
+    public static bool? Switch(string v)
+    {
+        switch (v.Trim().ToLowerInvariant())
+        {
+            case "1": case "on": case "true": case "yes": return true;
+            case "0": case "off": case "false": case "no": return false;
+        }
+        return null;
     }
 
     // --------------------------------------------------------------- write

@@ -55,8 +55,10 @@ internal static class ProductPrefs
 
     /// <summary>
     /// Whether the previews in dialogs are dimmed. On, unless the settings say
-    /// otherwise: whoever dims a document at night does not want its preview to
-    /// glare, and it only concerns products that are ticked.
+    /// something else: whoever dims a document at night does not want its preview to
+    /// glare, and it only concerns products that are ticked. A value that cannot be
+    /// read means off, though. Whoever wrote it wanted something else than what
+    /// happens without it, and the wrong guess here would be to look at dialogs.
     /// </summary>
-    public static bool DimPreviews { get { return Config.Bool(PreviewsKey, true); } }
+    public static bool DimPreviews { get { return !Config.Has(PreviewsKey) || Config.Bool(PreviewsKey, false); } }
 }

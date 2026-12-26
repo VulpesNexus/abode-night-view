@@ -689,6 +689,43 @@ internal static class TargetRegistry
         return new DetectedDialog { Adapter = t, Hwnd = h, Pid = pid, Label = VersionOf(pid)[0] ?? t.Family };
     }
 
+    /// <summary>
+    /// For the report: the windows that are open in the products whose dialogs are
+    /// looked into, and are neither the application nor a dialog this build knows. A
+    /// dialog of a later version, whose class has another name, is in here. The class
+    /// and the size, and no title. Many of these are panels, so there is one line for
+    /// a class, with the largest.
+    /// </summary>
+    public static List<string> NotDialogs(IEnumerable<AdobeTarget> adapters)
+    {
+        var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var largest = new Dictionary<string, Native.RECT>();
+        Native.EnumWindows((h, lp) =>
+        {
+            if (!Native.IsWindowVisible(h)) return true;
+            string cls = Native.ClassOf(h);
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            foreach (var t in adapters)
+            {
+                if (t.DialogClass == null || !t.OwnsProcess(NameOf(pid)) || t.OwnsFrameClass(cls)) continue;
+                if (AsDialog(h, cls, pid, t) != null) continue;
+                uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
+                string kind = t.ShortName + " " + cls +
+                              ((style & Native.WS_CAPTION) == Native.WS_CAPTION ? " with a title bar" : " without a title bar");
+                int n; count.TryGetValue(kind, out n); count[kind] = n + 1;
+                Native.RECT r = Native.RectOf(h), was;
+                if (!largest.TryGetValue(kind, out was) || (long)r.W * r.H > (long)was.W * was.H) largest[kind] = r;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        var lines = new List<string>();
+        foreach (var kv in count)
+            lines.Add(kv.Key + ", " + largest[kv.Key].W + "x" + largest[kv.Key].H +
+                      (kv.Value == 1 ? "" : ", the largest of " + kv.Value) + ": not a dialog this build knows");
+        return lines;
+    }
+
     // -------------------------------------------------------------- survey --
 
     private const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -830,6 +867,9 @@ internal static class TargetRegistry
             w.WriteLine("   process names        " + string.Join(", ", t.ProcessNames));
             w.WriteLine("   frame window class   " + string.Join(", ", t.FrameClasses));
             w.WriteLine("   expected structure   " + t.ExpectedStructure);
+            w.WriteLine("   dialog window class  " + (t.DialogClass != null
+                ? t.DialogClass + ", with a title bar: searched for a preview to dim"
+                : "none: its dialogs are not looked at"));
             w.WriteLine("   default region       " + t.DefaultRegion);
             w.WriteLine("   default state        " + (t.DefaultEnabled ? "on" : "off") +
                         (t.SemanticNote == null ? "" : " – " + t.SemanticNote));

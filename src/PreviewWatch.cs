@@ -24,12 +24,14 @@
 //      Everything is on the thread that owns the window hooks and the overlays,
 //      except reading a dialog's picture and searching it, which is done on a
 //      worker thread, one dialog at a time. Windows makes the application wait for
-//      our thread when it re-orders a window that owns one of ours, so that thread
-//      must never be busy for long.
+//      our thread when it raises, activates, shows, or hides a window that owns one
+//      of ours, so that thread must never be busy for long.
 //
 //  How a dialog can go
 //      closed or hidden        the window event uncovers it at once; should that
-//                              be lost, the timer notices within 30 ms. Windows does
+//                              be lost, the timer notices within 30 ms, and after
+//                              that the search for windows (each of the three is
+//                              enough, so no test misses one of them). Windows does
 //                              not do it: it leaves the overlay where it is, visible
 //                              and without an owner (measured on Windows 10 and 11)
 //      its program ends        the same
@@ -79,8 +81,13 @@ internal sealed class PreviewWatch : IDisposable
         public List<DialogControl> Controls;
         public int Dpi;
 
-        public int OpenedAt;
         public int DueAt;               // the next look
+
+        /// <summary>Has its application painted it since it appeared, and since its size
+        /// last changed? Until then, however long that takes, it is not looked
+        /// at.</summary>
+        public bool Painted;
+        public int? PaintedAt;          // the first time
         public bool Touched;            // something in it has moved, appeared, or gone
         public Note Note;
     }
@@ -147,8 +154,7 @@ internal sealed class PreviewWatch : IDisposable
         var d = new OpenDialog { Class = Native.ClassOf(found.Hwnd) };
         d.Track.Adapter = found.Adapter; d.Track.Frame = found.Hwnd; d.Track.Pid = found.Pid;
         d.Track.Label = found.Label + " (dialog)";
-        d.OpenedAt = Environment.TickCount;
-        d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, d.OpenedAt);
+        d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
         _open[found.Hwnd] = d;
         _dialogs++;
         _timer.Start();
@@ -218,7 +224,7 @@ internal sealed class PreviewWatch : IDisposable
             if (!Shown(h) || Native.IsCloaked(h)) continue;
             Native.RECT client = Native.ClientRectOnScreen(h);
             if (client.IsEmpty) continue;
-            if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) d.Touched = true;
+            if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Painted = false; }
 
             foreach (var c in d.Covers.Covers)
             {
@@ -290,7 +296,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
 
         int now = Environment.TickCount;
-        d.Covers.Resize(client.W, client.H, now);
+        if (d.Covers.Resize(client.W, client.H, now)) d.Painted = false;
         bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
         if (d.Note == null) d.Note = NoteFor(shape);
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
@@ -334,8 +340,18 @@ internal sealed class PreviewWatch : IDisposable
         if (d.Controls == null || _looking) return changed;
 
         IntPtr h = d.Track.Frame;
-        bool isNew = unchecked(now - d.OpenedAt) < DialogCovers.UndrawnMs;
-        if (isNew && IsToBePainted(h)) return changed;
+        if (!d.Painted)
+        {
+            if (IsToBePainted(h))
+            {
+                d.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" };
+                d.Note.Last = DateTime.Now;
+                return changed;
+            }
+            d.Painted = true;
+            if (!d.PaintedAt.HasValue) d.PaintedAt = now;
+        }
+        bool isNew = unchecked(now - d.PaintedAt.Value) < DialogCovers.UndrawnMs;
         int w = d.Client.W, height = d.Client.H, dpi = d.Dpi;
         string cannot = Native.IsStretched(h) ? "scaled by Windows, so that its picture has another size"
                       : (long)w * height > MostPixels ? "too large for a dialog" : null;
@@ -376,16 +392,16 @@ internal sealed class PreviewWatch : IDisposable
     }
 
     /// <summary>
-    /// Has the application yet to paint this dialog, or the view in it? A new dialog
-    /// is not looked at before that. There would be nothing of its own to see, and a
-    /// look would not even be without consequence: the first one to touch the
-    /// picture of a window makes Windows fill it with what is under it on the
-    /// screen, where it had been blank until then.
+    /// Has the application yet to paint this dialog, or something in it? A new dialog is
+    /// not looked at before it has done so, and neither is one that has another size.
+    /// Whoever touches the picture of such a window first makes Windows fill what has
+    /// not been painted with a copy of what the screen shows in its place, and that can
+    /// be the window of any other program, under the dialog or over it.
     /// </summary>
     private static bool IsToBePainted(IntPtr dialog)
     {
         if (Native.GetUpdateRect(dialog, IntPtr.Zero, false)) return true;
-        for (IntPtr h = Native.GetWindow(dialog, Native.GW_CHILD); h != IntPtr.Zero; h = Native.GetWindow(h, Native.GW_HWNDNEXT))
+        foreach (IntPtr h in Native.Descendants(dialog))
             if (Native.IsWindowVisible(h) && Native.GetUpdateRect(h, IntPtr.Zero, false)) return true;
         return false;
     }
@@ -476,9 +492,9 @@ internal sealed class PreviewWatch : IDisposable
             sb.AppendLine(dialog + string.Format(CultureInfo.InvariantCulture, "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}",
                 Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last));
             sb.AppendLine(n.Found.BackgroundShare == 0 ? "        background unknown" : string.Format(
-                CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} controls seen",
+                CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} seen",
                 n.Found.Background >> 16, n.Found.Background >> 8 & 255, n.Found.Background & 255, n.Found.BackgroundShare,
-                n.Found.ControlsSeen));
+                Wording.Count(n.Found.ControlsSeen, "control", "controls")));
             if (n.Found.Failure != null) sb.AppendLine("        NOT SEARCHED: " + n.Found.Failure);
             else if (n.Found.Candidates.Count == 0) sb.AppendLine("        nothing of the size of a preview in it");
             foreach (var c in n.Found.Candidates)

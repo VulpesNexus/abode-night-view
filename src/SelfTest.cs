@@ -1625,6 +1625,11 @@ internal static class SelfTest
                   "banana -> " + Config.Bool("enabled", true));
             Check(Config.Bool("enabled", false) == false,
                   "...and the default is honored in both directions", null);
+            string unread = null;
+            foreach (string word in new[] { "1", "on", "ON", "true", "True", "yes", " YES " }) if (Config.Switch(word) != true) unread = word;
+            foreach (string word in new[] { "0", "off", "Off", "OFF", "false", "FALSE", "no", " No " }) if (Config.Switch(word) != false) unread = word;
+            foreach (string word in new[] { "", "2", "none", "banana", "offf" }) if (Config.Switch(word) != null) unread = word;
+            Check(unread == null, "every usual word for on and off is understood, in any case, and nothing else", unread);
             Check(Config.Str("mode", "neutral") == "neutral",
                   "an empty value falls back to the default", null);
             Check(Config.Str("this line has no equals sign", "?") == "?",
@@ -2487,6 +2492,22 @@ internal static class SelfTest
             bool clean = lines.Count > 0 && lines[0] != "(none visible)";
             foreach (string line in lines) if (line.Contains("secret-document-name")) clean = false;
             Check(clean, "--probe lists a product's windows without their titles", lines[0]);
+
+            // The live report does the same for windows that could be a dialog of a
+            // version whose dialogs have another class.
+            var mine = new PhotoshopTarget("x", "X", me, "NoSuchFrame");
+            lines = TargetRegistry.NotDialogs(new AdobeTarget[] { mine });
+            string at = f.Width + "x" + f.Height;
+            Check(lines.Exists(l => l.Contains(Native.ClassOf(f.Handle) + " with a title bar") && l.Contains(at)) &&
+                  !lines.Exists(l => l.Contains("secret-document-name")),
+                  "and the live report the windows that are no dialogs it knows, also without", lines.Count == 0 ? "none" : lines[0]);
+            Check(TargetRegistry.NotDialogs(new[] { TargetRegistry.ById("indesign") }).Count == 0,
+                  "but none of a product whose dialogs are not looked at", null);
+
+            uint pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            Check(TargetRegistry.AsDialog(f.Handle, "PSFloatC", pid, TargetRegistry.ById("photoshop")) == null &&
+                  TargetRegistry.AsDialog(f.Handle, "PSFloatC", pid, mine) != null,
+                  "a window with the class of Photoshop's dialogs is one only in Photoshop", null);
         }
 
         // The runtime adapter the audit harness uses.
@@ -2525,6 +2546,9 @@ internal static class SelfTest
         string others = null;
         foreach (var t in TargetRegistry.All) if (t != ps && t.DialogClass != null) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);
+        var probe = new StringWriter();
+        TargetRegistry.Probe(probe, ps);
+        Check(probe.ToString().Contains("PSFloatC"), "and --probe names the class it looks for", null);
 
         // The tray menu lists products by the short name. "Adobe" in front of
         // every line sorts nothing and tells the reader nothing.
@@ -2697,7 +2721,19 @@ internal static class SelfTest
                   "corrupt: a non-numeric strength falls back to the default", null);
             Check(Config.Bool("enabled", true) == true,
                   "corrupt: a non-boolean enabled falls back to the default, not to off", null);
-            Check(ProductPrefs.DimPreviews, "corrupt: and so does a non-boolean previews", null);
+            string looked = ProductPrefs.DimPreviews ? "sometimes" : null;
+            foreach (string value in new[] { "off", "OFF", "0", "no", "false", "2", "" })
+            {
+                File.WriteAllText(ini, "previews=" + value + "\n");
+                Config.Load();
+                if (ProductPrefs.DimPreviews) looked = "\"" + value + "\"";
+            }
+            Check(looked == null, "previews with any value but one for on are left alone, and their dialogs not looked at", looked);
+            File.WriteAllText(ini, "previews=On\n");
+            Config.Load();
+            Check(ProductPrefs.DimPreviews, "and with one for on, they are dimmed", null);
+            File.WriteAllText(ini, "target.indesign=maybe\nregion.indesign=sideways\n");
+            Config.Load();
             Check(ProductPrefs.Enabled(indesign) == indesign.DefaultEnabled,
                   "corrupt: a non-boolean product toggle falls back to its default", null);
             Check(ProductPrefs.RegionOf(indesign) == Region.Canvas,
@@ -3069,6 +3105,7 @@ internal static class SelfTest
         {
             lines.Add(TrayState.PreviewsItem(products, true));
             lines.Add(TrayState.PreviewsItem(products, false));
+            if (products != "") lines.Add(TrayState.PreviewsAreNew(products));
         }
 
         // Product rows, built the way the menu and the notification build them,
@@ -3140,8 +3177,10 @@ internal static class SelfTest
               TrayState.ScheduleItem(false, "20:00 – 07:00"));
         Check(TrayState.PreviewsItem("Photoshop", true) == "Dim previews in dialogs (Photoshop)",
               "the item for the previews names the products it works in", TrayState.PreviewsItem("Photoshop", true));
-        Check(TrayState.PreviewsItem("Photoshop", false) == "Dim previews in dialogs (Photoshop, not selected)",
-              "and says so when its tick has no effect", TrayState.PreviewsItem("Photoshop", false));
+        Check(TrayState.PreviewsItem("Photoshop", false) == "Dim previews in dialogs (needs Photoshop under Targets)",
+              "and says what it takes while its tick has no effect", TrayState.PreviewsItem("Photoshop", false));
+        Check(TrayState.PreviewsAreNew("Photoshop").Contains("dialogs of Photoshop") && TrayState.PreviewsAreNew("Photoshop").Length <= 110,
+              "and the first notification after an update says that they are new, in one line", TrayState.PreviewsAreNew("Photoshop"));
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
               TrayState.StatusLine(true, 55) == "[ON] 55% (k = 0.45)",
               "and there is no space between the number and the per-cent sign",
