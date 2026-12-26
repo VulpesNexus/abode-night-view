@@ -318,68 +318,154 @@ Write-Host "  switched off, the hover and the notification carry no strength" -F
 foreach ($needed in 'Also dim', 'Previews in dialogs', 'Navigator panel', '--previews=on', '--navigator=on', 'no dialog is looked at') {
     if (-not $text.Contains($needed)) { throw "expected string missing from the binary: '$needed'" }
 }
-$prefs = [IO.File]::ReadAllText((Join-Path $root 'src\ProductPrefs.cs'))
-foreach ($switch in 'DimPreviews { get { return Config.Bool(PreviewsKey, false); } }', 'DimNavigator { get { return Config.Bool(NavigatorKey, false); } }') {
-    if (-not $prefs.Contains($switch)) { throw "something besides the documents is dimmed without being asked for: '$switch' is not in ProductPrefs.cs" }
-}
 
-# Promises that nobody would notice being broken, so they are looked for in the
-# source. The program sends no message to anybody's window. Only two files look at
-# pixels: DialogPicture.cs copies the picture of one dialog, and Verify_Overlay.cs
-# photographs the screen when it is asked to by --verify, --baseline, or --shot.
-# What has been copied is overwritten in both places it was in, and so is what the
-# search has written down about it. Of the three files that handle it, none writes
-# anything anywhere or reads a title.
+# 4c. Promises that nobody would notice being broken.
 #
-# A function can be imported under another name, as LoadImage is, so its own name
-# counts in quotation marks as well.
+# First, what the program can ask Windows for at all: the functions it imports, read
+# back out of the artifact. That number is in the README.
+$imports = 'dwmapi DwmGetWindowAttribute DwmIsCompositionEnabled',
+           'gdi32 BitBlt CreateCompatibleDC CreateDIBSection DeleteDC DeleteObject GdiFlush SelectObject',
+           'kernel32 AllocConsole AttachConsole GetCurrentThreadId GetModuleHandleW MoveFileExW',
+           'ntdll RtlGetVersion',
+           'shcore GetDpiForMonitor SetProcessDpiAwareness',
+           'shell32 Shell_NotifyIconW',
+           ('user32 AttachThreadInput ClientToScreen EnumChildWindows EnumDisplayMonitors EnumWindows FindWindowEx ' +
+            'GetAncestor GetClassNameW GetClientRect GetDC GetDpiForSystem GetDpiForWindow GetForegroundWindow ' +
+            'GetKeyboardLayout GetLayeredWindowAttributes GetMonitorInfoW GetParent GetSystemMetrics GetUpdateRect ' +
+            'GetWindow GetWindowLong GetWindowLongPtrW GetWindowRect GetWindowTextW GetWindowThreadProcessId ' +
+            'IsHungAppWindow IsIconic IsWindow IsWindowEnabled IsWindowVisible LoadImageW MapVirtualKeyExW ' +
+            'MonitorFromPoint MonitorFromWindow RegisterHotKey ReleaseDC SetForegroundWindow SetLayeredWindowAttributes ' +
+            'SetProcessDPIAware SetProcessDpiAwarenessContext SetWinEventHook SetWindowDisplayAffinity SetWindowLongPtrW ' +
+            'SetWindowPos ShowWindow ToUnicodeEx UnhookWinEvent UnregisterHotKey WindowFromPoint') |
+           ForEach-Object { $dll, $names = $_ -split ' '; $names | ForEach-Object { "$dll $_" } }
+$every = [Reflection.BindingFlags]'Public, NonPublic, Static, Instance, DeclaredOnly'
+$found = [Reflection.Assembly]::Load($bytes).GetTypes() | ForEach-Object { $_.GetMethods($every) } |
+         Where-Object { $_.Attributes -band [Reflection.MethodAttributes]::PinvokeImpl } |
+         ForEach-Object {
+             $import = [Runtime.InteropServices.DllImportAttribute]($_.GetCustomAttributes([Runtime.InteropServices.DllImportAttribute], $false)[0])
+             '{0} {1}' -f ($import.Value.ToLowerInvariant() -replace '\.dll$', ''), $import.EntryPoint
+         } | Sort-Object -Unique
+$changed = Compare-Object $imports $found
+if ($changed) {
+    throw ("the program imports other functions than the known ones: " +
+           (($changed | ForEach-Object { $(if ($_.SideIndicator -eq '=>') { 'new: ' } else { 'gone: ' }) + $_.InputObject }) -join ', '))
+}
+$readmeText = [IO.File]::ReadAllText((Join-Path $root 'README.md'))
+if (-not $readmeText.Contains("The whole Win32 surface is $($found.Count) imports")) { throw "README.md does not say that the program imports $($found.Count) functions" }
+Write-Host "  it imports $($found.Count) functions of Windows, all of them known, as the README says" -ForegroundColor DarkGray
+
+# Then the source. The program sends no message to anybody's window. Only two files look
+# at pixels: DialogPicture.cs copies the picture of one dialog, and Verify_Overlay.cs
+# photographs the screen for --verify, --baseline, or --shot.
+#
+# All of this compares text. It does not say that the program keeps its promises, which
+# is for Audit.exe to try. It says that the places they depend on are as they were when
+# that was last done, and that there is no other way in. Whoever changes one of them on
+# purpose has to change it here as well.
 $devOnly = 'Audit.cs', 'AuditPreviews.cs', 'Harness.cs', 'MadeUpDialogs.cs', 'SelfTest.cs',
            'TestTarget.cs', 'ProtoA_HwndInspector.cs', 'Transfer_Curve.cs', 'VerifyMain.cs'
-$shipped = Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' |
-           Where-Object { $devOnly -notcontains $_.Name }
-$code = $shipped | Select-String -CaseSensitive -Pattern '.' | Where-Object { $_.Line -notmatch '^\s*//' }
-$senders = $code | Where-Object { $_.Line -cmatch
-    '\b(SendMessage|PostMessage|PostThreadMessage|SendNotifyMessage|PrintWindow|SendInput|WM_GETOBJECT|AccessibleObjectFrom|AutomationElement)' }
-if ($senders) {
-    throw ("the shipped source sends a message to a window: " +
-           (($senders | ForEach-Object { "{0}:{1}" -f $_.Filename, $_.LineNumber }) -join ', '))
+$source = @{}
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs') {
+    if ($devOnly -contains $file.Name) { continue }
+    $source[$file.Name] = [regex]::Replace([IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n"), '(?m)^\s*//.*\n', '')
 }
-$looks = '(GetDC|GetDCEx|GetWindowDC|CreateDC|CreateIC|BitBlt|StretchBlt|MaskBlt|PlgBlt|GetPixel|GetDIBits|' +
-         'CopyFromScreen|FromHwnd|FromHdc|DrawToBitmap)[AW]?'
-$readers = @($code | Where-Object { $_.Line -cmatch "\b$looks\s*\(" -or $_.Line -cmatch "`"$looks`"" } |
-             ForEach-Object { $_.Filename } | Sort-Object -Unique)
-if (($readers -join ' ') -ne 'DialogPicture.cs Verify_Overlay.cs') {
-    throw "pixels are looked at outside DialogPicture.cs and Verify_Overlay.cs: $($readers -join ', ')"
-}
-$picture = [IO.File]::ReadAllText((Join-Path $root 'src\DialogPicture.cs'))
-$watch = [IO.File]::ReadAllText((Join-Path $root 'src\PreviewWatch.cs'))
-$finder = [IO.File]::ReadAllText((Join-Path $root 'src\Previews.cs'))
-if ($picture -cnotmatch '= GetDC\(dialog\);' -or $picture -cmatch 'GetDC\((?!dialog\)|IntPtr h\))') {
-    throw "DialogPicture.cs reads something else than the dialog it is given"
-}
-# Not a pixel of a window in it that is not known to be painted: Windows can hand out what
-# the screen shows there. The copy goes around those, and is given up if another one has
-# appeared before or after it.
-if ($picture -cnotmatch 'foreach \(Native\.RECT r in Around\(w, h, leftOut\)\)\s+if \(!BitBlt\(to, r\.Left, r\.Top, r\.W, r\.H, from, r\.Left, r\.Top, SRCCOPY\)\)' -or
-    [regex]::Matches($picture, 'SRCCOPY\)').Count -ne 1 -or
-    [regex]::Matches($picture, 'if \(!IsAsBefore\(dialog, product, w, h, leftOut\)\) return ').Count -ne 2) {
-    throw "DialogPicture.cs copies places in a dialog that are not known to be painted"
-}
-if ($picture -cnotmatch 'BitBlt\(to, 0, 0, w, h, IntPtr\.Zero, 0, 0, BLACKNESS\);' -or
-    $watch -cnotmatch 'finally \{ Array\.Clear\(px, 0, w \* height\); \}' -or
-    $finder -cnotmatch 'finally \{ notes\.Overwrite\(\); \}') {
-    throw "the picture of a dialog, or what was written down about it, is not overwritten after the search"
-}
-$leaks = $code | Where-Object {
-    'DialogPicture.cs', 'PreviewWatch.cs', 'Previews.cs' -contains $_.Filename -and
-    $_.Line -cmatch '\b(File|\w*Stream|\w*Writer|MemoryMapped\w*|Bitmap|Clipboard|\w*Socket|Web\w*|Tcp\w*|Http\w*|TitleOf|GetWindowText\w*)\b' }
-if ($leaks) {
-    throw ("what has to do with the picture of a dialog can write or send something, or reads a title: " +
-           (($leaks | ForEach-Object { "{0}:{1}" -f $_.Filename, $_.LineNumber }) -join ', '))
-}
-Write-Host "  only DialogPicture.cs looks at a dialog, nothing of it is kept, and no message is sent" -ForegroundColor DarkGray
 
-# 4c. License and provenance.
+# Every line of these files that matches has to be one of those given, and each of those
+# has to be there once.
+function Assert-Lines([string]$pattern, [string[]]$known, [string]$broken, [string[]]$files = $source.Keys) {
+    $lines = @($files | ForEach-Object { $source[$_] -split "`n" } | Where-Object { $_ -cmatch $pattern } | ForEach-Object { $_.Trim() })
+    $changed = Compare-Object @($known) $lines -CaseSensitive
+    if ($changed) { throw ("$broken`n    " + (($changed | ForEach-Object { $(if ($_.SideIndicator -eq '=>') { 'new:  ' } else { 'gone: ' }) + $_.InputObject }) -join "`n    ")) }
+}
+# This has to be in the file, once. Spaces and line breaks count as one space.
+function Assert-Text([string]$file, [string]$text, [string]$broken) {
+    $squeezed = [regex]::Replace($source[$file], '\s+', ' ')
+    if ([regex]::Matches($squeezed, [regex]::Escape($text)).Count -ne 1) { throw "$broken`n    $file does not say once: $text" }
+}
+
+# A function can be imported under another name, as LoadImage is, so its own name counts
+# in quotation marks as well.
+Assert-Lines '\b(SendMessage|PostMessage|PostThreadMessage|SendNotifyMessage|PrintWindow|SendInput|WM_GETOBJECT|AccessibleObjectFrom|AutomationElement)' @() `
+             'the shipped source sends a message to a window'
+$looks = '(GetDC|GetDCEx|GetWindowDC|CreateDC|CreateIC|BitBlt|StretchBlt|MaskBlt|PlgBlt|TransparentBlt|AlphaBlend|GetPixel|GetDIBits)[AW]?|' +
+         'CopyFromScreen|FromHwnd\w*|FromHdc\w*|DrawToBitmap|GetDelegateForFunctionPointer'
+Assert-Lines "\b($looks)\s*\(|`"($looks)`"" @() 'pixels are looked at outside DialogPicture.cs and Verify_Overlay.cs' `
+             @($source.Keys | Where-Object { 'DialogPicture.cs', 'Verify_Overlay.cs' -notcontains $_ })
+
+# Who may ask for a look, and when: PreviewWatch.cs, at a dialog that somebody has
+# switched this on for and that its application has painted. And the photographs of the
+# screen are commands of their own.
+$off = 'something besides the documents is dimmed, or looked at, without being asked for'
+Assert-Text 'ProductPrefs.cs' 'public static bool DimPreviews { get { return Config.Bool(PreviewsKey, false); } }' $off
+Assert-Text 'ProductPrefs.cs' 'public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }' $off
+Assert-Lines '\b_dim(Previews|Navigator)\s*=[^=]|\b(ref|out)\s+_dim(Previews|Navigator)\b' @(
+    '_dimPreviews = on;', '_dimNavigator = on;', '_dimPreviews = ProductPrefs.DimPreviews;', '_dimNavigator = ProductPrefs.DimNavigator;',
+    'else if (a.StartsWith("--previews=")) _dimPreviews = Config.Switch(a.Substring(11)) == true;',
+    'else if (a.StartsWith("--navigator=")) _dimNavigator = Config.Switch(a.Substring(12)) == true;') $off
+Assert-Lines '\bSet(Previews|Navigator)\s*\(' @('private void SetPreviews(bool on)', 'private void SetNavigator(bool on)',
+    'previews.Click += delegate { SetPreviews(!_dimPreviews); };', 'navigator.Click += delegate { SetNavigator(!_dimNavigator); };') $off
+Assert-Lines '\b_previews\.(Opened|Follow)\s*\(' @('if (dialog != null) { _previews.Opened(dialog); Sync(false); return; }',
+    'if (dialogs == null) _previews.Clear(); else _previews.Follow(dialogs);') $off
+Assert-Text 'AbodeNightView.cs' 'private DetectedDialog DialogOf(IntPtr hwnd) { if (!_enabled || !_dimPreviews) return null;' $off
+Assert-Text 'AbodeNightView.cs' 'DetectedDialog dialog = DialogOf(hwnd); if (dialog != null) { _previews.Opened(dialog);' $off
+Assert-Text 'AbodeNightView.cs' 'var dialogs = _dimPreviews ? new List<DetectedDialog>() : null;' $off
+Assert-Lines '\bVerify\.' @('return Leave(Verify.Run(argv));') 'the screen is photographed without being asked to'
+Assert-Text 'AbodeNightView.cs' 'if (Has(argv, "--verify") || Has(argv, "--watch") || Has(argv, "--baseline")) { EnsureConsole(); return Leave(Verify.Run(argv)); }' 'the screen is photographed without being asked to'
+
+$early = 'a dialog is looked at that is to be left alone, or before its application says that it has painted it'
+Assert-Lines '\bDialogPicture\.Read\b' @('string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);') $early
+Assert-Text 'PreviewWatch.cs' ('if (d.Quiet < 2) { d.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1; if (d.Quiet < 2) { if (d.Quiet == 1) d.DueAt = now; ' +
+    'd.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" }; d.Note.Last = DateTime.Now; return changed; } d.PaintedAt = now; d.Proven = false; }') $early
+Assert-Text 'PreviewWatch.cs' 'if (isNew && !d.Proven) steps.Insert(0, PreviewFinder.PlacesOfProof(controls, w, height, dpi));' $early
+Assert-Lines '\bProven\s*=[^=]' @('d.Proven = false;', 'if (found.Failure == null) d.Proven = true;') $early
+Assert-Lines '\bQuiet\s*(=[^=]|\+\+|\+=)' @('if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Quiet = 0; }',
+    'if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.Quiet = 0; d.DueAt = now; }',
+    'if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;', 'if (d.Covers.Resize(client.W, client.H, now)) d.Quiet = 0;',
+    'd.Quiet = IsToBePainted(d) ? 0 : d.Quiet + 1;') $early
+Assert-Text 'PreviewWatch.cs' 'if (d.Alone != null) return d.Alone + ", which is left alone on purpose";' $early
+Assert-Text 'Targets.cs' '{ return cls.StartsWith("CR", StringComparison.Ordinal) ? "Camera Raw" : null; }' $early
+Assert-Text 'Targets.cs' 'public override bool HasOnlyViews(string dialogClass) { return dialogClass == "PSFilter_WindowClass"; }' $early
+Assert-Text 'Targets.cs' 'return cls == Standard && inside == Drover &&' $early
+
+# What it reads: the dialog it is given, and in that, not a pixel of a window that is not
+# known to be painted, because Windows can hand out what the screen shows there. The copy
+# goes around those, and is given up if another one has appeared before or after it.
+$wider = 'DialogPicture.cs reads something else than the painted parts of the dialog it is given'
+$picture = @('DialogPicture.cs')
+Assert-Lines '\bGetDC\b' @('[DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);', 'IntPtr from = GetDC(dialog);') $wider $picture
+Assert-Lines '\bBitBlt\b|\bSRCCOPY\b' @('[DllImport("gdi32.dll", SetLastError = true)] private static extern bool BitBlt(',
+    'private const uint SRCCOPY = 0x00CC0020, BLACKNESS = 0x00000042;',
+    'if (!r.IsEmpty && !BitBlt(to, r.Left, r.Top, r.W, r.H, from, r.Left, r.Top, SRCCOPY))',
+    'BitBlt(to, 0, 0, w, h, IntPtr.Zero, 0, 0, BLACKNESS);      // leave nothing in freed memory') $wider $picture
+Assert-Text 'DialogPicture.cs' ('foreach (Native.RECT piece in Around(w, h, leftOut)) foreach (Native.RECT place in only) { ' +
+    'Native.RECT r = Common(piece, place); if (!r.IsEmpty && !BitBlt(') $wider
+Assert-Text 'DialogPicture.cs' 'default: if (c.Class == painted) continue; c.LeftOut = true; break;' $wider
+if ([regex]::Matches($source['DialogPicture.cs'], 'if \(!IsAsBefore\(dialog, product, w, h, leftOut\)\) return ').Count -ne 2) { throw $wider }
+
+# And what becomes of it. It is in an array and a bitmap, and what the search has written
+# down about it is in its notes. All three are overwritten, the array goes to the finder
+# and to nobody else, and of the three files that handle it, none writes anything
+# anywhere or reads a title.
+$kept = 'the picture of a dialog, or what was written down about it, goes elsewhere or is not overwritten after the search'
+Assert-Lines '\b_?px\b' @('private int[] _px;', 'if (!_looking) _px = null;', 'int[] px = _px;',
+    'if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];',
+    'string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);',
+    ': PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only != null);',
+    'finally { Array.Clear(px, 0, w * height); }                // the picture has done its work, and the finder has cleaned up') $kept @('PreviewWatch.cs')
+Assert-Lines '\b(px|bits)\b' @('IntPtr dc, ref BITMAPINFOHEADER head, uint usage, out IntPtr bits, IntPtr section, uint offset);',
+    'List<Native.RECT> only, int[] px)', 'IntPtr bits;', 'bitmap = CreateDIBSection(to, ref head, 0, out bits, IntPtr.Zero, 0);',
+    'Marshal.Copy(bits, px, 0, w * h);') $kept $picture
+Assert-Lines '\w\.\w+\s*\([^;]*\bpx\b' @() $kept @('Previews.cs')
+Assert-Text 'Previews.cs' ('var notes = new Notes(); try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, notes); } ' +
+    'finally { notes.Overwrite(); }') $kept
+Assert-Lines '\bnew Notes\b' @('var notes = new Notes();') $kept
+Assert-Lines '\b(File|\w*Stream|\w*Writer|MemoryMapped\w*|Bitmap|Clipboard|\w*Socket|Web\w*|Tcp\w*|Http\w*|TitleOf|GetWindowText\w*)\b' @() `
+             'what has to do with the picture of a dialog can write or send something, or reads a title' @('DialogPicture.cs', 'PreviewWatch.cs', 'Previews.cs')
+Write-Host "  the source sends no message to a window, and has one call that looks at a dialog and one that photographs the screen" -ForegroundColor DarkGray
+Write-Host "  the first is behind the switch, which is off as it comes, and behind the wait for the paint; the second is a command" -ForegroundColor DarkGray
+Write-Host "  what is read goes to the finder alone and is overwritten (all of this by comparing text; Audit.exe tries it)" -ForegroundColor DarkGray
+
+# 4d. License and provenance.
 #
 # The GPL asks a program to be able to show its notice. Shipping a binary that
 # cannot is not a cosmetic miss, and the About box is the only place it is said,
