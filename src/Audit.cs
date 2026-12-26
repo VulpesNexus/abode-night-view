@@ -1208,6 +1208,17 @@ internal static partial class Audit
                 Check(held.Missed == 0 && let >= 0, "a panel that has not looked like the Navigator for a while is let go, but not at once",
                       let < 0 ? "still covered after 3 s" : held + " at first, gone after " + Ms(300 + let));
                 Check(found >= 0 && found <= 300, "and found again when it does", found < 0 ? AllRects() : Ms(found));
+                Times off = new Times(), expanded = new Times();
+                for (int i = 0; i < 3; i++)
+                {
+                    panel.Collapse(true);
+                    off.Add(Until(() => !Covers(its), 2000));
+                    Pump(TrackingRules.HoldMs + 600);
+                    panel.Collapse(false);
+                    expanded.Add(Until(() => Covers(its), 3000));
+                    Pump(100);
+                }
+                Check(off.AtOnce && expanded.AtOnce, "collapsed to its tabs for a while, it is covered again at once when it is back", "3 times, " + expanded);
                 IntPtr decoy = StandInPanels.ViewAlone(app, new Rectangle(c.W - 410, 590, 300, 120));
                 Pump(2400);
                 Check(Overlays().Count == 2, "a view like that which is in no panel is left alone", AllRects());
@@ -1280,9 +1291,14 @@ internal static partial class Audit
                 Check(moves.AtOnce, "it follows that window", "10 moves, " + moves);
 
                 // Under the overlay on the document, as with an application in the background.
+                // The program can be quicker than the question whether it is there.
                 IntPtr page = OverlayOver(app.CanvasRect(0));
-                Native.SetWindowPos(fly.Outer, page, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-                bool beneath = IsAbove(page, fly.Outer);
+                bool beneath = false;
+                for (int i = 0; i < 5 && !beneath; i++)
+                {
+                    Native.SetWindowPos(fly.Outer, page, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+                    beneath = IsAbove(page, fly.Outer);
+                }
                 double ms = HowLongAbove(page, fly.Outer);
                 Check(beneath && ms <= 400, "a flyout that has got under the overlay on the document is above it again soon",
                       beneath ? "after " + Ms(ms) : "it could not be put there");
@@ -1296,16 +1312,31 @@ internal static partial class Audit
             using (var fly = new StandInPanels(app, true, new Rectangle(f.Left + 300, f.Top + 200, 260, 330)))
             {
                 fly.Show();
-                _nv = Start(harness + "on --region=client");
-                Until(() => Covers(app.ClientRect) && Covers(fly.Page), 15000);
-                Pump(700);
-                Check(Overlays().Count == 2 && Covers(app.ClientRect) && Covers(fly.Page),
-                      "where the whole window is dimmed, a docked one is not dimmed twice, and a flyout, which lies over that, is", AllRects());
-                app.SetViewportCount(0);
-                double t = Until(() => Overlays().Count == 1, 4000);
-                Check(t >= 0 && Covers(app.ClientRect), "and without a document, it is not", AllRects());
-                app.SetViewportCount(1);
-                StopNv();
+                foreach (string region in new[] { Region.Client, Region.Window })
+                {
+                    Native.RECT all = app.ClientRect;                  // it is never dimmed beyond that
+                    _nv = Start(harness + "on --region=" + region);
+                    Until(() => Covers(all) && Covers(fly.Page), 15000);
+                    Pump(700);
+                    if (region == Region.Client)
+                        Check(Overlays().Count == 2 && Covers(all) && Covers(fly.Page),
+                              "where the whole window is dimmed, a docked one is not dimmed twice, and a flyout, which lies over that, is", AllRects());
+                    Watcher rebuilt = Meanwhile(() => HasOverlay(fly.Outer), delegate
+                    {
+                        foreach (int ms in new[] { 0, 10, 60, 200, 0, 10, 60, 200 }) { app.SetViewportCount(0); Thread.Sleep(ms); app.SetViewportCount(1); Pump(300); }
+                    });
+                    Watcher chosen = Meanwhile(() => HasOverlay(fly.Outer), delegate { for (int i = 0; i < 12; i++) { app.TurnDocument(i % 2 * 10); Pump(300); } });
+                    Check(rebuilt.Missed == 0 && chosen.Missed == 0, "with the region " + region + ", it stays covered while the document is rebuilt, and when another one is chosen",
+                          rebuilt + ", and in " + chosen.Missed + " of " + chosen.Looks);
+                    if (region == Region.Client)
+                    {
+                        app.SetViewportCount(0);
+                        double t = Until(() => Overlays().Count == 1, 4000);
+                        Check(t >= 0 && Covers(all), "and without a document, it is not", AllRects());
+                    }
+                    app.SetViewportCount(1);
+                    StopNv();
+                }
 
                 // Off, and with a typing error on the command line or in the settings.
                 foreach (string how in new[] { "off", "sure", "" })

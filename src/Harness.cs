@@ -330,7 +330,7 @@ internal sealed class SyntheticApp : IDisposable
     public void SetViewportCount(int n)
     {
         foreach (IntPtr h in _all) HarnessNative.DestroyWindow(h);
-        _all.Clear(); Documents.Clear();
+        _all.Clear(); Documents.Clear(); _behind = IntPtr.Zero;
         _viewports = Math.Max(0, n);
         Layout();
     }
@@ -370,22 +370,9 @@ internal sealed class SyntheticApp : IDisposable
                     0, 0, cw, ch, dock, IntPtr.Zero, inst, IntPtr.Zero);
                 IntPtr group = HarnessNative.CreateWindowExW(0, "OWL.TabGroup", "", child,
                     0, 0, cw, ch, pane, IntPtr.Zero, inst, IntPtr.Zero);
-                // The document is inset inside the tab group, exactly as the tab
-                // strip insets it in a real Adobe window.
-                IntPtr doc = HarnessNative.CreateWindowExW(0, "OWL.Document", "", child,
-                    1, 24, cw - 2, ch - 25, group, IntPtr.Zero, inst, IntPtr.Zero);
-                // ... and the canvas is inset inside the document by the width of a
-                // scrollbar, which is what makes region=canvas differ from
-                // region=document at all.
-                IntPtr inner = HarnessNative.CreateWindowExW(0, InnerClass, "", child,
-                    0, 0, cw - 2 - 16, ch - 25 - 16, doc, IntPtr.Zero, inst, IntPtr.Zero);
-
                 _fill[dock] = _fill[pane] = _fill[group] = HarnessNative.Bgr(64, 64, 64);
-                _fill[doc] = HarnessNative.Bgr(96, 96, 96);
-                _wedge[inner] = true;
-
-                _all.Add(dock); _all.Add(pane); _all.Add(group); _all.Add(doc); _all.Add(inner);
-                Documents.Add(doc);
+                _all.Add(dock); _all.Add(pane); _all.Add(group);
+                Documents.Add(MakeDocument(group, cw - 2, ch - 25, child));
             }
             else
             {
@@ -404,7 +391,40 @@ internal sealed class SyntheticApp : IDisposable
         }
     }
 
+    private IntPtr MakeDocument(IntPtr group, int w, int h, uint style)
+    {
+        IntPtr inst = HarnessNative.GetModuleHandleW(null);
+        // The document is inset inside the tab group, exactly as the tab strip
+        // insets it in a real Adobe window.
+        IntPtr doc = HarnessNative.CreateWindowExW(0, "OWL.Document", "", style,
+            1, 24, w, h, group, IntPtr.Zero, inst, IntPtr.Zero);
+        // ... and the canvas is inset inside the document by the width of a
+        // scrollbar, which is what makes region=canvas differ from
+        // region=document at all.
+        IntPtr inner = HarnessNative.CreateWindowExW(0, InnerClass, "", style | HarnessNative.WS_VISIBLE,
+            0, 0, w - 16, h - 16, doc, IntPtr.Zero, inst, IntPtr.Zero);
+        _fill[doc] = HarnessNative.Bgr(96, 96, 96);
+        _wedge[inner] = true;
+        _all.Add(doc); _all.Add(inner);
+        return doc;
+    }
+
     // ------------------------------------------------------------------ actions
+
+    /// <summary>Choose another document of the same tab group: the view of the one in front is
+    /// hidden, and that of the other one is shown this many milliseconds later.</summary>
+    public void TurnDocument(int ms)
+    {
+        IntPtr old = Documents[0];
+        Native.RECT r = Native.RectOf(old);
+        if (_behind == IntPtr.Zero)
+            _behind = MakeDocument(Native.GetParent(old), r.W, r.H, HarnessNative.WS_CHILD | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS);
+        HarnessNative.ShowWindow(old, HarnessNative.SW_HIDE);
+        System.Threading.Thread.Sleep(ms);
+        HarnessNative.ShowWindow(_behind, HarnessNative.SW_SHOWNA);
+        Documents[0] = _behind; _behind = old;
+    }
+    private IntPtr _behind;
 
     public void SetBounds(Rectangle r)
     {
@@ -630,6 +650,16 @@ internal sealed class StandInPanels : IDisposable
     {
         HarnessNative.ShowWindow(_palettes[navigator ? 1 : 0], HarnessNative.SW_HIDE);
         HarnessNative.ShowWindow(_palettes[navigator ? 0 : 1], HarnessNative.SW_SHOWNA);
+    }
+
+    /// <summary>Collapse the group to its tabs, or expand it again. The field keeps its place in
+    /// the view, so nothing says that it is back.</summary>
+    public void Collapse(bool collapsed)
+    {
+        Native.RECT r = Native.RectOf(_group);
+        int tabs = (int)(Tabs * _k), w = r.W - 2, h = collapsed ? 0 : r.H - tabs - 1;
+        HarnessNative.MoveWindow(_palettes[0], 1, tabs, w, h, true);
+        HarnessNative.MoveWindow(_views[0], 0, 0, w, h, true);
     }
 
     /// <summary>Without its zoom field, nobody can tell that this is the Navigator.</summary>

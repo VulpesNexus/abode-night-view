@@ -308,6 +308,11 @@ internal sealed class FrameTrack
     /// the overlay is pooled, goes to other frames, and must not take it along.
     /// </summary>
     public int? LinkRefusedAt;
+
+    /// <summary>Whether it had a document view, and since when it has none. Asked for only with a
+    /// Navigator, and with the whole window dimmed.</summary>
+    public bool HadDocument;
+    public int? NoDocumentSince;
 }
 
 // ---------------------------------------------------------------------------
@@ -932,7 +937,14 @@ internal sealed class AbodeNvContext : ApplicationContext
                 if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) dimmed = true;
             }
             string region = RegionFor(ft.Adapter);
-            if (region == Region.Window || region == Region.Client) document = ViewportsOf(ft).Count > 0;
+            if (region == Region.Window || region == Region.Client)
+            {
+                // While a view is rebuilt, and between two documents of one tab group, there is
+                // none for a moment.
+                bool has = ViewportsOf(ft).Count > 0;
+                ft.HadDocument |= has;
+                document = ft.HadDocument && TrackingRules.Counts(has, ref ft.NoDocumentSince, Environment.TickCount);
+            }
             if (!document || docked && dimmed) continue;
             if (!docked)
             {

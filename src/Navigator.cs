@@ -187,10 +187,12 @@ internal sealed class NavigatorWatch
             for (IntPtr h = p.View; h != IntPtr.Zero && h != top; h = Native.GetParent(h)) p.Around.Add(h);
             p.Around.Add(top);
             if (!Native.IsWindowVisible(p.View)) { p.DoubtSince = null; continue; }      // behind another tab
+            // One that does not look like the Navigator any more is left alone, but stays known for
+            // as long as it exists: collapsed to its tabs, it does not, and it is to be covered at
+            // once when it is back.
             int strip = StripOf(p.View);
-            if (strip > 0) { p.Strip = strip; p.DoubtSince = null; }
-            else if (!p.DoubtSince.HasValue) p.DoubtSince = now;
-            else if (unchecked(now - p.DoubtSince.Value) >= TrackingRules.HoldMs) { _panels.Remove(p); continue; }
+            if (strip > 0) p.Strip = strip;
+            if (!TrackingRules.Counts(strip > 0, ref p.DoubtSince, now)) continue;
 
             Native.RECT page = Native.ClientRectOnScreen(p.View);
             page.Bottom -= p.Strip;
