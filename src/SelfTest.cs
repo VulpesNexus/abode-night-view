@@ -98,9 +98,10 @@ internal static class SelfTest
         Console.WriteLine();
         Tracking();
         Console.WriteLine();
+        NothingLeftBehind();
+        Console.WriteLine();
         FindingPreviews();
         FindingInOddDialogs();
-        NothingLeftBehind();
         Console.WriteLine();
         CoveringPreviews();
         Console.WriteLine();
@@ -634,9 +635,16 @@ internal static class SelfTest
     /// A search writes a lot down about the picture, and all of it has to be overwritten
     /// afterward: this looks for it in the memory of this very process. Audit.exe does the
     /// same with the running program, once a dialog has closed.
+    ///
+    /// It comes before the other tests of the finder. Their pictures stay in memory until
+    /// they are collected, and by chance, they hold some of the colors this one looks for:
+    /// up to 156 of them, where 204 would be a failure.
     /// </summary>
     static void NothingLeftBehind()
     {
+        Console.WriteLine("  What a search leaves in memory");
+        Console.WriteLine("  ------------------------------------------------------------------");
+
         var left = new Traces();                     // with all the memory it needs, or that would take the place of what is looked for
         foreach (bool bars in new[] { true, false })
         {
