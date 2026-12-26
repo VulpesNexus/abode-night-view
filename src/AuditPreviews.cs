@@ -631,8 +631,8 @@ internal static partial class Audit
             Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview;
             string line = Line(report, (r.Left - c.Left) + "," + (r.Top - c.Top) + " " + r.W + "x" + r.H);
             Check(line.Contains("DIMMED"), "it says where the preview is and that it is dimmed", line);
-            Check(report.Contains("colors in even steps") && report.Contains("a scroll bar at its edge"),
-                  "and why other parts of dialogs are not", Line(report, "colors in even steps"));
+            Check(report.Contains("like the field in the Color Picker") && report.Contains("a scroll bar at its edge"),
+                  "and why other parts of dialogs are not", Line(report, "like the field in the Color Picker"));
             Check(report.IndexOf(StandInDialog.Secret, StringComparison.OrdinalIgnoreCase) < 0,
                   "but no title and no text of a control", null);
             foreach (string l in Section(report)) Say("      " + l);

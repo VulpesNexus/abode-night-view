@@ -67,7 +67,11 @@ internal enum PreviewKind
     /// <summary>Flat colors: a swatch, an icon, a graph; or a low, long bar.</summary>
     Flat,
 
-    /// <summary>Colors in even steps: a field to choose a color from, a
+    /// <summary>The field in the Color Picker, by its size and the bar beside
+    /// it.</summary>
+    Picker,
+
+    /// <summary>Colors in even steps: another field to choose a color from, a
     /// gradient.</summary>
     Color,
 
@@ -104,7 +108,8 @@ internal sealed class PreviewCandidate
                 case PreviewKind.Frame: return "not dimmed: a frame, mostly background inside";
                 case PreviewKind.Panel: return "not dimmed: controls on it";
                 case PreviewKind.Flat: return "not dimmed: flat colors, like a swatch or a graph";
-                case PreviewKind.Color: return "not dimmed: colors in even steps, like a color field";
+                case PreviewKind.Picker: return "not dimmed: a square with a bar beside it, like the field in the Color Picker";
+                case PreviewKind.Color: return "not dimmed: colors in even steps, like a gradient";
                 case PreviewKind.Table: return "not dimmed: lines at equal distances, like a table of colors";
             }
             return "not dimmed";
@@ -242,6 +247,11 @@ internal static class PreviewFinder
         }
 
         Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background, notes);
+
+        // The Color Picker has no preview. What is as white as a blank page there is the
+        // color that has been chosen.
+        if (found.Candidates.Exists(c => c.Kind == PreviewKind.Picker))
+            foreach (var c in found.Candidates) if (c.Kind == PreviewKind.Picture) c.Kind = PreviewKind.Flat;
         return found;
     }
 
@@ -295,6 +305,7 @@ internal static class PreviewFinder
             var pictures = found.Candidates.GetRange(first, found.Candidates.Count - first);
             pictures.RemoveAll(x => x.Kind != PreviewKind.Picture);
             if (pictures.Count == 0) continue;
+            if (c.Kind == PreviewKind.Panel) continue;                 // no page: it has controls on it, and they are bright as well
             long on = 0;
             foreach (var x in pictures) on += Bright(px, w, x.Rect, main);
             int line = (int)Math.Round(Thick * k);                     // the outline of the box is not on it
@@ -663,9 +674,8 @@ internal static class PreviewFinder
         // directions, but for a few kinks where pure hues meet, or from top to bottom
         // with the hues, which bend, from left to right. A blurred picture is as smooth,
         // but bends in both, unless the blur is a very strong one. The planes of Lab
-        // bend as well. What gives those away is their size.
-        bool computed = Flat < 90 && (Smooth >= 97 && (Even >= 90 || Even >= 60 && Pure >= 3 || Down >= 97 && Colored >= 10) ||
-                                      Smooth >= 90 && IsColorField(box, k));
+        // bend as well, so the field in the Color Picker is not told by its colors.
+        bool computed = Flat < 90 && Smooth >= 97 && (Even >= 90 || Even >= 60 && Pure >= 3 || Down >= 97 && Colored >= 10);
 
         // Drawn in flat colors, as an interface is, and as line art on a page can be.
         // The bars of a graph are flat only from top to bottom once there are gaps
@@ -686,6 +696,7 @@ internal static class PreviewFinder
         else if (HasScrollBar(box, controls, k)) found.Kind = PreviewKind.List;
         else if (Inside < 50) found.Kind = PreviewKind.Frame;
         else if (HasControls(box, controls)) found.Kind = PreviewKind.Panel;
+        else if (IsPicker(px, w, box, background, k)) found.Kind = PreviewKind.Picker;
         else if (black >= seen * 0.995) found.Kind = PreviewKind.Black;
         else if (found.Bright < BrightShare) found.Kind = PreviewKind.Dark;
         else if (computed) found.Kind = PreviewKind.Color;
@@ -695,15 +706,37 @@ internal static class PreviewFinder
         return found;
     }
 
-    /// <summary>A square of 256 pixels, as the field in the Color Picker is: at the
-    /// scaling of the monitor, or at another one, because Photoshop has a setting of its
-    /// own for that. There can be a line around it.</summary>
-    private static bool IsColorField(Native.RECT box, double k)
+    /// <summary>
+    /// The field in the Color Picker: a square of 256 pixels, with a bar as high as itself
+    /// to the right of it for what is the same all over the field. A preview can have that
+    /// size, but no such bar. The scaling is that of the monitor or another one, because
+    /// Photoshop has a setting of its own for it. There can be a line around the field.
+    /// And it can be in two pieces: a gray one has the gray of the dialog in it, from edge
+    /// to edge.
+    /// </summary>
+    private static bool IsPicker(int[] px, int w, Native.RECT box, int background, double k)
     {
         foreach (double scaling in new[] { k, 1, 1.25, 1.5, 1.75, 2 })
         {
             double off = 3 * scaling, side = 256 * scaling + 1;
-            if (Math.Abs(box.W - side) <= off && Math.Abs(box.H - side) <= off) return true;
+            if (Math.Abs(box.W - side) <= off && box.H <= side + off && HasBarBeside(px, w, box, background, scaling)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Is there a bar beside this box, as high as itself? Most of that will do: one
+    /// from black to white has the background color somewhere on its way, and with web
+    /// colors only, that is up to a quarter of it.</summary>
+    private static bool HasBarBeside(int[] px, int w, Native.RECT box, int background, double scaling)
+    {
+        int wide = 0;
+        for (int x = box.Right; x < Math.Min(w, box.Right + 60 * scaling); x++)
+        {
+            int filled = 0;
+            for (int y = box.Top; y < box.Bottom; y++) if (!Near(px[y * w + x], background)) filled++;
+            if (filled * 10 >= box.H * 7) wide++;
+            else if (wide >= 6 * scaling) return true;
+            else wide = 0;
         }
         return false;
     }

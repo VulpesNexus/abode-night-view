@@ -172,14 +172,14 @@ internal sealed class Picture
         return p;
     }
 
-    /// <summary>A black page with a face, two speech balloons, and a caption in a
-    /// box.</summary>
-    public static Picture NightScene(int w, int h)
+    /// <summary>A black page with a caption in a box and a speech balloon; or, crowded,
+    /// with a second balloon and a face.</summary>
+    public static Picture NightScene(int w, int h, bool crowded = true)
     {
         var any = new Random(8);
         var p = new Picture(w, h, 0);
-        p.Ellipse(w * 0.35, h * 0.62, w * 0.09, h * 0.13, 0, Gray(235));
-        foreach (double x in new[] { 0.2, 0.6 })
+        if (crowded) p.Ellipse(w * 0.35, h * 0.62, w * 0.09, h * 0.13, 0, Gray(235));
+        foreach (double x in crowded ? new[] { 0.2, 0.6 } : new[] { 0.2 })
         {
             p.Ellipse(w * x, h * 0.25, w * 0.11, h * 0.16, 0, Gray(255));
             for (int i = 0; i < 4; i++) p.Text((int)(w * (x - 0.06)), (int)(h * 0.18) + i * h / 28, w / 9, h / 36, 0, any);
@@ -206,6 +206,26 @@ internal sealed class Picture
     {
         var p = new Picture(w, h, Gray(255));
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if ((x / square + y / square) % 2 == 1) p.Px[y * w + x] = Gray(204);
+        return p;
+    }
+
+    /// <summary>The same with a figure on it, painted in a few flat tones.</summary>
+    public static Picture FigureOnALayer(int w, int h, int square)
+    {
+        Picture p = Transparent(w, h, square);
+        for (int i = 0; i < 9; i++) p.Ellipse(w * 0.5, h * 0.5, w * (0.29 - 0.03 * i), h * (0.29 - 0.03 * i), 0, Mix(0x8C3C28, 0xFFE2CD, i / 8.0));
+        return p;
+    }
+
+    /// <summary>Four panels as wide as the page and all of the same height.</summary>
+    public static Picture FourPanels(int w, int h)
+    {
+        var p = new Picture(w, h, 0);
+        for (int i = 0; i < 4; i++)
+        {
+            p.Fill(0, i * h / 4 + 2, w, h / 4 - 2, Gray(255 - 45 * i));
+            p.Ellipse(w * (0.3 + 0.1 * i), (i + 0.5) * h / 4, w * 0.2, h * 0.1, 0, Gray(60 + 50 * i));
+        }
         return p;
     }
 
@@ -273,7 +293,8 @@ internal sealed class Picture
 
     /// <summary>The same once a strong blur has gone over a colorful one: nothing in
     /// it is sharp, as in a color field.</summary>
-    public static Picture Blurred(int w, int h) { return Clouds(w, h, new[] { 110, 70 }, 1, 0); }
+    /// <param name="more">Stronger by this factor.</param>
+    public static Picture Blurred(int w, int h, double more = 1) { return Clouds(w, h, new[] { (int)(110 * more), (int)(70 * more) }, 1, 0); }
 
     private static Picture Clouds(int w, int h, int[] sizes, double color, int grain)
     {
@@ -407,6 +428,15 @@ internal sealed class Picture
         return Encoded(0.8224620 * r + 0.1775380 * g, 0.0331942 * r + 0.9668058 * g, 0.0170826 * r + 0.0723974 * g + 0.9105200 * b);
     }
 
+    /// <summary>From white to black in even steps of lightness, so through every
+    /// gray, that of the dialog included.</summary>
+    public static Picture LightnessStrip(int w, int h)
+    {
+        var p = new Picture(w, h, 0);
+        for (int y = 0; y < h; y++) p.Fill(0, y, w, 1, Gray((int)(255 * Lab(100 * (1 - (y + 0.5) / h), 0, 0)[1] + 0.5)));
+        return p;
+    }
+
     public static Picture HueStrip(int w, int h)
     {
         var p = new Picture(w, h, 0);
@@ -506,13 +536,16 @@ internal sealed class MadeUpDialog
             "Button 321 327 150 26; Button 479 327 150 26") { Preview = Rect(10, 10, 301, 354) };
     }
 
-    public static MadeUpDialog Blur()
+    public static MadeUpDialog Blur() { return Blur(210); }
+
+    /// <param name="tall">The height of the preview, which nobody has measured.</param>
+    public static MadeUpDialog Blur(int tall)
     {
-        return new MadeUpDialog("a blur dialog", 321, 311, false,
+        return new MadeUpDialog("a blur dialog" + (tall == 210 ? "" : " with a square preview"), 321, 311, false,
             "Static 79 226 70 14; Static 10 256 53 14; Edit 70 256 50 15; Static 131 256 35 14;" +
             "Button 233 10 78 26; Button 233 44 78 26; Button 233 78 78 18")
         {
-            Preview = Rect(10, 10, 213, 210),
+            Preview = Rect(10, 10, 213, tall),
             Drawn = (p, theme, k) =>
             {
                 int ink = theme < 128 ? 214 : 30;                     // the - and + buttons, and a slider
@@ -571,7 +604,8 @@ internal sealed class MadeUpDialog
             Drawn = (p, theme, k) =>
             {
                 p.Put(Picture.ColorField((int)(256 * k), (int)(256 * k), plane, value, wide), (int)(10 * k), (int)(30 * k));
-                p.Put(Picture.HueStrip((int)(19 * k), (int)(256 * k)), (int)(282 * k), (int)(30 * k));
+                int bar = (int)(19 * k), high = (int)(256 * k);       // for what is the same all over the field
+                p.Put(plane == 4 ? Picture.LightnessStrip(bar, high) : Picture.HueStrip(bar, high), (int)(282 * k), (int)(30 * k));
                 p.Fill((int)(330 * k), (int)(46 * k), (int)(60 * k), (int)(34 * k), plane < 2 ? 0xD84030 : 0xFFFFFF);      // new
                 p.Fill((int)(330 * k), (int)(80 * k), (int)(60 * k), (int)(34 * k), 0xFFFFFF);                             // current: white
             },
@@ -700,6 +734,22 @@ internal sealed class MadeUpDialog
         return new MadeUpDialog("a dialog with a large preview", 960, 560, true,
             "Static 650 14 60 14; ComboBox 720 11 200 23; Static 650 60 60 14; Edit 720 60 50 15; Static 650 92 60 14; Edit 720 92 50 15;" +
             "Button 650 200 90 18; Button 760 520 90 26; Button 860 520 90 26") { Preview = Rect(10, 10, 620, 540) };
+    }
+
+    /// <summary>With the preview and some of the controls on a panel of another
+    /// shade.</summary>
+    public static MadeUpDialog OnAPanel()
+    {
+        string more = "";
+        for (int i = 0; i < 6; i++) more += "Button 460 " + (10 + 34 * i) + " 110 26; Static 460 " + (230 + 24 * i) + " 100 14;";
+        return new MadeUpDialog("a preview on a panel", 590, 400, false,
+            "Static 260 30 60 14; Edit 330 30 50 15; Static 260 62 60 14; Edit 330 62 50 15; Static 260 94 60 14; ComboBox 330 90 100 23;" +
+            "Static 260 126 60 14; Edit 330 126 50 15; " + more)
+        {
+            Preview = Rect(26, 26, 210, 240),
+            Drawn = (p, theme, k) => p.Fill((int)(12 * k), (int)(12 * k), (int)(430 * k), (int)(370 * k),
+                                            Picture.Gray(theme < 128 ? theme + 12 : theme - 14)),
+        };
     }
 
     /// <summary>Hardly anything but numbers to fill in, each with a border around it that

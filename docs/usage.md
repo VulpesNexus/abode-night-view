@@ -293,7 +293,7 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
     previews in dialogs    on; 2 dialogs so far, 14 looks, the longest 9 ms
       Photoshop PSFloatC 548x330, dpi 96, 19 visible controls; 9 looks, the longest 9 ms, the last at 22:14:07
         background 50,50,50, 87 % of the places looked at; 18 controls seen
-        10,30 256x256      bright  37 %  not dimmed: colors in even steps, like a color field
+        10,30 256x256      bright  37 %  not dimmed: a square with a bar beside it, like the field in the Color Picker
                            edges 97/100/100/100, inside 99, paper 0, colored 61, one color 0, four 0, ...
       Photoshop PSFloatC 321x311, dpi 96, 7 visible controls; 5 looks, the longest 4 ms, the last at 22:13:51
         background 50,50,50, 96 % of the places looked at; 7 controls seen

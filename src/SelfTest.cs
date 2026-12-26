@@ -186,17 +186,20 @@ internal static class SelfTest
             Find("night with a tiny light patch", make(), (w, h, theme) => Picture.Night(w, h, 0.005), false, says: "Dark");
             Find("nothing but black, as where the graphics card draws", make(), (w, h, theme) => new Picture(w, h, 0), false, says: "Black");
         }
+        // At 150 %, this preview has the size that the field in the Color Picker has at 125 %.
+        Find("a colorful picture after a strong blur", MadeUpDialog.Blur(213), (w, h, theme) => Picture.Blurred(w, h), true);
+        Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
 
         Find(null, MadeUpDialog.LayerStyle(), null, false, says: "List Flat Flat");
         // The two shapes are the outlines of text fields one above the other.
-        for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Color Flat Shape Shape");
+        for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Picker Flat Shape Shape");
         // With any color but a pure one chosen, by its saturation, brightness, or
         // lightness, and on a monitor that shows more colors than most.
-        foreach (double value in new[] { 0.2, 0.5, 0.9 }) Find(null, MadeUpDialog.ColorPicker(1, value), null, false, says: "Color Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(1, 0.5, true), null, false, says: "Color Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(2, 0.6, true), null, false, says: "Color Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(4, 0.6), null, false, says: "Color Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(4, 0.8, true), null, false, says: "Color Flat Shape Shape");
+        foreach (double value in new[] { 0.2, 0.5, 0.9 }) Find(null, MadeUpDialog.ColorPicker(1, value), null, false, says: "Picker Flat Shape Shape");
+        Find(null, MadeUpDialog.ColorPicker(1, 0.5, true), null, false, says: "Picker Flat Shape Shape");
+        Find(null, MadeUpDialog.ColorPicker(2, 0.6, true), null, false, says: "Picker Flat Shape Shape");
+        Find(null, MadeUpDialog.ColorPicker(4, 0.6), null, false, says: "Picker Flat Shape Shape");
+        Find(null, MadeUpDialog.ColorPicker(4, 0.8, true), null, false, says: "Picker Flat Shape Shape");
         Find(null, MadeUpDialog.Swatches(), null, false, says: "Flat Color Dark");
         Find(null, MadeUpDialog.PaleColors(), null, false, says: "Flat");
         Find(null, MadeUpDialog.ColorTable(true, false), null, false, says: "Table");
@@ -239,6 +242,8 @@ internal static class SelfTest
         Find("a page with wide black margins", size, (w, h, theme) => Picture.BlackMargins(w, h), true, DarkThemes);
         Find("a night scene with speech balloons and a caption", MadeUpDialog.LargePreview(), (w, h, theme) => Picture.NightScene(w, h),
              true, DarkThemes);
+        Find("one with a balloon and a caption that is brighter than that", MadeUpDialog.LargePreview(),
+             (w, h, theme) => Picture.NightScene(w, h, false), true, DarkThemes);
         Find("panels as wide as the page", size, (w, h, theme) => Picture.WidePanels(w, h), true, DarkThemes);
         Find("color art without shading, on white paper", size, (w, h, theme) => Picture.FlatArt(w, h), true, DarkThemes);
         Find("an empty transparent layer", size, (w, h, theme) => Picture.Transparent(w, h, w / 37), true, DarkThemes);
@@ -392,7 +397,54 @@ internal static class SelfTest
         MadeUpDialog picker = MadeUpDialog.ColorPicker(4, 0.6, true);
         Picture seen = picker.Paint(50, 1.25, null);
         r = PreviewFinder.Find(seen.Px, seen.W, seen.H, picker.ControlsAt(1.25), 96, true);
-        Check(!Dims(r), "and by its size, also when that goes with another scaling than the monitor's", Saw(r));
+        Check(!Dims(r), "and the one in the Color Picker by its size and its bar, also at another scaling than the monitor's", Saw(r));
+        seen = picker.Paint(50, 2, null);
+        r = PreviewFinder.Find(seen.Px, seen.W, seen.H, picker.ControlsAt(2), 96, true);
+        Check(!Dims(r) && r.Candidates.Exists(c => c.Rect.Same(MadeUpDialog.Rect(660, 92, 120, 136))),
+              "nor is there a preview in that dialog, however large and white the chosen color is shown", Saw(r));
+        // With web colors only, there are six grays, and one of them is nearly that of the
+        // darkest interface. It runs through a gray field from edge to edge, and it takes up a
+        // quarter of a bar with every lightness.
+        foreach (int plane in new[] { 1, 4 })
+        {
+            MadeUpDialog web = MadeUpDialog.ColorPicker(plane, plane == 1 ? 0 : 0.9);
+            Picture drawn = web.Paint(50, 2, null);
+            seen = Picture.Of(drawn.W, drawn.H, (x, y) =>
+            {
+                int c = drawn.Px[y * drawn.W + x];
+                return ((c >> 16 & 255) + 25) / 51 * 51 << 16 | ((c >> 8 & 255) + 25) / 51 * 51 << 8 | ((c & 255) + 25) / 51 * 51;
+            });
+            r = PreviewFinder.Find(seen.Px, seen.W, seen.H, web.ControlsAt(2), 96, true);
+            Check(!Dims(r) && r.Candidates.Exists(c => c.Kind == PreviewKind.Picker), "with web colors only as well (" + plane + ")", Saw(r));
+        }
+
+        // A preview of that size, with everything beside it but such a bar.
+        foreach (bool sharp in new[] { false, true })
+        {
+            Picture square = sharp ? Picture.Manga(257, 257) : Picture.Blurred(257, 257);
+            r = See(right, p =>
+            {
+                p.Put(square, 20, 60);
+                p.Fill(286, 40, 2, 300, Picture.Gray(90));
+                for (int y = 60; y < 310; y += 32) p.Fill(300, y, 14, 14, Picture.Gray(214));
+            });
+            Check(Dims(r), (sharp ? "nor does a line or a column of marks beside a page" : "a line and a column of marks beside a blurred picture do not") +
+                           " make it a color field", Saw(r));
+        }
+        r = See(right, p => { p.Put(Picture.Blurred(257, 257), 20, 60); p.Put(Picture.Photo(120, 257), 291, 60); });
+        Check(r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 2, "and neither does another picture", Saw(r));
+
+        // Conditions that decide between a picture and something that only looks like it.
+        Alone(right, "soft gray stripes from top to bottom", Picture.Of(300, 300, (x, y) => Picture.Gray((int)(140 + 80 * Math.Sin(x / 23.0)))));
+        foreach (int apart in new[] { 30, 80 })
+            Alone(right, "a gradation with lines over it, " + apart + " pixels apart", Picture.Of(300, 300, (x, y) =>
+                  x % apart == 10 || y % apart == 10 ? 0 : Picture.Gray((int)(40 + 0.35 * x + 0.35 * y))));
+        Alone(right, "fine stripes", Picture.Of(300, 300, (x, y) => Picture.Gray((y / 7 % 2 == 0 ? 230 : 120) - 12 * (x / 50))));
+        Alone(right, "four panels of the same height", Picture.FourPanels(300, 300));
+        Alone(right, "a transparent layer with a figure on it", Picture.FigureOnALayer(300, 300, 16));
+        Alone(right, "a colorful picture after a very strong blur", Picture.Blurred(300, 300, 1.6));
+        Alone(right, "a low, wide photo", Picture.Photo(250, 90));
+        Alone(right, "a photo two pixels from the edge of the dialog", photo, 2);
 
         // Proof that a new dialog has drawn itself. The page is what lies under it.
         Action<Picture> page = p => p.Fill(20, 60, 230, 300, Picture.Gray(255));
@@ -405,6 +457,15 @@ internal static class SelfTest
         r = See(controls, p => { page(p); p.Put(Picture.Photo(240, 200), 295, 180); });
         Check(r.Failure != null, "nor one that has drawn half of them", Saw(r));
         Check(Dims(See(controls, page)), "with all of them where they belong, it is searched", null);
+    }
+
+    /// <summary>This picture, in a dark theme, is found exactly.</summary>
+    static void Alone(List<DialogControl> controls, string what, Picture shown, int x = 20)
+    {
+        PreviewReading r = See(controls, p => p.Put(shown, x, 40));
+        Check(r.Candidates.Count > 0 && r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 1 &&
+              r.Candidates.Exists(c => c.Kind == PreviewKind.Picture && c.Rect.Same(MadeUpDialog.Rect(x, 40, shown.W, shown.H))),
+              what + ": found exactly", Saw(r));
     }
 
     /// <summary>
@@ -2523,6 +2584,13 @@ internal static class SelfTest
             Check(lines.Exists(l => l.Contains(Native.ClassOf(f.Handle) + " with a title bar") && l.Contains(at)) &&
                   !lines.Exists(l => l.Contains("secret-document-name")),
                   "and the live report the windows that are no dialogs it knows, also without", lines.Count == 0 ? "none" : lines[0]);
+            using (var small = new Form { Size = new Size(200, 120), ShowInTaskbar = false })
+            {
+                small.Show();
+                lines = TargetRegistry.NotDialogs(new AdobeTarget[] { mine });
+            }
+            Check(lines.Exists(l => l.Contains(at + ", the largest of ")), "with one line for a class, and the size of the largest in it",
+                  lines.Count == 0 ? "none" : lines[0]);
             Check(TargetRegistry.NotDialogs(new[] { TargetRegistry.ById("indesign") }).Count == 0,
                   "but none of a product whose dialogs are not looked at", null);
 
