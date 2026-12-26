@@ -50,11 +50,11 @@ Photoshop starts switched off deliberately, and the ruler column is a consequenc
 
 ### Previews in dialogs
 
-*Image Size*, the blur filters, and many other dialogs in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, graphs, swatches, and whatever colors are chosen from are left alone, and so is everything doubtful.
+*Image Size*, *Color Range*, the blur filters and most others, and the *Filter Gallery* in Photoshop show a preview, which glares next to a dimmed document. When Photoshop is ticked under *Targets*, that picture is dimmed like the document, and the rest of the dialog stays as it is. Lists, swatches, and whatever colors are chosen from are left alone, and so is everything doubtful.
 
 *Dim previews in dialogs* in the tray menu switches it off. The dialogs of the other products are not looked at.
 
-**The previews have been tested on stand-in windows, and not yet in Photoshop itself.** *Image Size*, a blur dialog, and *Layer Style* have the sizes and the controls that were recorded in Photoshop 2027; the other stand-ins, the *Color Picker* and *Curves* among them, are made up after what those dialogs look like. If a preview stays bright, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
+**This has been tried in Photoshop 2026 and 2027 by a script so far**, with made-up pages and at 100 % scaling; nobody has worked with it by hand yet. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list of dialogs. If a preview stays bright, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
 
 ---
 

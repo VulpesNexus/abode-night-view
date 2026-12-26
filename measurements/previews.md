@@ -2,7 +2,7 @@
 
 How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, tied to each other, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
 
-**No Adobe application was involved.** The dialogs are stand-ins with the window classes and the styles that were recorded in Photoshop 2027, and a preview that is painted straight into them. *Image Size*, a blur dialog, and *Layer Style* also have the sizes and the controls as recorded. The others, the *Color Picker* and *Curves* among them, are made up after what those dialogs look like. Tool: `Audit.exe --previews-only`.
+**Unless a paragraph says so, no Adobe application was involved.** The dialogs are stand-ins with the window classes, the styles, the sizes, and the controls that were recorded in Photoshop 2027, and a preview that is painted straight into them. Some are made up after what those dialogs look like, *Curves* for example. Tool: `Audit.exe --previews-only`.
 
 Machine: a virtual machine with Windows 10 22H2 (19045), one processor core, 1920x1080, and a desktop that is drawn by the processor instead of a graphics card. Build: AbodeNightView.exe 1.6.0, x64.
 
@@ -79,6 +79,17 @@ From the first look after the call that changed the dialog, with looks about 2.5
 
 **The first cover** takes two looks that agree, 30 ms apart at best. The rest is the processor of the guest, which is drawing the opening of the window at the same time.
 
+**In Photoshop itself** (28.0.1, Windows 11, 100 % scaling, the second-darkest interface color, a made-up page), a script opened 27 dialogs while the program was running, and the screen was read 30 to 60 times a second. The first number is the median.
+
+| from the moment the dialog is there | |
+|---|---|
+| the preview has become bright, which is Photoshop's own time | 79 ms, 31 to 578 |
+| it is covered after that, in 18 dialogs opened for the first time | 64 ms, 33 to 142 |
+| it is covered in a dialog of a shape seen before, 3 of them | 13 ms, 0 to 50, each time before it was bright |
+| the overlay is gone after the dialog | 0 to 15 ms |
+
+*Color Range*, a third of whose controls are parked far below the dialog, was bright from 280 ms and covered from 344 ms on. Before such controls were left out, it took 3.4 s.
+
 **Clicks.** The pointer clicked by turns into the application and into the covered preview, ten times each. All ten arrived in the dialog, and the overlay was above it at the moment they did, and in every look after that. With an overlay that belongs to the application frame, as the one on the document does, the dialog was above it at that moment in 10 of 10. That is why the overlay belongs to the dialog.
 
 **To the pixel.** The screen was photographed and compared with what the stand-in had painted: multiplied by k = 0.451 in the preview, and as it is around it. The largest difference in any channel of any pixel was 0 levels, at all three scalings.
@@ -137,6 +148,6 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 
 ## 6. What this does not say
 
-- **Whether Photoshop's previews can be read, and whether its dialogs look as expected.** Nothing here has seen the real ones. A preview that is drawn by the graphics card reads as black and stays as it is.
-- **How long it takes on a machine with a graphics card,** where a window's picture may have to come back from it first. The times above are those of one emulated processor core without one.
+- **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
+- **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.
