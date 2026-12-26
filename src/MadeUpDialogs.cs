@@ -1329,6 +1329,18 @@ internal sealed class MadeUpDialog
         return new MadeUpDialog("Curves", 704, 450, false, "Edit 78 385 60 16; Edit 288 385 60 16") { Class = StandardDialog, Preview = Rect(78, 97, 270, 270) };
     }
 
+    /// <summary>The same construction again, large, and to be resized: New Document. Recorded are
+    /// its size and that it has four fields. Here, they are in the details on the right. The
+    /// templates on the left are a picture that a search would find.</summary>
+    /// <param name="fields">Whether they are there yet.</param>
+    public static MadeUpDialog NewDocument(int w = 1080, int h = 690, bool fields = true)
+    {
+        string x = "Edit " + (w - 280) + " ";
+        return new MadeUpDialog("New Document" + (fields ? "" : " without its fields"), w, h, true,
+            fields ? x + "92 240 24;" + x + "176 110 24;" + x + "236 110 24;" + x + "356 110 24" : "")
+        { Class = StandardDialog, Preview = Rect(0, 46, w - 310, h - 46) };
+    }
+
     /// <summary>With the picture in a window of its own, which is not painted, between the two
     /// scroll bars of the other large filters. It can be resized as the Filter Gallery
     /// can.</summary>

@@ -3303,13 +3303,15 @@ internal static class SelfTest
               "of four classes; an alert and the application itself are not among them", null);
 
         // Every program has standard dialogs, and in Photoshop, the file dialog of Windows is
-        // one. Save for Web and Export As are told by three things, each of which is needed.
+        // one. Save for Web and Export As are told by four things, each of which is needed. The
+        // first three are their size, that it can be changed, and a window that fills them.
         Native.RECT room = MadeUpDialog.Rect(0, 0, 2560, 1392);
         Func<uint, int, int, int, string, int[], bool> taken = (style, w, h, dpi, inside, at) =>
             ps.IsDialog("#32770", style) && ps.IsCommon("#32770") && !ps.IsCommon("PSFloatC") &&
             ps.IsDialogBy("#32770", w, h, dpi, room, inside, MadeUpDialog.Rect(at[0], at[1], at[2], at[3]));
         const string pane = "DroverLord - Window Class";
         const uint sized = 0x96CC0084, fixedSize = 0x96C80084;
+        var screens = new List<int[]>();
         Check(taken(sized, 1119, 842, 96, pane, new[] { 0, 0, 1119, 842 }) && taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 860 }) &&
               taken(sized, 1679, 1263, 144, pane, new[] { 0, 0, 1679, 1263 }),
               "Save for Web and Export As are dialogs to look at", null);
@@ -3332,6 +3334,9 @@ internal static class SelfTest
             if (!taken(sized, w, h, dpi, pane, new[] { 0, 0, w, h }) || taken(sized, w, h * 3 / 4, dpi, pane, new[] { 0, 0, w, h * 3 / 4 }) ||
                 taken(fixedSize, w, h, dpi, pane, new[] { 0, 0, w, h }))
                 wrong = wrong ?? screen[0] + "x" + screen[1] + " at " + scale + " %: " + w + "x" + h;
+            // And at the least size that is taken there, for the fourth thing below.
+            foreach (int[] size in new[] { new[] { w, h }, new[] { room.W * 4 / 5, room.H * 4 / 5 } })
+                screens.Add(new[] { size[0], size[1], scale });
         }
         room = MadeUpDialog.Rect(0, 0, 2560, 1392);
         Check(wrong == null, "where a screen has no room for that size, four fifths of it are enough", wrong);
@@ -3341,6 +3346,40 @@ internal static class SelfTest
         Check(!taken(sized, 1200, 860, 96, pane, new[] { 990, 194, 148, 18 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 0, 1200, 400 }) &&
               !taken(sized, 1200, 860, 96, pane, new[] { 60, 0, 1140, 860 }) && !taken(sized, 1200, 860, 96, pane, new[] { 0, 60, 1200, 800 }),
               "nor one that such a window does not fill, from the upper left corner on", null);
+
+        // All of that holds for New Document as well. The fourth thing is a text field at the
+        // left edge, near the bottom or the top. The made-up ones have theirs where they were
+        // recorded in both years, at these five sizes.
+        Func<MadeUpDialog, int, int, double, bool> told = (d, w, h, k) =>
+            d.ControlsAt(k).Exists(c => ps.IsToldBy("#32770", w, h, c.Class, c.Rect));
+        Func<MadeUpDialog, double, bool> tells = (d, k) => told(d, (int)Math.Round(d.W * k), (int)Math.Round(d.H * k), k);
+        double[] scalings = { 1, 1.25, 1.5, 1.75, 2, 2.5, 3 };
+        foreach (var d in new[] { MadeUpDialog.SaveForWeb(), MadeUpDialog.SaveForWeb(1359, 982),
+                                  MadeUpDialog.ExportAs(), MadeUpDialog.ExportAs(1440, 1000), MadeUpDialog.ExportAs(960, 720) })
+            foreach (double k in scalings) if (!tells(d, k)) wrong = wrong ?? d.Name + " " + d.W + "x" + d.H + " at " + k * 100 + " %";
+        Check(wrong == null, "the zoom tells Save for Web, and the size to export in Export As, at every size that was recorded", wrong);
+        foreach (int[] size in screens)
+            foreach (var d in new[] { MadeUpDialog.SaveForWeb(size[0] * 100 / size[2], size[1] * 100 / size[2]), MadeUpDialog.ExportAs(size[0] * 100 / size[2], size[1] * 100 / size[2]) })
+                if (!told(d, size[0], size[1], size[2] / 100.0)) wrong = wrong ?? d.Name + ", " + size[0] + "x" + size[1] + " at " + size[2] + " %";
+        Check(wrong == null && screens.Count == 14, "and on a small screen, or a strongly scaled one", wrong);
+
+        MadeUpDialog made = MadeUpDialog.NewDocument();
+        Picture templates = made.Paint(50, 1, Picture.Photo(made.Preview.W, made.Preview.H));
+        Check(taken(sized, made.W, made.H, 96, pane, new[] { 0, 0, made.W, made.H }) &&
+              Dims(PreviewFinder.Find(templates.Px, templates.W, templates.H, made.ControlsAt(1), 96, false)),
+              "precondition: New Document has the first three things, and pictures that a search would find", null);
+        foreach (int[] size in new[] { new[] { 1080, 690 }, new[] { 810, 610 }, new[] { 1600, 1000 }, new[] { 2400, 1300 } })
+            foreach (double k in scalings)
+                if (tells(MadeUpDialog.NewDocument(size[0], size[1]), k) || tells(MadeUpDialog.NewDocument(size[0], size[1], false), k))
+                    wrong = wrong ?? size[0] + "x" + size[1] + " at " + k * 100 + " %";
+        Check(wrong == null, "New Document is not to be looked at: its fields are on the right, or not there yet", wrong);
+        foreach (var other in new Dictionary<string, string> {
+            { "beside a list", "Edit 160 60 50 20; Edit 230 100 640 20; Edit 160 650 50 20" }, { "in the middle of the edge", "Edit 42 160 36 18; Edit 42 340 36 18; Edit 42 500 36 18" },
+            { "as wide as the templates", "Edit 24 652 560 24; Edit 24 60 560 24" }, { "without a size", "Edit 0 0 0 0; Edit 42 82 36 0" },
+            { "put away below", "Edit 42 5000 36 18" }, { "to the left", "Edit -32000 82 36 18" }, { "or above", "Edit 42 -400 36 18" },
+            { "of another kind", "Button 42 82 36 18; ComboBox 42 82 36 18; Static 57 636 46 16; ScrollBar 57 636 46 16" } })
+            if (tells(new MadeUpDialog(other.Key, 900, 700, true, other.Value), 1)) wrong = wrong ?? other.Key;
+        Check(wrong == null, "nor is any with a field that is elsewhere, or with something else at that place", wrong);
         string others = null;
         foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);

@@ -1000,7 +1000,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     {
         var dialogs = _dimPreviews ? new List<DetectedDialog>() : null;
         _panelWindows.Clear();
-        var found = TargetRegistry.Discover(ActiveAdapters(), dialogs, _dimNavigator ? _panelWindows : null);
+        var found = TargetRegistry.Discover(ActiveAdapters(), dialogs, _dimNavigator ? _panelWindows : null, _previews.IsOpen);
 
         if (_pinnedPid != 0)
         {

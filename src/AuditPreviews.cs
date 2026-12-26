@@ -933,7 +933,7 @@ internal static partial class Audit
     /// <summary>
     /// Every program has dialogs of the class #32770. Of those in Photoshop, the two with a
     /// preview are taken, and no other one: not an adjustment, which is built the same way,
-    /// and above all not the file dialog of Windows.
+    /// nor New Document, which is as large, and above all not the file dialog of Windows.
     /// </summary>
     static void StandardDialogs(SyntheticApp app)
     {
@@ -968,6 +968,40 @@ internal static partial class Audit
             var none = new Watcher(() => Overlays().Count == 1);
             Pump(1500, none);
             Check(none.Missed == 0, "an adjustment that is built the same way is left alone", none.ToString());
+        }
+        Pump(300);
+        foreach (bool fields in new[] { true, false })
+        {
+            MadeUpDialog layout = small ? MadeUpDialog.NewDocument(860, 610, fields) : MadeUpDialog.NewDocument(1080, 690, fields);
+            using (var d = new StandInDialog(app.Frame, layout, 50, null, 120, 30))
+            {
+                Native.RECT p = d.Preview, c = Native.ClientRectOnScreen(d.Handle);
+                d.Shows(Picture.Photo(p.W, p.H));
+                d.Show();
+                var none = new Watcher(() => Overlays().Count == 1);
+                Pump(3000, none);
+                string all = Report(), unknown = Line(all, "Harness #32770 with a title bar");
+                Check(none.Missed == 0 && unknown.Contains("not a dialog this build knows") && !all.Contains("Harness #32770 " + c.W + "x" + c.H),
+                      layout.Name + ", which is large as well: left alone, and never looked at", none + ", " + unknown);
+            }
+            Pump(300);
+        }
+        using (var d = new StandInDialog(app.Frame, small ? MadeUpDialog.SaveForWeb(860, 610, colors) : MadeUpDialog.SaveForWeb(1119, 842, colors), 50, null, 120, 30))
+        {
+            Native.RECT p = d.Preview;
+            d.Shows(Picture.Manga(p.W, p.H));
+            d.ShowControl("Edit", false, 8);                           // the zoom
+            d.Show();
+            var none = new Watcher(() => Overlays().Count == 1);
+            Pump(1500, none);
+            d.ShowControl("Edit", true, 8);
+            double t = Until(() => OwnedBy(d.Handle) != IntPtr.Zero, 3000);
+            Check(none.Missed == 0 && t >= 0, "Save for Web is not known by a zoom that cannot be seen yet, and is once it can", none + ", then " + Ms(t));
+            Pump(700);
+            for (int i = 0; i < 9; i++) d.ShowControl("Edit", false, i);
+            var stays = new Watcher(() => Overlays().Count == 2);
+            Pump(1500, stays);
+            Check(stays.Missed == 0, "from then on, it stays covered when its fields go before it does, as when it closes", stays.ToString());
         }
         Pump(300);
 

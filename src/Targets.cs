@@ -249,11 +249,14 @@ internal abstract class AdobeTarget
     /// one of this product: see <see cref="IsDialogBy"/>.</summary>
     public virtual bool IsCommon(string cls) { return false; }
 
-    /// <summary>Whether one of a common class is a dialog of this product, by the size of its
+    /// <summary>Whether one of a common class can be a dialog of this product, by the size of its
     /// client area and one of the windows directly in it.</summary>
     /// <param name="room">The work area of the display it is on.</param>
     /// <param name="at">Where that window is, relative to the client area.</param>
     public virtual bool IsDialogBy(string cls, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at) { return false; }
+
+    /// <summary>Whether it is one then, by one of all the windows in it. It takes both.</summary>
+    public virtual bool IsToldBy(string cls, int w, int h, string inside, Native.RECT at) { return false; }
 
     /// <summary>What a dialog with a window of this class in it is, if it is left alone on
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
@@ -678,8 +681,9 @@ internal static class TargetRegistry
     /// <param name="dialogs">Gets the open dialogs of the same products, in the same
     /// pass. Null when nobody wants to know.</param>
     /// <param name="panels">The same for the windows with panels that are not docked.</param>
-    public static List<DetectedFrame> Discover(IEnumerable<AdobeTarget> adapters,
-                                               List<DetectedDialog> dialogs = null, List<IntPtr> panels = null)
+    /// <param name="open">Which windows are dialogs that are followed already.</param>
+    public static List<DetectedFrame> Discover(IEnumerable<AdobeTarget> adapters, List<DetectedDialog> dialogs = null,
+                                               List<IntPtr> panels = null, Predicate<IntPtr> open = null)
     {
         var wanted = new List<AdobeTarget>(adapters);
         var result = new List<DetectedFrame>();
@@ -696,7 +700,7 @@ internal static class TargetRegistry
             if (dialogs != null)
                 foreach (var t in wanted)
                 {
-                    DetectedDialog d = AsDialog(h, cls, pid, t);
+                    DetectedDialog d = AsDialog(h, cls, pid, t, open != null && open(h));
                     if (d != null) { dialogs.Add(d); return true; }
                 }
             if (panels != null)
@@ -736,25 +740,28 @@ internal static class TargetRegistry
     }
 
     /// <summary>The window as a dialog of this product, or null.</summary>
-    public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t)
+    /// <param name="open">It is followed already, and stays that dialog until it is gone. Its size
+    /// can change, and when it closes, the windows in it go before it does.</param>
+    public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t, bool open = false)
     {
         uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
         if (!t.OwnsDialogClass(cls) || !t.IsDialog(cls, style)) return null;
-        if (t.IsCommon(cls))
+        if (t.IsCommon(cls) && !open)
         {
             Native.RECT client = Native.ClientRectOnScreen(h);
             int dpi = (int)Native.DpiOf(h);
             var display = Native.MONITORINFOEX.Create();
             Native.GetMonitorInfoW(Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST), ref display);
-            bool known = false;
-            foreach (IntPtr c in Native.Descendants(h))
+            Func<IntPtr, Native.RECT> at = c =>
             {
-                if (known || Native.GetParent(c) != h || !Native.IsWindowVisible(c)) continue;
                 Native.RECT r = Native.RectOf(c);
                 r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
-                known = t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), r);
-            }
-            if (!known) return null;
+                return r;
+            };
+            List<IntPtr> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible);
+            if (!inside.Exists(c => Native.GetParent(c) == h &&
+                                    t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), at(c))) ||
+                !inside.Exists(c => t.IsToldBy(cls, client.W, client.H, Native.ClassOf(c), at(c)))) return null;
         }
         // Last: every program has standard dialogs, and which one it is, is nobody's business.
         if (!t.OwnsProcess(NameOf(pid))) return null;
@@ -1152,7 +1159,7 @@ internal sealed class PhotoshopTarget : OwlTarget
     public override bool IsCommon(string cls) { return cls == Standard; }
 
     /// <summary>
-    /// Save for Web or Export As, and nothing else of this class.
+    /// Save for Web or Export As, and nothing else of this class, together with IsToldBy.
     ///
     /// Levels, Curves, and all other adjustments of Photoshop 2027 are built the same way.
     /// They have no preview, but graphs and sliders full of colors. None of them can be
@@ -1171,6 +1178,27 @@ internal sealed class PhotoshopTarget : OwlTarget
         return cls == Standard && inside == Drover &&
                w >= Math.Min(800 * dpi / 96, room.W * 4 / 5) && h >= Math.Min(600 * dpi / 96, room.H * 4 / 5) &&
                at.Left == 0 && at.Top == 0 && 4 * at.W >= 3 * w && 4 * at.H >= 3 * h;      // a moment behind while it is resized
+    }
+
+    /// <summary>
+    /// By a text field at the left edge, near the bottom or the top. Save for Web has the zoom
+    /// there, at 57,778 in its 1119 by 842 pixels, and Export As the size to export in, at 42,82
+    /// in its 1200 by 860. Both were there at every size and in every view that was recorded,
+    /// because they keep their distance to the corner.
+    ///
+    /// New Document can be resized and is built the same way, with 1080 by 690 pixels. It has no
+    /// preview, but templates, whose pictures would be taken for one, so it must never be looked
+    /// at. Its four fields are for the details on the right.
+    ///
+    /// The limits are parts of the dialog, because Photoshop can scale its interface by itself.
+    /// The zoom ends 103 pixels from the left at 100 %, which is less than a fifth from a width of
+    /// 515 on. The size ends 100 below the top, less than a quarter from a height of 400 on: a
+    /// small screen with a strong scaling has no more than some 450 for a dialog.
+    /// </summary>
+    public override bool IsToldBy(string cls, int w, int h, string inside, Native.RECT at)
+    {
+        return cls == Standard && inside == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h &&
+               5 * at.Right <= w && (4 * at.Bottom <= h || 4 * at.Top >= 3 * h);
     }
 
     /// <summary>In InDesign and Illustrator, the graphics card draws the document into a window

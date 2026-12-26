@@ -970,10 +970,11 @@ internal sealed class StandInDialog : IDisposable
 
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
 
-    /// <summary>Hide or show the first control of this class.</summary>
-    public void ShowControl(string cls, bool show)
+    /// <summary>Hide or show a control of this class.</summary>
+    /// <param name="which">Which of them, counted from 0.</param>
+    public void ShowControl(string cls, bool show, int which = 0)
     {
-        IntPtr h = _controls[_layout.Controls.FindIndex(c => c.Class == cls)];
+        IntPtr h = _controls[_layout.Controls.IndexOf(_layout.Controls.FindAll(c => c.Class == cls)[which])];
         HarnessNative.ShowWindow(h, show ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE);
     }
 

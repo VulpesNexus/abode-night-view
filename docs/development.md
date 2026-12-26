@@ -64,12 +64,12 @@ Development-tree tools:
 
 ```powershell
 .\Audit.exe               # mechanical checks against windows it owns: about
-                          #   225 on one monitor, more on several
+                          #   230 on one monitor, more on several
 .\Audit.exe --windows-only     # without what reads the screen or needs the
                                #   foreground
 .\Audit.exe --previews-only    # only what is dimmed besides the documents, the
                                #   previews in dialogs above all
-.\Audit.exe --selftest    # 775 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 780 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, finding previews, the Navigator,
                           #   the notification, restart state, dialog layout,
                           #   text measurement, text spacing, and the license
@@ -124,7 +124,7 @@ Still outstanding:
 
 - **Working with the previews in Photoshop's dialogs**, with *Previews in dialogs* ticked. A script has opened them, at 100 % scaling, and compared what is covered with what is in them; [Compatibility](compatibility.md#previews-in-dialogs) has the list. It has not worked in them. Drag the picture in the preview, zoom in and out, move the sliders, resize *Image Size*, *Smart Sharpen*, the *Filter Gallery*, and *Liquify* by hand, close them with *OK*, *Cancel*, *Esc*, and the title bar, and look for a preview that stays bright or becomes so, and above all for a dark rectangle that stays behind. Open the tray menu while Photoshop is busy with a filter. Go to *2-Up* in *Export As*, and open *Reduce Noise*, which the script has not. Open a dialog on a picture at 800 % or more; its preview is expected to stay bright. On a scaled monitor, and with a second one. *Diagnostics...* under the tray icon has the reasons.
 - **Working with the *Navigator*.** Drag the frame in it, zoom with the slider, change its tab group, dock and undock it, collapse it to an icon, resize the dock, and go through the full screen modes with *F*. Look for a dark rectangle where the panel is not, and for a page that is dimmed twice.
-- **What is no preview and has not been looked at yet.** Look for anything that is dimmed in: the newer *Color Picker* with rounded controls, small and enlarged, with H, S, B, L, a, and b selected in turn; the older one with *Only Web Colors* ticked; the *Gradient Editor* and its list of presets; the *Color Table* of an indexed picture; *Color Libraries*; the other pages of *Layer Style*; *New Document* with templates that show photos, which may well be dimmed; *Curves* with a bent curve; and *Levels*, a second time on a picture it has just been applied to.
+- **What is no preview and has not been looked at yet.** Look for anything that is dimmed in: the newer *Color Picker* with rounded controls, small and enlarged, with H, S, B, L, a, and b selected in turn; the older one with *Only Web Colors* ticked; the *Gradient Editor* and its list of presets; the *Color Table* of an indexed picture; *Color Libraries*; the other pages of *Layer Style*; *New Document* with templates that show photos; *Curves* with a bent curve; and *Levels*, a second time on a picture it has just been applied to.
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** The code is scaling-independent by construction; 100 % is measured and 125 % has been eyeballed.
 - Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas *discovery* in CPU mode is the one thing the renderer-independence measurement does not cover.

@@ -429,6 +429,15 @@ Assert-Text 'PreviewWatch.cs' 'if (d.Alone != null) return d.Alone + ", which is
 Assert-Text 'Targets.cs' '{ return cls.StartsWith("CR", StringComparison.Ordinal) ? "Camera Raw" : null; }' $early
 Assert-Text 'Targets.cs' 'public override bool HasOnlyViews(string dialogClass) { return dialogClass == "PSFilter_WindowClass"; }' $early
 Assert-Text 'Targets.cs' 'return cls == Standard && inside == Drover &&' $early
+Assert-Text 'Targets.cs' ('return cls == Standard && inside == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h && ' +
+    '5 * at.Right <= w && (4 * at.Bottom <= h || 4 * at.Top >= 3 * h);') $early
+Assert-Text 'Targets.cs' ('if (!inside.Exists(c => Native.GetParent(c) == h && t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), at(c))) || ' +
+    '!inside.Exists(c => t.IsToldBy(cls, client.W, client.H, Native.ClassOf(c), at(c)))) return null;') $early
+Assert-Text 'Targets.cs' 'List<IntPtr> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible);' $early
+Assert-Lines '\bAsDialog\s*\(' @('DetectedDialog d = AsDialog(h, cls, pid, t, open != null && open(h));',
+    'public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t, bool open = false)', 'if (AsDialog(h, cls, pid, t) != null) continue;',
+    'DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);') $early
+Assert-Text 'AbodeNightView.cs' 'TargetRegistry.Discover(ActiveAdapters(), dialogs, _dimNavigator ? _panelWindows : null, _previews.IsOpen);' $early
 
 # What it reads: the dialog it is given, and in that, not a pixel of a window that is not
 # known to be painted, because Windows can hand out what the screen shows there. The copy
