@@ -581,7 +581,7 @@ internal static partial class Audit
 
     static void OtherDialogs(SyntheticApp app)
     {
-        foreach (var layout in new[] { MadeUpDialog.ColorPicker(0), MadeUpDialog.LayerStyle(), MadeUpDialog.Curves() })
+        foreach (var layout in new[] { MadeUpDialog.ColorPicker(4, 0.6), MadeUpDialog.NewerColorPicker(249, 249, 4, 0.6), MadeUpDialog.LayerStyle(), MadeUpDialog.Curves() })
             using (var d = new StandInDialog(app.Frame, layout, 50, null, 120, 110))
             {
                 d.Show();

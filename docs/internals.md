@@ -157,10 +157,10 @@ Photoshop paints the preview of a filter, or of *Image Size*, straight into the 
 
 | left alone | how it is told |
 |---|---|
-| a list | a scroll bar at its edge |
+| a list | a scroll bar at its edge; or one to the right of it, as high as itself and no farther away than it is wide |
 | a group of controls | mostly background inside its frame, or controls on it |
 | a swatch, an icon, a graph | flat colors without white paper, or flat from top to bottom, as the bars of a histogram are; below 100 pixels, whatever has little detail, or is a long bar |
-| the field in the *Color Picker* | as wide as that field and not higher, with a bar beside it, to the right, that is as high. Its colors do not tell, because the Lab planes bend as a blurred picture does. Nothing else in such a dialog is a preview either: a white swatch can look like a blank page |
+| the field in the *Color Picker* | a bar to the right of it that is as high as itself, at least 16 pixels wide, and away from it by a third of its own width or more, but not by more than that width. The size of the field does not tell: in the older *Color Picker*, it has 256 by 256 pixels, and the newer one can be resized. Nor do the colors, because the Lab planes bend as a blurred picture does. Nothing else in such a dialog is a preview either: a white swatch can look like a blank page |
 | another color field, a gradient | colors in even steps along straight lines, in both directions or from top to bottom |
 | a table of colors | flat cells of many colors, with lines from edge to edge at equal distances |
 | a dark picture | less than 3 % of it is brighter than dimmed white |
@@ -176,7 +176,7 @@ A blur with a radius of some 30 pixels or more leaves so little of a picture tha
 
 **And it is not searched before its controls can be seen.** An application can take its time between saying that it has painted and painting, and a white page under a dialog is large, solid, and bright, just like a preview. So in the first two seconds after a new dialog has been painted, it is searched only once four fifths of its controls show in the picture, each with one even color around it, and at least half of them on the background. After that, it is searched in any case, because there are dialogs whose controls hardly show; and should the background change between two looks, what was found before it did has to be found again.
 
-**Once covered, it stays covered**, for as long as something fills its place, dark or not. A place that is empty is waited for, for 1.5 s, because a preview is erased before it is drawn anew. The overlay can still grow then, but not shrink, except in the first second after the dialog has appeared or has been resized: until the application has painted it anew, the window shows the old picture, which may be the larger one. A dialog that is resized by hand stretches the overlay along with it until the next look. Controls that appear in its place uncover it at once.
+**Once covered, it stays covered**, for as long as something fills its place, dark or not. A place that is empty is waited for, for 1.5 s, because a preview is erased before it is drawn anew. The overlay can still grow then, but not shrink, except in the first second after the dialog has appeared or has been resized: until the application has painted it anew, the window shows the old picture, which may be the larger one. A dialog that is resized by hand stretches the overlay along with it until the next look. Controls that appear in its place uncover it at once, and so does a look that finds the *Color Picker*: whatever was covered there before its bar could be seen was no preview, and a color field must not stay dimmed.
 
 **The overlay belongs to the dialog**, not to the application frame. The dialog and the overlay on the page are both owned by the frame, and a click into the dialog raises it above everything else the frame owns. What the dialog owns comes along. Apart from that, the pool, the owner link, and the z-order rules above are the same for both.
 

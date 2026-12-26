@@ -191,15 +191,19 @@ internal static class SelfTest
         Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
 
         Find(null, MadeUpDialog.LayerStyle(), null, false, says: "List Flat Flat");
-        // The two shapes are the outlines of text fields one above the other.
-        for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Picker Flat Shape Shape");
+        for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Picker Flat");
         // With any color but a pure one chosen, by its saturation, brightness, or
         // lightness, and on a monitor that shows more colors than most.
-        foreach (double value in new[] { 0.2, 0.5, 0.9 }) Find(null, MadeUpDialog.ColorPicker(1, value), null, false, says: "Picker Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(1, 0.5, true), null, false, says: "Picker Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(2, 0.6, true), null, false, says: "Picker Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(4, 0.6), null, false, says: "Picker Flat Shape Shape");
-        Find(null, MadeUpDialog.ColorPicker(4, 0.8, true), null, false, says: "Picker Flat Shape Shape");
+        foreach (double value in new[] { 0.2, 0.5, 0.9 }) Find(null, MadeUpDialog.ColorPicker(1, value), null, false, says: "Picker Flat");
+        Find(null, MadeUpDialog.ColorPicker(1, 0.5, true), null, false, says: "Picker Flat");
+        Find(null, MadeUpDialog.ColorPicker(2, 0.6, true), null, false, says: "Picker Flat");
+        Find(null, MadeUpDialog.ColorPicker(4, 0.6), null, false, says: "Picker Flat");
+        Find(null, MadeUpDialog.ColorPicker(4, 0.8, true), null, false, says: "Picker Flat");
+        // The newer one, as it opens, and as narrow, as wide, and as high as somebody may
+        // have made it.
+        for (int plane = 0; plane < 5; plane++) Find(null, MadeUpDialog.NewerColorPicker(249, 249, plane, 0.6), null, false, says: "Picker Flat");
+        foreach (var field in new[] { new[] { 164, 249 }, new[] { 640, 330 }, new[] { 300, 700 } })
+            Find(null, MadeUpDialog.NewerColorPicker(field[0], field[1], 4, 0.6), null, false, says: "Picker Flat");
         Find(null, MadeUpDialog.Swatches(), null, false, says: "Flat Color Dark");
         Find(null, MadeUpDialog.PaleColors(), null, false, says: "Flat");
         Find(null, MadeUpDialog.ColorTable(true, false), null, false, says: "Table");
@@ -372,6 +376,17 @@ internal static class SelfTest
         controls = new List<DialogControl>(right) { Control(322, 200, 16, 40, true) };
         r = See(controls, p => p.Put(photo, 20, 20));
         Check(Dims(r), "a short scroll bar beside a preview does not make it one", Saw(r));
+        // Lists of gradients, which are pictures to a program, with their scroll bar a few
+        // pixels away.
+        foreach (var bar in new[] { Control(330, 20, 16, 300, true), Control(345, 20, 16, 300, true), Control(330, 60, 16, 260, true), Control(330, 20, 16, 260, true) })
+        {
+            bool its = bar.Rect.Left == 330 && bar.Rect.H == 300;
+            r = See(new List<DialogControl>(right) { bar }, p => p.Put(photo, 20, 20));
+            Check(Dims(r) == !its && r.Candidates.Exists(c => c.Kind == PreviewKind.List) == its,
+                  (its ? "one as high as the picture makes it a list, up to its own width away" : "one that is not, or is farther away, does not") + " (" + bar.Rect + ")", Saw(r));
+        }
+        r = See(new List<DialogControl>(right) { Control(74, 20, 16, 300, true) }, p => p.Put(Picture.Photo(270, 300), 100, 20));
+        Check(Dims(r), "nor does one to the left of it, which belongs to something else", Saw(r));
         controls = new List<DialogControl>(right) { Control(50, 60, 220, 160) };
         r = See(controls, p => p.Put(photo, 20, 20));
         Check(!Dims(r), "an area with one large control on it is no picture", Saw(r));
@@ -397,10 +412,10 @@ internal static class SelfTest
         MadeUpDialog picker = MadeUpDialog.ColorPicker(4, 0.6, true);
         Picture seen = picker.Paint(50, 1.25, null);
         r = PreviewFinder.Find(seen.Px, seen.W, seen.H, picker.ControlsAt(1.25), 96, true);
-        Check(!Dims(r), "and the one in the Color Picker by its size and its bar, also at another scaling than the monitor's", Saw(r));
+        Check(!Dims(r), "and the one in the Color Picker by its bar, also at another scaling than the monitor's", Saw(r));
         seen = picker.Paint(50, 2, null);
         r = PreviewFinder.Find(seen.Px, seen.W, seen.H, picker.ControlsAt(2), 96, true);
-        Check(!Dims(r) && r.Candidates.Exists(c => c.Rect.Same(MadeUpDialog.Rect(660, 92, 120, 136))),
+        Check(!Dims(r) && r.Candidates.Exists(c => c.Rect.Same(MadeUpDialog.Rect(618, 94, 122, 138))),
               "nor is there a preview in that dialog, however large and white the chosen color is shown", Saw(r));
         // With web colors only, there are six grays, and one of them is nearly that of the
         // darkest interface. It runs through a gray field from edge to edge, and it takes up a
@@ -418,21 +433,24 @@ internal static class SelfTest
             Check(!Dims(r) && r.Candidates.Exists(c => c.Kind == PreviewKind.Picker), "with web colors only as well (" + plane + ")", Saw(r));
         }
 
-        // A preview of that size, with everything beside it but such a bar.
+        // A picture with everything beside it but such a bar: each of these differs from one in
+        // a single measure.
         foreach (bool sharp in new[] { false, true })
         {
             Picture square = sharp ? Picture.Manga(257, 257) : Picture.Blurred(257, 257);
-            r = See(right, p =>
-            {
-                p.Put(square, 20, 60);
-                p.Fill(286, 40, 2, 300, Picture.Gray(90));
-                for (int y = 60; y < 310; y += 32) p.Fill(300, y, 14, 14, Picture.Gray(214));
-            });
-            Check(Dims(r), (sharp ? "nor does a line or a column of marks beside a page" : "a line and a column of marks beside a blurred picture do not") +
-                           " make it a color field", Saw(r));
+            string what = sharp ? "beside a page, " : "beside a blurred picture, ";
+            Beside(right, square, what + "a bar as high as it is, 12 pixels away and 19 wide", true, p => p.Fill(289, 60, 19, 257, 0xD84030));
+            Beside(right, square, what + "one that is too thin", false, p => p.Fill(283, 60, 10, 257, 0xD84030));
+            Beside(right, square, what + "one that is as close as a scroll bar", false, p => p.Fill(281, 60, 17, 257, 0xD84030));
+            Beside(right, square, what + "one that is far away", false, p => p.Fill(317, 60, 19, 257, 0xD84030));
+            Beside(right, square, what + "one that is shorter", false, p => p.Fill(289, 60, 19, 206, 0xD84030));
+            Beside(right, square, what + "one that is much higher", false, p => { p.Fill(20, 220, 257, 97, Picture.Gray(50)); p.Fill(289, 60, 19, 257, 0xD84030); }, 160);
+            Beside(right, square, what + "a column of marks", false, p => { for (int y = 60; y < 317; y += 32) p.Fill(289, y, 19, 14, 0xD84030); });
         }
-        r = See(right, p => { p.Put(Picture.Blurred(257, 257), 20, 60); p.Put(Picture.Photo(120, 257), 291, 60); });
-        Check(r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 2, "and neither does another picture", Saw(r));
+        r = See(right, p => { p.Put(Picture.Blurred(257, 257), 20, 60); p.Put(Picture.Photo(100, 257), 315, 60); });
+        Check(r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).Count == 2, "another picture beside it is none, either", Saw(r));
+        r = See(right, p => { p.Fill(20, 40, 340, 300, 0); p.Fill(60, 90, 120, 200, 0xFFFFFF); p.Fill(192, 90, 19, 200, 0xFFFFFF); });
+        Check(Dims(r) && !r.IsColorPicker && r.Candidates[0].Rect.W == 340, "nor is a narrow panel beside a wide one on a black page", Saw(r));
 
         // Conditions that decide between a picture and something that only looks like it.
         Alone(right, "soft gray stripes from top to bottom", Picture.Of(300, 300, (x, y) => Picture.Gray((int)(140 + 80 * Math.Sin(x / 23.0)))));
@@ -457,6 +475,16 @@ internal static class SelfTest
         r = See(controls, p => { page(p); p.Put(Picture.Photo(240, 200), 295, 180); });
         Check(r.Failure != null, "nor one that has drawn half of them", Saw(r));
         Check(Dims(See(controls, page)), "with all of them where they belong, it is searched", null);
+    }
+
+    /// <summary>This picture, in a dark theme, with something drawn beside it. Is it taken for
+    /// the field in the Color Picker, or found exactly?</summary>
+    static void Beside(List<DialogControl> controls, Picture shown, string what, bool picker, Action<Picture> more, int high = 0)
+    {
+        PreviewReading r = See(controls, p => { p.Put(shown, 20, 60); more(p); });
+        Native.RECT box = MadeUpDialog.Rect(20, 60, shown.W, high == 0 ? shown.H : high);
+        Check(picker ? r.IsColorPicker && !Dims(r) : !r.IsColorPicker && r.Candidates.Exists(c => c.Kind == PreviewKind.Picture && c.Rect.Same(box)),
+              what + (picker ? ", makes it a color field" : ", does not"), Saw(r));
     }
 
     /// <summary>This picture, in a dark theme, is found exactly.</summary>
@@ -591,6 +619,10 @@ internal static class SelfTest
         d.Take(new PreviewReading { Failure = "no clear background color" }, t += 40);
         d.Take(new PreviewReading { Failure = "no clear background color" }, t += 9000);
         Check(Covered(d, a), "a look that failed says nothing about it", Covers(d));
+
+        DialogCovers late = Covering(false, a, ok, ref t);
+        late.Take(See(PreviewKind.Picker, a), t += 40);
+        Check(late.Covers.Count == 0, "but not in the Color Picker, once its bar has been seen", Covers(late));
 
         DialogCovers grows = Covering(true, MadeUpDialog.Rect(50, 50, 200, 250), ok, ref t);
         Settle(grows, See(PreviewKind.Picture, a), ref t);

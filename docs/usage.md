@@ -291,14 +291,14 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
 
 ```
     previews in dialogs    on; 2 dialogs so far, 14 looks, the longest 9 ms
-      Photoshop PSFloatC 548x330, dpi 96, 19 visible controls; 9 looks, the longest 9 ms, the last at 22:14:07
-        background 50,50,50, 87 % of the places looked at; 18 controls seen
-        10,30 256x256      bright  37 %  not dimmed: a square with a bar beside it, like the field in the Color Picker
-                           edges 97/100/100/100, inside 99, paper 0, colored 61, one color 0, four 0, ...
+      Photoshop PSFloatC 533x371, dpi 96, 43 visible controls; 9 looks, the longest 9 ms, the last at 22:14:07
+        background 83,83,83, 86 % of the places looked at; 42 controls seen
+        10,31 287x256      bright  35 %  not dimmed: a bar beside it, as high as itself, like the field in the Color Picker
+                           edges 100/96/100/96, inside 95, paper 0, colored 90, one color 4, four 6, ...
       Photoshop PSFloatC 321x311, dpi 96, 7 visible controls; 5 looks, the longest 4 ms, the last at 22:13:51
-        background 50,50,50, 96 % of the places looked at; 7 controls seen
-        10,10 213x210      bright  84 %  DIMMED: a picture
-                           edges 100/100/100/100, inside 99, paper 40, colored 0, one color 48, four 71, ...
+        background 83,83,83, 97 % of the places looked at; 7 controls seen
+        10,10 208x208      bright  99 %  DIMMED: a picture
+                           edges 100/100/100/100, inside 99, paper 46, colored 0, one color 52, four 56, ...
 ```
 
 Each rectangle in it was large enough to be asked about. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.

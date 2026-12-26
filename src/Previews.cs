@@ -55,7 +55,7 @@ internal enum PreviewKind
     /// <summary>Not a rectangle, once what merely touches it is taken away.</summary>
     Shape,
 
-    /// <summary>A scroll bar at its edge.</summary>
+    /// <summary>A scroll bar at its edge, or right beside it.</summary>
     List,
 
     /// <summary>An outline with mostly background inside.</summary>
@@ -67,8 +67,7 @@ internal enum PreviewKind
     /// <summary>Flat colors: a swatch, an icon, a graph; or a low, long bar.</summary>
     Flat,
 
-    /// <summary>The field in the Color Picker, by its size and the bar beside
-    /// it.</summary>
+    /// <summary>The field in the Color Picker, by the bar beside it.</summary>
     Picker,
 
     /// <summary>Colors in even steps: another field to choose a color from, a
@@ -104,11 +103,11 @@ internal sealed class PreviewCandidate
                 case PreviewKind.Dark: return "not dimmed: dark already";
                 case PreviewKind.Black: return "not dimmed: reads as black, as a picture drawn by the graphics card does";
                 case PreviewKind.Shape: return "not dimmed: not a solid rectangle";
-                case PreviewKind.List: return "not dimmed: a scroll bar at its edge, so a list";
+                case PreviewKind.List: return "not dimmed: a scroll bar at its edge or right beside it, so a list";
                 case PreviewKind.Frame: return "not dimmed: a frame, mostly background inside";
                 case PreviewKind.Panel: return "not dimmed: controls on it";
                 case PreviewKind.Flat: return "not dimmed: flat colors, like a swatch or a graph";
-                case PreviewKind.Picker: return "not dimmed: a square with a bar beside it, like the field in the Color Picker";
+                case PreviewKind.Picker: return "not dimmed: a bar beside it, as high as itself, like the field in the Color Picker";
                 case PreviewKind.Color: return "not dimmed: colors in even steps, like a gradient";
                 case PreviewKind.Table: return "not dimmed: lines at equal distances, like a table of colors";
             }
@@ -130,6 +129,8 @@ internal sealed class PreviewReading
     public int ControlsSeen;
 
     public readonly List<PreviewCandidate> Candidates = new List<PreviewCandidate>();
+
+    public bool IsColorPicker { get { return Candidates.Exists(c => c.Kind == PreviewKind.Picker); } }
 }
 
 // ---------------------------------------------------------------------------
@@ -164,6 +165,7 @@ internal static class PreviewFinder
     private const int Samples = 20000;       // per candidate; enough for a share in percent
     private const int MostCandidates = 12;
     private const int FewestLines = 6;       // of a table; a page with a strip of four panels has five at most
+    private const int ThinnestBar = 16;      // pixels, at any scaling: the one in the Color Picker has 19 at least
 
     /// <summary>
     /// Look for preview pictures in the picture of a dialog's client area.
@@ -250,7 +252,7 @@ internal static class PreviewFinder
 
         // The Color Picker has no preview. What is as white as a blank page there is the
         // color that has been chosen.
-        if (found.Candidates.Exists(c => c.Kind == PreviewKind.Picker))
+        if (found.IsColorPicker)
             foreach (var c in found.Candidates) if (c.Kind == PreviewKind.Picture) c.Kind = PreviewKind.Flat;
         return found;
     }
@@ -292,7 +294,7 @@ internal static class PreviewFinder
             if (box.W < side || box.H < side) continue;
             if (onABox && 10L * box.W * box.H >= 9L * area.W * area.H) continue;      // the flat box itself
             int main, share; bool drawn;
-            PreviewCandidate c = Judge(px, w, controls, k, found.Background, background, box, edges,
+            PreviewCandidate c = Judge(px, w, taken.Length / w, controls, k, found.Background, background, box, edges,
                                        notes.Colors, out main, out share, out drawn);
             if (!solid && c.Kind != PreviewKind.Frame) c.Kind = PreviewKind.Shape;
             found.Candidates.Add(c);
@@ -591,7 +593,7 @@ internal static class PreviewFinder
     /// <param name="main">Its most frequent color, and in <paramref name="share"/> how
     /// much of it has that, in percent.</param>
     /// <param name="drawn">It is drawn in flat colors.</param>
-    private static PreviewCandidate Judge(int[] px, int w, IList<DialogControl> controls, double k,
+    private static PreviewCandidate Judge(int[] px, int w, int h, IList<DialogControl> controls, double k,
                                           int theme, int background, Native.RECT box, double[] edges,
                                           Dictionary<int, int> colors, out int main, out int share, out bool drawn)
     {
@@ -696,7 +698,7 @@ internal static class PreviewFinder
         else if (HasScrollBar(box, controls, k)) found.Kind = PreviewKind.List;
         else if (Inside < 50) found.Kind = PreviewKind.Frame;
         else if (HasControls(box, controls)) found.Kind = PreviewKind.Panel;
-        else if (IsPicker(px, w, box, background, k)) found.Kind = PreviewKind.Picker;
+        else if (background == theme && IsPicker(px, w, h, box, background)) found.Kind = PreviewKind.Picker;
         else if (black >= seen * 0.995) found.Kind = PreviewKind.Black;
         else if (found.Bright < BrightShare) found.Kind = PreviewKind.Dark;
         else if (computed) found.Kind = PreviewKind.Color;
@@ -707,38 +709,44 @@ internal static class PreviewFinder
     }
 
     /// <summary>
-    /// The field in the Color Picker: a square of 256 pixels, with a bar as high as itself
-    /// to the right of it for what is the same all over the field. A preview can have that
-    /// size, but no such bar. The scaling is that of the monitor or another one, because
-    /// Photoshop has a setting of its own for it. There can be a line around the field.
-    /// And it can be in two pieces: a gray one has the gray of the dialog in it, from edge
-    /// to edge.
+    /// The field in the Color Picker, by the bar to the right of it, for what is the same all
+    /// over the field. Its size does not tell: the older Color Picker has a field of 256 by 256
+    /// pixels, the newer one can be resized, and the scaling of both need not be the
+    /// monitor's. The bar tells. It is as high as the field, 19 to 22 pixels wide at 100 %, and
+    /// two thirds of its own width away. A scroll bar is closer, and another picture is wider.
+    ///
+    /// In the older one, the mark on the bar comes so close to both that field, mark, and bar
+    /// hang together. The bar is at the right end of the box then.
     /// </summary>
-    private static bool IsPicker(int[] px, int w, Native.RECT box, int background, double k)
+    private static bool IsPicker(int[] px, int w, int h, Native.RECT box, int background)
     {
-        foreach (double scaling in new[] { k, 1, 1.25, 1.5, 1.75, 2 })
-        {
-            double off = 3 * scaling, side = 256 * scaling + 1;
-            if (Math.Abs(box.W - side) <= off && box.H <= side + off && HasBarBeside(px, w, box, background, scaling)) return true;
-        }
-        return false;
+        int end = (box.Left + box.Right) / 2, from, to;
+        while (end < w && IsFull(px, w, end, box.Top, box.Bottom, background)) end++;
+        for (from = end; from < w && !IsFull(px, w, from, box.Top, box.Bottom, background); ) from++;
+        for (to = from; to < w && IsFull(px, w, to, box.Top, box.Bottom, background); ) to++;
+        int gap = from - end, wide = to - from;
+        if (wide < ThinnestBar || 10 * gap < 3 * wide || gap > wide) return false;
+
+        // The field can be in two pieces: a gray one has the gray of the dialog in it, from
+        // edge to edge. So the bar says how high it is, and the field has to go on along it.
+        int at = (from + to) / 2, top = box.Top, bottom = box.Bottom;
+        while (Near(px[top * w + at], background)) top++;
+        while (Near(px[(bottom - 1) * w + at], background)) bottom--;
+        int high = bottom - top;
+        if (10 * (box.H - high) > box.H) return false;
+        for (int y = top - 1; y >= 0 && top - y <= wide; y--) if (!Near(px[y * w + at], background)) top = y;
+        for (int y = bottom; y < h && y - bottom < wide; y++) if (!Near(px[y * w + at], background)) bottom = y + 1;
+        return bottom - top >= 8 * wide && IsFull(px, w, (box.Left + end) / 2, top, bottom, background);
     }
 
-    /// <summary>Is there a bar beside this box, as high as itself? Most of that will do: one
-    /// from black to white has the background color somewhere on its way, and with web
-    /// colors only, that is up to a quarter of it.</summary>
-    private static bool HasBarBeside(int[] px, int w, Native.RECT box, int background, double scaling)
+    /// <summary>Is this column filled between two rows? Seven tenths will do: a bar from black
+    /// to white has the background color somewhere on its way, and with web colors only,
+    /// that is up to a quarter of it.</summary>
+    private static bool IsFull(int[] px, int w, int x, int top, int bottom, int background)
     {
-        int wide = 0;
-        for (int x = box.Right; x < Math.Min(w, box.Right + 60 * scaling); x++)
-        {
-            int filled = 0;
-            for (int y = box.Top; y < box.Bottom; y++) if (!Near(px[y * w + x], background)) filled++;
-            if (filled * 10 >= box.H * 7) wide++;
-            else if (wide >= 6 * scaling) return true;
-            else wide = 0;
-        }
-        return false;
+        int n = 0;
+        for (int y = top; y < bottom; y++) if (!Near(px[y * w + x], background)) n++;
+        return 10 * n >= 7 * (bottom - top);
     }
 
     private static bool InTheCorner(Native.RECT box, IList<DialogControl> controls)
@@ -775,6 +783,8 @@ internal static class PreviewFinder
         return lines;
     }
 
+    /// <summary>A scroll bar at the edge of this box, along half of it at least; or one to the
+    /// right of it, no farther away than it is wide, and exactly as high.</summary>
     private static bool HasScrollBar(Native.RECT box, IList<DialogControl> controls, double k)
     {
         int reach = (int)Math.Round(4 * k);
@@ -785,6 +795,8 @@ internal static class PreviewFinder
             int down = Math.Min(box.Bottom, c.Rect.Bottom) - Math.Max(box.Top, c.Rect.Top);
             if (c.Rect.H >= c.Rect.W ? across >= -reach && down * 2 >= box.H
                                      : down >= -reach && across * 2 >= box.W) return true;
+            if (c.Rect.Left >= box.Right && c.Rect.Left - box.Right <= c.Rect.W &&
+                Math.Abs(c.Rect.Top - box.Top) <= reach && Math.Abs(c.Rect.Bottom - box.Bottom) <= reach) return true;
         }
         return false;
     }
@@ -873,7 +885,7 @@ internal sealed class PreviewCover
 /// covered while something solid is in its place, however dark it has become: a
 /// preview that is redrawn must not blink. And what is covered has to be there:
 /// when controls take its place, or the place is empty for a while, the cover
-/// goes.
+/// goes. So it does, at once, when the dialog turns out to be the Color Picker.
 /// </summary>
 internal sealed class DialogCovers
 {
@@ -1006,6 +1018,10 @@ internal sealed class DialogCovers
             foreach (var c in Covers) c.Moved = true;
         }
         _background = found.Background;
+
+        // What was taken for a preview in it before its bar could be seen was none, and a
+        // color field that stays dimmed shows wrong colors.
+        if (found.IsColorPicker) Covers.Clear();
 
         bool first = _last == null, agree = !first && Same(Pictures(_last), Pictures(found));
         _last = found;

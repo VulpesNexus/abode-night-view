@@ -10,11 +10,13 @@
 // ============================================================================
 //  Abode Night View - made-up dialogs for the tests of the preview finder
 // ----------------------------------------------------------------------------
-//  The size and the controls of Image Size, of a blur dialog, and of Layer Style
-//  are those of Photoshop 2027 at 100 % scaling, recorded from outside: window
-//  classes and rectangles, and nothing else. The other dialogs are invented after
-//  what they look like. Everything that is painted is invented, too, the pictures
-//  in the previews included: it is drawn here, pixel by pixel, into an array.
+//  The size and the controls of Image Size, of a blur dialog, of Layer Style, and
+//  of the Color Picker are those of Photoshop 2027 at 100 % scaling, recorded from
+//  outside: window classes and rectangles. So is the place of the field, the bar, and
+//  the marks in the Color Picker. A newer Color Picker is drawn after public pictures
+//  of it. The other dialogs are invented after what they look like. Everything else
+//  that is painted is invented, too, the pictures in the previews included: it is
+//  drawn here, pixel by pixel, into an array.
 //
 //  The self-test paints whole dialogs with it. The audit makes real windows of
 //  the same layouts, with the pictures in them (Harness.cs).
@@ -590,27 +592,80 @@ internal sealed class MadeUpDialog
         };
     }
 
-    // Invented.
-
+    /// <summary>With a field of 256 by 256 pixels, a bar twelve pixels beside it for what is
+    /// the same all over the field, and a mark on both sides of that bar, two pixels from the
+    /// field and one from the bar.</summary>
     public static MadeUpDialog ColorPicker(int plane, double value = 1, bool wide = false)
     {
         string name = plane + (value == 1 ? "" : ", " + (int)Math.Round(100 * value) + " %") + (wide ? ", many colors" : "");
-        return new MadeUpDialog("the Color Picker (" + name + ")", 548, 330, false,
-            "Static 10 8 160 14; Button 438 10 100 26; Button 438 44 100 26; Button 438 78 100 26; Button 326 160 40 14;" +
-            "Edit 372 160 34 15; Static 410 160 16 14; Button 326 182 40 14; Edit 372 182 34 15; Static 410 182 16 14;" +
-            "Button 326 204 40 14; Edit 372 204 34 15; Button 438 160 34 14; Edit 480 160 40 15; Button 438 182 34 14;" +
-            "Edit 480 182 40 15; Static 326 290 12 14; Edit 344 290 60 15; Button 10 298 140 18")
+        return new MadeUpDialog("the Color Picker (" + name + ")", 533, 371, false,
+            "Static 10 10 286 14; Button 10 298 118 18; Static 325 31 27 14; Static 317 117 44 14; Button 407 10 116 26;" +
+            "Button 407 44 116 26; Button 407 85 116 26; Button 407 127 116 26; Button 309 171 43 18; Edit 358 172 30 15;" +
+            "Static 394 173 10 14; Button 309 198 41 18; Edit 356 199 30 15; Static 392 200 17 14; Button 309 225 41 18;" +
+            "Edit 356 226 30 15; Static 393 227 17 14; Button 309 256 42 18; Edit 357 257 30 15; Button 309 283 42 18;" +
+            "Edit 357 284 30 15; Button 309 310 41 18; Edit 356 311 30 15; Static 309 342 13 14; Edit 329 342 74 15;" +
+            "Button 420 171 40 18; Edit 468 172 38 15; Button 420 198 41 18; Edit 468 199 38 15; Button 419 225 41 18;" +
+            "Edit 468 226 38 15; Static 444 257 16 14; Edit 468 257 30 15; Static 505 258 17 14; Static 442 284 18 14;" +
+            "Edit 468 284 30 15; Static 505 285 17 14; Static 444 311 16 14; Edit 468 311 30 15; Static 505 312 17 14;" +
+            "Static 444 338 16 14; Edit 468 338 30 15; Static 505 339 17 14")
         {
             Drawn = (p, theme, k) =>
             {
-                p.Put(Picture.ColorField((int)(256 * k), (int)(256 * k), plane, value, wide), (int)(10 * k), (int)(30 * k));
-                int bar = (int)(19 * k), high = (int)(256 * k);       // for what is the same all over the field
-                p.Put(plane == 4 ? Picture.LightnessStrip(bar, high) : Picture.HueStrip(bar, high), (int)(282 * k), (int)(30 * k));
-                p.Fill((int)(330 * k), (int)(46 * k), (int)(60 * k), (int)(34 * k), plane < 2 ? 0xD84030 : 0xFFFFFF);      // new
-                p.Fill((int)(330 * k), (int)(80 * k), (int)(60 * k), (int)(34 * k), 0xFFFFFF);                             // current: white
+                int side = (int)(256 * k), y = (int)(31 * k), bar = (int)(278 * k), thick = (int)(19 * k), at = y + side * 2 / 5;
+                p.Put(Picture.ColorField(side, side, plane, value, wide), (int)(10 * k), y);
+                p.Put(plane == 4 ? Picture.LightnessStrip(thick, side) : Picture.HueStrip(thick, side), bar, y);
+                foreach (int mark in new[] { (int)(268 * k), (int)(298 * k) })
+                    for (int i = 0; i < (int)(9 * k); i++)
+                    {
+                        int half = (int)(4 * k) - i / 2;
+                        p.Fill(mark + i, at - half, 1, 2 * half + 1, Picture.Gray(37));
+                        if (i > 0 && half > 1) p.Fill(mark + i, at - half + 1, 1, 2 * half - 1, Picture.Gray(225));
+                    }
+                p.Fill((int)(309 * k), (int)(47 * k), (int)(61 * k), (int)(69 * k), Picture.Gray(54));
+                p.Fill((int)(310 * k), (int)(48 * k), (int)(59 * k), (int)(34 * k), plane < 2 ? 0xD84030 : 0xFFFFFF);      // new
+                p.Fill((int)(310 * k), (int)(82 * k), (int)(59 * k), (int)(33 * k), 0xFFFFFF);                             // current: white
             },
         };
     }
+
+    // After public pictures.
+
+    /// <summary>The Color Picker with rounded controls. It can be resized, and the field takes
+    /// all the room there is, while the bar keeps its width, 21 pixels, and its distance,
+    /// 15. There is a line around both, the marks touch the bar, and under the field, there
+    /// are two rows of colors.</summary>
+    public static MadeUpDialog NewerColorPicker(int across, int high, int plane, double value = 1)
+    {
+        int bar = 21 + across + 15, x = bar + 39;
+        string controls = "Static " + (x + 14) + " 32 30 14; Static " + (x + 8) + " 112 44 14; ComboBox " + (x + 102) + " 154 112 24;" +
+                          "Static " + (x + 134) + " 310 8 14; Edit " + (x + 152) + " 306 58 18;";
+        for (int i = 0; i < 4; i++) controls += "Button " + (x + 102) + " " + (19 + 32 * i) + " 112 24; Edit " + (x + 168) + " " + (190 + 28 * i) + " 42 18;";
+        for (int i = 0; i < 6; i++) controls += "Button " + x + " " + (160 + 28 * i) + " 30 14; Edit " + (x + 40) + " " + (158 + 28 * i) + " 40 18;";
+        return new MadeUpDialog("the newer Color Picker, field " + across + "x" + high + " (" + plane + ")", x + 230, high + 100, true, controls)
+        {
+            Drawn = (p, theme, k) =>
+            {
+                Func<double, int> s = v => (int)Math.Round(v * k);
+                int line = Picture.Gray(theme < 128 ? theme + 33 : theme - 40), ink = Picture.Gray(theme < 128 ? 214 : 40), y = s(25);
+                p.Put(Picture.ColorField(s(across), s(high), plane, value), s(21), y);
+                p.Put(plane == 4 ? Picture.LightnessStrip(s(21), s(high)) : Picture.HueStrip(s(21), s(high)), s(bar), y);
+                p.Outline(s(21), y, s(across), s(high), line);
+                p.Outline(s(bar), y, s(21), s(high), line);
+                for (int i = 0; i < s(6); i++)
+                    foreach (int up in new[] { -i, i })
+                    {
+                        p.Fill(s(bar) - 1 - i, y + s(high) * 2 / 5 + up, 1, s(2), ink);
+                        p.Fill(s(bar) + s(21) + i, y + s(high) * 2 / 5 + up, 1, s(2), ink);
+                    }
+                p.Fill(s(x), s(49), s(59), s(30), 0xD84030);
+                p.Fill(s(x), s(79), s(59), s(29), 0xFFFFFF);
+                for (int i = 0; i < 2 * (across / 18); i++)
+                    p.Fill(s(21 + 18 * (i / 2)), y + s(high + 17 + 20 * (i % 2)), s(16), s(16), i * 6700417 & 0xFFFFFF);
+            },
+        };
+    }
+
+    // Invented.
 
     /// <summary>A column of flat colors with their names on them, one of them white,
     /// and under it a wide gradient.</summary>
