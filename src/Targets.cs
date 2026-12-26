@@ -259,9 +259,10 @@ internal abstract class AdobeTarget
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
     public virtual string LeftAlone(string cls) { return null; }
 
-    /// <summary>The class of the windows this product has panels in that are not docked, if it
-    /// has a Navigator that can be dimmed, or null. See Navigator.cs.</summary>
-    public virtual string PanelClass { get { return null; } }
+    /// <summary>The classes of the windows this product has panels in that are not docked, if it
+    /// has a Navigator that can be dimmed. See Navigator.cs.</summary>
+    public virtual string[] PanelClasses { get { return new string[0]; } }
+    public bool HasPanels { get { return PanelClasses.Length > 0; } }
 
     /// <summary>Whether dialogs of this class have their preview between two scroll bars, and
     /// nothing to look for without them.</summary>
@@ -700,7 +701,7 @@ internal static class TargetRegistry
                 }
             if (panels != null)
                 foreach (var t in wanted)
-                    if (cls == t.PanelClass && t.OwnsProcess(NameOf(pid))) { panels.Add(h); return true; }
+                    if (Array.IndexOf(t.PanelClasses, cls) >= 0 && t.OwnsProcess(NameOf(pid))) { panels.Add(h); return true; }
 
             AdobeTarget hit = null;
             foreach (var t in wanted)
@@ -942,8 +943,8 @@ internal static class TargetRegistry
             w.WriteLine("   expected structure   " + t.ExpectedStructure);
             w.WriteLine("   previews in dialogs  " + (!t.HasDialogs ? "not known here: its dialogs are not looked at"
                 : (previews ? "on" : "off, so no dialog is looked at") + "; dialogs are " + string.Join(", ", t.DialogClasses) + ", with a title bar"));
-            w.WriteLine("   Navigator panel      " + (t.PanelClass == null ? "not known here"
-                : (navigator ? "on" : "off") + "; it is docked, or in a window of the class " + t.PanelClass));
+            w.WriteLine("   Navigator panel      " + (!t.HasPanels ? "not known here"
+                : (navigator ? "on" : "off") + "; it is docked, or in a window of its own, " + string.Join(" or ", t.PanelClasses)));
             w.WriteLine("   default region       " + t.DefaultRegion);
             w.WriteLine("   default state        " + (t.DefaultEnabled ? "on" : "off") +
                         (t.SemanticNote == null ? "" : " – " + t.SemanticNote));
@@ -1182,9 +1183,9 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// bar at the right one.</summary>
     public override int OddEdges(string dialogClass) { return dialogClass == Standard ? 4 : 0; }
 
-    /// <summary>The flyout of a panel that is an icon, and a group of panels that
-    /// floats.</summary>
-    public override string PanelClass { get { return "OWL.FrameDrawer"; } }
+    /// <summary>The flyout of a panel that is an icon, and a group of panels that floats, or lies
+    /// over the document in full screen mode.</summary>
+    public override string[] PanelClasses { get { return new[] { "OWL.FrameDrawer", "OWL.Dock" }; } }
 
     /// <summary>
     /// Camera Raw is a dialog like the Filter Gallery, and everything in it is there to

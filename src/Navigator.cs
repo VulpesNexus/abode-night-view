@@ -24,9 +24,9 @@
 //  other, no other one has a single text field in that corner.
 //
 //  Docked, a panel is deep inside the application's own window. As the flyout of an
-//  icon, or floating, it is in a window of its own (OWL.FrameDrawer). Which window its
-//  overlay belongs to, and whether there is a document to show, is for AbodeNvContext to
-//  say.
+//  icon (OWL.FrameDrawer), floating, or over a document in full screen mode (OWL.Dock),
+//  it is in a window of its own. Which window its overlay belongs to, and whether there
+//  is a document to show, is for AbodeNvContext to say.
 // ============================================================================
 
 using System;

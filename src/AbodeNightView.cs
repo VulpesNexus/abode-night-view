@@ -812,7 +812,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     {
         if (!_enabled || !_dimNavigator) return false;
         uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
-        return _detected.Exists(f => f.Pid == pid && f.Adapter.PanelClass != null) && _navigators.Appeared(hwnd);
+        return _detected.Exists(f => f.Pid == pid && f.Adapter.HasPanels) && _navigators.Appeared(hwnd);
     }
 
     // ------------------------------------------------------------------ sync
@@ -1010,7 +1010,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         _detected = found;
         if (dialogs == null) _previews.Clear(); else _previews.Follow(dialogs);
-        if (_dimNavigator) _navigators.Follow(found.FindAll(d => d.Adapter.PanelClass != null).ConvertAll(d => d.Frame), _panelWindows);
+        if (_dimNavigator) _navigators.Follow(found.FindAll(d => d.Adapter.HasPanels).ConvertAll(d => d.Frame), _panelWindows);
         else _navigators.Clear();
 
         var live = new HashSet<IntPtr>();
@@ -1681,7 +1681,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         var previews = new ToolStripMenuItem(ViewText(TrayState.PreviewsInDialogs, t => t.HasDialogs)) { Checked = _dimPreviews };
         previews.Click += delegate { SetPreviews(!_dimPreviews); };
         _miAlso.DropDownItems.Add(previews);
-        var navigator = new ToolStripMenuItem(ViewText(TrayState.NavigatorPanel, t => t.PanelClass != null)) { Checked = _dimNavigator };
+        var navigator = new ToolStripMenuItem(ViewText(TrayState.NavigatorPanel, t => t.HasPanels)) { Checked = _dimNavigator };
         navigator.Click += delegate { SetNavigator(!_dimNavigator); };
         _miAlso.DropDownItems.Add(navigator);
     }
@@ -2038,7 +2038,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         if (_dimNavigator)
             foreach (var d in _detected)
             {
-                if (d.Adapter.PanelClass == null) continue;
+                if (!d.Adapter.HasPanels) continue;
                 var windows = new List<IntPtr> { d.Frame };
                 foreach (IntPtr h in _panelWindows) { uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == d.Pid) windows.Add(h); }
                 sb.Append(NavigatorWatch.Describe(d.Adapter.ShortName, windows));

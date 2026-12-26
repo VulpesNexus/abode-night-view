@@ -578,9 +578,11 @@ internal sealed class StandInPanels : IDisposable
     private readonly IntPtr[] _palettes = new IntPtr[2], _views = new IntPtr[2], _grips = new IntPtr[2];
     private readonly double _k;
 
+    /// <param name="flyout">In a window of its own.</param>
     /// <param name="where">In the client area of the frame, or on the screen for a
     /// flyout.</param>
-    public StandInPanels(SyntheticApp app, bool flyout, Rectangle where)
+    /// <param name="cls">The class of that window. A floating group is in an OWL.Dock.</param>
+    public StandInPanels(SyntheticApp app, bool flyout, Rectangle where, string cls = "OWL.FrameDrawer")
     {
         SyntheticApp.EnsureClasses();
         _k = Native.DpiOf(app.Frame) / 96.0;
@@ -588,7 +590,7 @@ internal sealed class StandInPanels : IDisposable
         if (flyout)
         {
             _shadow = Make("OWL.ShadowView", HarnessNative.WS_POPUP, app.Frame);
-            Outer = Make("OWL.FrameDrawer", HarnessNative.WS_POPUP | HarnessNative.WS_CLIPCHILDREN, _shadow);
+            Outer = Make(cls, HarnessNative.WS_POPUP | HarnessNative.WS_CLIPCHILDREN, _shadow);
         }
         else Outer = Make("OWL.Dock", child, app.Frame);
         _pane = flyout ? Outer : Make("OWL.TabPane", child, Outer);

@@ -1306,6 +1306,16 @@ internal static partial class Audit
             closed = Until(() => Overlays().Count == 1, 2000);
             Check(closed >= 0 && closed <= 100, "closed, it leaves nothing behind", closed < 0 ? AllRects() : Ms(closed));
 
+            // --- floating, since before the program was started -------------
+            StopNv();
+            using (var floating = new StandInPanels(app, true, new Rectangle(f.Left + 300, f.Top + 200, 260, 330), "OWL.Dock"))
+            {
+                floating.Show();
+                _nv = Start(harness + "on --region=canvas");
+                double t = Until(() => Covers(app.CanvasRect(0)) && Covers(floating.Page), 8000);
+                Check(t >= 0, "one that was floating before the program was started is covered as well", t < 0 ? "want " + floating.Page + ", have " + AllRects() : null);
+            }
+
             // --- the whole window is dimmed ---------------------------------
             StopNv();
             using (new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
