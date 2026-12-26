@@ -96,7 +96,7 @@ Switched off, with all five applications still open: **0.00 %**, 36.8 MB. Full t
 
 Tracking is event-driven; the 250 ms timer is a safety net, not the mechanism. There is no capture, no swap chain, and no per-frame work — the overlays are ordinary layered windows and their cost is a blend DWM was already doing.
 
-The previews in dialogs cost nothing while no dialog is open. While one is, looking at it took about 2 % of one core in the first six seconds, and about 0.5 % after that; see [*measurements/previews.md*](../measurements/previews.md).
+The previews in dialogs cost nothing while no dialog is open. While one is, looking at it took about 2.5 % of one core in the first six seconds, and about 0.7 % after that; see [*measurements/previews.md*](../measurements/previews.md).
 
 ---
 
