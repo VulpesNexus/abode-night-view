@@ -52,6 +52,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -271,6 +272,8 @@ internal static partial class Audit
             Steadiness();
             Say("");
             Navigator();
+            Say("");
+            NamesOfProcesses();
             if (!_windowsOnly)
             {
                 Say("");
@@ -1283,6 +1286,39 @@ internal static partial class Audit
                 Check(Overlays().Count == 1 && Covers(app.CanvasRect(0)), "with --navigator=off, neither is covered", AllRects());
                 StopNv();
             }
+        }
+        Pump(300);
+    }
+
+    /// <summary>
+    /// Whose name is asked for when the windows are searched, and for how long it is kept. An
+    /// Adobe application that gets the number of a process that has ended would have its name.
+    /// </summary>
+    static void NamesOfProcesses()
+    {
+        Say("  Names of processes");
+        Say("  ------------------------------------------------------------------");
+        StopNv();
+        var kept = (Dictionary<uint, string>)typeof(TargetRegistry).GetField("_pidNames", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        var photoshop = new[] { TargetRegistry.ById("photoshop") };
+        IntPtr dialog;
+        using (Process other = Elsewhere(out dialog))                  // its dialog has a class of Photoshop's
+        {
+            uint pid = (uint)other.Id;
+            TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
+            bool asked = kept.ContainsKey(pid);
+            other.Kill();
+            other.WaitForExit(3000);
+            Until(() => !Native.IsWindow(dialog), 3000);
+            TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
+            Check(asked && !kept.ContainsKey(pid), "the name of a program is forgotten with its last window", asked ? null : "it was never asked for");
+        }
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.CurvesOf2027(), 50, null, 180, 110))
+        {
+            d.Show();
+            TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
+            Check(!kept.ContainsKey((uint)Process.GetCurrentProcess().Id), "and nobody asks for it because of a standard dialog, which every program has", null);
         }
         Pump(300);
     }

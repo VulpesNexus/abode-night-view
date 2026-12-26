@@ -590,7 +590,8 @@ internal static class TargetRegistry
     private static readonly Dictionary<uint, string> _pidNames = new Dictionary<uint, string>();
     private static readonly Dictionary<uint, string[]> _pidVersion = new Dictionary<uint, string[]>();
 
-    /// <summary>Forget cached per-process facts. Called when a process exits.</summary>
+    /// <summary>Forget cached per-process facts. Called when a process exits, and for one that has
+    /// no window any more.</summary>
     public static void Forget(uint pid) { _pidNames.Remove(pid); _pidVersion.Remove(pid); }
 
     public static void ForgetAll() { _pidNames.Clear(); _pidVersion.Clear(); }
@@ -675,11 +676,13 @@ internal static class TargetRegistry
         var result = new List<DetectedFrame>();
         if (wanted.Count == 0) return result;
 
+        var seen = new HashSet<uint>();
         Native.EnumWindows((h, lp) =>
         {
             if (!Native.IsWindowVisible(h)) return true;
             string cls = Native.ClassOf(h);
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            seen.Add(pid);
 
             if (dialogs != null)
                 foreach (var t in wanted)
@@ -717,15 +720,17 @@ internal static class TargetRegistry
             return true;
         }, IntPtr.Zero);
 
+        // Windows uses the number of a process again once it has ended. An Adobe application that
+        // gets one would have the name of the other program, and never be dimmed.
+        foreach (uint pid in new List<uint>(_pidNames.Keys)) if (!seen.Contains(pid)) Forget(pid);
         return result;
     }
 
     /// <summary>The window as a dialog of this product, or null.</summary>
     public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t)
     {
-        if (!t.OwnsDialogClass(cls) || !t.OwnsProcess(NameOf(pid))) return null;
         uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
-        if (!t.IsDialog(cls, style)) return null;
+        if (!t.OwnsDialogClass(cls) || !t.IsDialog(cls, style)) return null;
         if (t.IsCommon(cls))
         {
             Native.RECT client = Native.ClientRectOnScreen(h);
@@ -740,6 +745,8 @@ internal static class TargetRegistry
             }
             if (!known) return null;
         }
+        // Last: every program has standard dialogs, and which one it is, is nobody's business.
+        if (!t.OwnsProcess(NameOf(pid))) return null;
         return new DetectedDialog { Adapter = t, Hwnd = h, Pid = pid, Label = VersionOf(pid)[0] ?? t.Family };
     }
 
