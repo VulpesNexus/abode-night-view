@@ -1130,6 +1130,17 @@ internal static partial class Audit
                 Check(none.Missed == 0 && Covers(app.CanvasRect(0)), "Camera Raw is left alone" + (bars ? ", also if it had two scroll bars" : ""), none.ToString());
                 _cameraRaw = Native.ClientRectOnScreen(d.Handle);
             }
+
+        // The windows that Camera Raw is told by may not exist yet when it appears.
+        var bare = new MadeUpDialog("a large filter without scroll bars", 900, 560, true, "Edit 700 40 90 16; Edit 700 80 90 16; Button 700 480 100 26; Button 700 516 100 26")
+        { Class = "PSFilter_WindowClass", Preview = MadeUpDialog.Rect(20, 20, 600, 500) };
+        using (var d = new StandInDialog(app.Frame, bare, 50, Picture.Manga(900, 750), 80, 70))
+        {
+            d.Show();
+            var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+            Pump(1500, none);
+            Check(none.Missed == 0, "and so is a dialog of its class without scroll bars", none.ToString());
+        }
         Pump(300);
 
         foreach (var layout in new[] { MadeUpDialog.ColorPicker(4, 0.6), MadeUpDialog.NewerColorPicker(249, 249, 4, 0.6), MadeUpDialog.LayerStyle(), MadeUpDialog.Curves() })
@@ -1262,6 +1273,7 @@ internal static partial class Audit
     {
         SwitchedOff("previews=off in the settings", "previews=off\r\n", "");
         SwitchedOff("--previews=OFF, and on in the settings", "previews=on\r\n", "--previews=OFF ");
+        SwitchedOff("--previews=sure, and on in the settings", "previews=on\r\n", "--previews=sure ");
     }
 
     static void SwitchedOff(string how, string settings, string argument)

@@ -354,7 +354,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// in them that is dimmed.</summary>
     private List<IntPtr> _panelWindows = new List<IntPtr>();
     private readonly Dictionary<IntPtr, FrameTrack> _drawers = new Dictionary<IntPtr, FrameTrack>();
-    private readonly bool _previewsAreNew;
+    private readonly string _news;
 
     /// <summary>How many document views are covered. What the tray and the
     /// notification count, so without the Navigator, and without the previews in
@@ -396,9 +396,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         Config.Load();
         LoadConfig();
-        // Settings from a version that dimmed documents and nothing else. Whoever has Photoshop
-        // ticked in them is told once that there is something else to switch on.
-        _previewsAreNew = !Config.Has(ProductPrefs.PreviewsKey) && _adapters.Exists(t => t.HasDialogs && ProductOn(t));
+        _news = ProductPrefs.News(_adapters.FindAll(ProductOn));
 
         // Materialize the settings file on first run, and immediately after any
         // migration, so the migration is not re-done on every launch and so the
@@ -409,8 +407,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         // DroppedHotkeys is in that list for the same reason MigratedFrom is: if
         // the withdrawal is not written down, it happens again on the next
         // launch and the user is told about it again, every time, for as long as
-        // they never change a setting. And so are previews that are new.
-        if (Config.MigratedFrom != null || Config.DroppedHotkeys > 0 || _previewsAreNew ||
+        // they never change a setting. And so is what is new.
+        if (Config.MigratedFrom != null || Config.DroppedHotkeys > 0 || _news != null ||
             !File.Exists(Config.Path)) SaveConfig();
 
         // Then the per-user copy, which a later version started from another
@@ -2124,7 +2122,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 remarks.Add("Settings could not be read, so changes will not be saved until a restart");
         }
         string text = TrayState.Notification(_enabled, _strength, ToggleKeyText(),
-            startup && _previewsAreNew ? TrayState.PreviewsAreNew : null,
+            startup ? _news : null,
             _schedule.Active ? "Schedule " + _schedule.Range + ". " + _schedule.Status(DateTime.Now) : null,
             DescribeTargetsShort(), remarks);
 

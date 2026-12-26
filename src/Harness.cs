@@ -632,6 +632,29 @@ internal sealed class StandInPanels : IDisposable
         HarnessNative.ShowWindow(_palettes[navigator ? 0 : 1], HarnessNative.SW_SHOWNA);
     }
 
+    /// <summary>Without its zoom field, nobody can tell that this is the Navigator.</summary>
+    public void ShowField(bool show) { HarnessNative.ShowWindow(_field, show ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE); }
+
+    /// <summary>Make the dock narrower, and nothing in it.</summary>
+    public void Narrow(int w)
+    {
+        Native.RECT r = Native.RectOf(Outer), c = Native.ClientRectOnScreen(Native.GetParent(Outer));
+        HarnessNative.MoveWindow(Outer, r.Left - c.Left, r.Top - c.Top, w, r.H, true);
+    }
+
+    /// <summary>A view with such a field in it that is in no panel.</summary>
+    public static IntPtr ViewAlone(SyntheticApp app, Rectangle r)
+    {
+        const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
+        double k = Native.DpiOf(app.Frame) / 96.0;
+        Func<double, int> s = v => (int)Math.Round(v * k);
+        IntPtr view = Make("PSViewC", child, app.Frame), field = Make("Edit", child, view);
+        SyntheticApp.Fill(view, HarnessNative.Bgr(255, 255, 255));
+        HarnessNative.MoveWindow(view, r.X, r.Y, r.Width, r.Height, true);
+        HarnessNative.MoveWindow(field, s(2), r.Height - s(18), s(52), s(12), true);
+        return view;
+    }
+
     public void Show() { if (_shadow != IntPtr.Zero) HarnessNative.ShowWindow(_shadow, HarnessNative.SW_SHOWNA); HarnessNative.ShowWindow(Outer, HarnessNative.SW_SHOWNA); }
     public void Hide() { HarnessNative.ShowWindow(Outer, HarnessNative.SW_HIDE); if (_shadow != IntPtr.Zero) HarnessNative.ShowWindow(_shadow, HarnessNative.SW_HIDE); }
 

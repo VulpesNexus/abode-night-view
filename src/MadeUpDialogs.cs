@@ -560,7 +560,7 @@ internal sealed class MadeUpDialog
     /// picture to paint into, the gray level of the theme, and the scaling.</summary>
     public Action<Picture, int, double> Drawn = delegate { };
 
-    private MadeUpDialog(string name, int w, int h, bool resizable, string controls)
+    public MadeUpDialog(string name, int w, int h, bool resizable, string controls)
     {
         Name = name; W = w; H = h; Resizable = resizable;
         foreach (string line in controls.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))

@@ -273,7 +273,7 @@ internal static partial class Audit
             Say("");
             Navigator();
             Say("");
-            NamesOfProcesses();
+            AskingWindows();
             if (!_windowsOnly)
             {
                 Say("");
@@ -1189,6 +1189,29 @@ internal static partial class Audit
                 }
                 Check(sizes.AtOnce, "it follows the panel when that is resized, at once", "12 sizes, " + sizes);
                 Check(pageSeen.Missed == 0, "all the while, the overlay on the document is not disturbed", pageSeen.ToString());
+                Native.RECT cut = panel.Page;
+                panel.Narrow(200);
+                cut.Right = Native.RectOf(panel.Outer).Right;
+                double narrow = Until(() => Covers(cut), 1000);
+                panel.SetBounds(new Rectangle(c.W - 410, 40, 380, 520));
+                Check(narrow >= 0 && narrow <= 300 && Until(() => Covers(panel.Page), 1000) >= 0, "in a dock that is narrower than the panel, only what can be seen of it is covered",
+                      narrow < 0 ? "want " + cut + ", have " + AllRects() : Ms(narrow));
+
+                // --- not the Navigator any more -----------------------------
+                Native.RECT its = panel.Page;
+                var held = new Watcher(() => Covers(its));
+                panel.ShowField(false);
+                Pump(300, held);
+                double let = Until(() => !Covers(its), 3000);
+                panel.ShowField(true);
+                double found = Until(() => Covers(its), 3000);
+                Check(held.Missed == 0 && let >= 0, "a panel that has not looked like the Navigator for a while is let go, but not at once",
+                      let < 0 ? "still covered after 3 s" : held + " at first, gone after " + Ms(300 + let));
+                Check(found >= 0 && found <= 300, "and found again when it does", found < 0 ? AllRects() : Ms(found));
+                IntPtr decoy = StandInPanels.ViewAlone(app, new Rectangle(c.W - 410, 590, 300, 120));
+                Pump(2400);
+                Check(Overlays().Count == 2, "a view like that which is in no panel is left alone", AllRects());
+                HarnessNative.DestroyWindow(decoy);
 
                 // --- with the application -----------------------------------
                 var moves = new Times();
@@ -1278,13 +1301,23 @@ internal static partial class Audit
                 Pump(700);
                 Check(Overlays().Count == 2 && Covers(app.ClientRect) && Covers(fly.Page),
                       "where the whole window is dimmed, a docked one is not dimmed twice, and a flyout, which lies over that, is", AllRects());
+                app.SetViewportCount(0);
+                double t = Until(() => Overlays().Count == 1, 4000);
+                Check(t >= 0 && Covers(app.ClientRect), "and without a document, it is not", AllRects());
+                app.SetViewportCount(1);
                 StopNv();
 
-                _nv = Start(harness + "off --region=canvas");
-                Until(() => Covers(app.CanvasRect(0)), 15000);
-                Pump(900);
-                Check(Overlays().Count == 1 && Covers(app.CanvasRect(0)), "with --navigator=off, neither is covered", AllRects());
-                StopNv();
+                // Off, and with a typing error on the command line or in the settings.
+                foreach (string how in new[] { "off", "sure", "" })
+                {
+                    File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\nnavigator=" + (how == "" ? "banana" : "on") + "\r\n");
+                    _nv = Start((how == "" ? harness.Replace("--navigator=", "") : harness + how) + " --region=canvas");
+                    Until(() => Covers(app.CanvasRect(0)), 15000);
+                    Pump(900);
+                    Check(Overlays().Count == 1 && Covers(app.CanvasRect(0)), "with " + (how == "" ? "navigator=banana in the settings" : "--navigator=" + how) + ", neither is covered", AllRects());
+                    StopNv();
+                }
+                File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini"));
             }
         }
         Pump(300);
@@ -1293,25 +1326,39 @@ internal static partial class Audit
     /// <summary>
     /// Whose name is asked for when the windows are searched, and for how long it is kept. An
     /// Adobe application that gets the number of a process that has ended would have its name.
+    /// And which windows count in a dialog. The program under test does not run here.
     /// </summary>
-    static void NamesOfProcesses()
+    static void AskingWindows()
     {
-        Say("  Names of processes");
+        Say("  What the windows say");
         Say("  ------------------------------------------------------------------");
         StopNv();
         var kept = (Dictionary<uint, string>)typeof(TargetRegistry).GetField("_pidNames", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
         var photoshop = new[] { TargetRegistry.ById("photoshop") };
-        IntPtr dialog;
-        using (Process other = Elsewhere(out dialog))                  // its dialog has a class of Photoshop's
+        // As it comes, only who has a large window is asked for its name, in case that is an Adobe
+        // application of an unknown version. With the previews on, so is who has a dialog of a class
+        // that Photoshop uses. The other program has both.
+        foreach (bool dialogs in new[] { false, true })
         {
-            uint pid = (uint)other.Id;
-            TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
-            bool asked = kept.ContainsKey(pid);
-            other.Kill();
-            other.WaitForExit(3000);
-            Until(() => !Native.IsWindow(dialog), 3000);
-            TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
-            Check(asked && !kept.ContainsKey(pid), "the name of a program is forgotten with its last window", asked ? null : "it was never asked for");
+            Action search = delegate
+            {
+                List<DetectedFrame> frames = TargetRegistry.Discover(photoshop, dialogs ? new List<DetectedDialog>() : null);
+                if (!dialogs) TargetRegistry.Survey(photoshop, frames);
+            };
+            TargetRegistry.ForgetAll();
+            IntPtr dialog;
+            using (Process other = Elsewhere(out dialog))
+            {
+                uint pid = (uint)other.Id;
+                search();
+                bool asked = kept.ContainsKey(pid);
+                other.Kill();
+                other.WaitForExit(3000);
+                Until(() => !Native.IsWindow(dialog), 3000);
+                search();
+                Check(asked && !kept.ContainsKey(pid), "the name of a program is forgotten with its last window, with the previews " + (dialogs ? "on" : "off"),
+                      asked ? null : "it was never asked for");
+            }
         }
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
         using (var d = new StandInDialog(app.Frame, MadeUpDialog.CurvesOf2027(), 50, null, 180, 110))
@@ -1319,6 +1366,17 @@ internal static partial class Audit
             d.Show();
             TargetRegistry.Discover(photoshop, new List<DetectedDialog>());
             Check(!kept.ContainsKey((uint)Process.GetCurrentProcess().Id), "and nobody asks for it because of a standard dialog, which every program has", null);
+        }
+
+        // Which windows in a dialog are left out of its picture: those of an unknown class, and a
+        // static that is large enough to be there to show something.
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
+        using (var d = new StandInDialog(app.Frame, new MadeUpDialog("statics", 500, 400, true, "Static 20 20 99 200; Static 140 20 120 120; Button 300 20 120 120; Liquify_D3D12Window 300 200 40 40"), 50, null, 180, 110))
+        {
+            d.Show();
+            List<DialogControl> all = DialogPicture.WindowsIn(d.Handle, Native.ClientRectOnScreen(d.Handle), photoshop[0]), left = all.FindAll(w => w.LeftOut);
+            Check(all.Count == 4 && left.Count == 2 && left[0].Class == "Static" && left[0].Rect.W == left[0].Rect.H && left[1].Class == "Liquify_D3D12Window",
+                  "in a dialog, a large static and a window of an unknown class are left out of its picture", string.Join(", ", left.ConvertAll(w => w.Class + " " + w.Rect).ToArray()));
         }
         Pump(300);
     }

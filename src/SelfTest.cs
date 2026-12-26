@@ -266,6 +266,10 @@ internal static class SelfTest
         foreach (var table in new[] { palette, mixed, mixed.GetRange(0, 64), mixed.GetRange(0, 200) })
             Find("a manga page, and a table of " + table.Count + (table == palette ? " grays" : " colors"), MadeUpDialog.SaveForWeb(1119, 842, table),
                  (w, h, theme) => Picture.Manga(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
+        // With a last row that is nearly full, or just begun, fewer of the lines cross all of it.
+        for (int n = 55; n <= 63; n++)
+            Find("a manga page, and a table of " + n + " colors", MadeUpDialog.SaveForWeb(1119, 842, mixed.GetRange(0, n)),
+                 (w, h, theme) => Picture.Manga(w, h), true, DarkThemes, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
         Find("a photo", MadeUpDialog.SaveForWeb(1119, 842, mixed), (w, h, theme) => Picture.Photo(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
         Find("a page that fills most of the dark area", MadeUpDialog.ExportAs(), (w, h, theme) => Picture.OnADarkArea(w, h, 0.95), true,
              where: MadeUpDialog.Rect(320, 38, 560, 814), about: 2);
@@ -594,6 +598,7 @@ internal static class SelfTest
             Beside(right, square, what + "the same with a line around it, a pixel away", true, p => { p.Fill(289, 60, 19, 257, 0xD84030); p.Outline(287, 58, 23, 261, 0x202020); });
             foreach (int gap in new[] { 1, 2 })
                 Beside(right, square, what + "one with a gap from top to bottom, " + gap + " wide", true, p => { p.Fill(289, 60, 9, 257, 0xD84030); p.Fill(298 + gap, 60, 9, 257, 0xD84030); });
+            Beside(right, square, what + "two uprights that are too wide for one, a pixel apart", false, p => { p.Fill(292, 60, 20, 257, 0xD84030); p.Fill(313, 60, 20, 257, 0xD84030); });
             Beside(right, square, what + "one that is too thin", false, p => p.Fill(283, 60, 10, 257, 0xD84030));
             Beside(right, square, what + "one that is as close as a scroll bar", false, p => p.Fill(281, 60, 17, 257, 0xD84030));
             Beside(right, square, what + "one that is far away", false, p => p.Fill(317, 60, 19, 257, 0xD84030));
@@ -700,6 +705,17 @@ internal static class SelfTest
                 string want = known ? "10,10 276x299, then 10,10 276x299, then 10,10 276x299" : "10,10 276x140, then 10,10 276x210, then 10,10 276x299";
                 Check(steps == want, known ? "one of a shape seen before has all of its preview covered there" : "and as more of it can be seen, more of it is covered", steps);
             }
+
+            // Of a shape seen before, with nothing in that place this time.
+            int then = 1000;
+            var kept = new DialogCovers(true, then);
+            kept.Resize(whole.W, whole.H, then);
+            kept.Layout("known", dialog.ControlsAt(1), new[] { dialog.Preview }, then);
+            Picture none = dialog.Paint(83, 1, null);
+            var half = new[] { MadeUpDialog.Rect(0, 0, whole.W, 150) };
+            for (int i = 0; i < 5; i++)
+                kept.Take(PreviewFinder.Find((int[])none.Px.Clone(), none.W, none.H, dialog.ControlsAt(1), 96, false, half), then += DialogCovers.EmptyMs / 2);
+            Check(kept.Covers.Count == 0, "but not for long when there is none, although a part of its place cannot be seen", Covers(kept));
         }
 
         // With the edge of the screen twelve pixels beside the preview, what is beyond it is as
@@ -2696,7 +2712,10 @@ internal static class SelfTest
                   "including the strength, the off state, and the schedule", NightSchedule.Load().Range);
             Check(!Config.Has(ProductPrefs.PreviewsKey) && !ProductPrefs.DimPreviews && !ProductPrefs.DimNavigator,
                   "settings that version did not have start at their default: nothing but documents is dimmed", null);
+            var withPhotoshop = new List<AdobeTarget> { TargetRegistry.ById("indesign"), TargetRegistry.ById("photoshop") };
+            bool told = ProductPrefs.News(withPhotoshop) == TrayState.PreviewsAreNew, others = ProductPrefs.News(withPhotoshop.GetRange(0, 1)) == null;
 
+            Config.Set(ProductPrefs.PreviewsKey, "0");                 // as the program does with every setting at the first start
             Config.Save();
             Check(Config.LastSaveOk && File.Exists(newIni) && File.Exists(user) &&
                   File.ReadAllText(newIni).Contains("strength=35") && File.ReadAllText(user).Contains("strength=35"),
@@ -2705,6 +2724,8 @@ internal static class SelfTest
                   "and the 1.4.3 file is left exactly as it was, so going back still works", null);
             Config.Load();
             Check(Config.SeededFrom == null, "after that, the new copy loads its own file", Config.SeededFrom);
+            Check(told && others && ProductPrefs.News(withPhotoshop) == null,
+                  "that previews can be dimmed is news at the first start with Photoshop ticked, and never again", null);
 
             // Returning to defaults: both files deleted, the per-user folder left.
             File.Delete(newIni);
@@ -3401,13 +3422,13 @@ internal static class SelfTest
             Check(Config.Bool("enabled", true) == true,
                   "corrupt: a non-boolean enabled falls back to the default, not to off", null);
             string looked = ProductPrefs.DimPreviews ? "sometimes" : null;
-            foreach (string value in new[] { "off", "OFF", "0", "no", "false", "2", "" })
+            foreach (string value in new[] { "off", "OFF", "0", "no", "false", "2", "", "sure", "banana" })
             {
-                File.WriteAllText(ini, "previews=" + value + "\n");
+                File.WriteAllText(ini, "previews=" + value + "\nnavigator=" + value + "\n");
                 Config.Load();
-                if (ProductPrefs.DimPreviews) looked = "\"" + value + "\"";
+                if (ProductPrefs.DimPreviews || ProductPrefs.DimNavigator) looked = "\"" + value + "\"";
             }
-            Check(looked == null, "previews with any value but one for on are left alone, and their dialogs not looked at", looked);
+            Check(looked == null, "previews and the Navigator with any value but one for on are left alone, and no dialog is looked at", looked);
             File.WriteAllText(ini, "previews=On\n");
             Config.Load();
             Check(ProductPrefs.DimPreviews && !ProductPrefs.DimNavigator, "with one for on, they are dimmed, and only they", null);
