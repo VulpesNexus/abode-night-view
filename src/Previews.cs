@@ -801,7 +801,9 @@ internal static class PreviewFinder
 
         // The field can be in two pieces: a gray one has the gray of the dialog in it, from
         // edge to edge. So the bar says how high it is, and the field has to go on along it.
+        // It is asked in its middle, unless what stands there is a gap between two strips.
         int at = (from + to) / 2, top = box.Top, bottom = box.Bottom;
+        if (Filled(px, w, at, top, bottom, background) < Full) at = from;
         while (Near(px[top * w + at], background)) top++;
         while (Near(px[(bottom - 1) * w + at], background)) bottom--;
         int high = bottom - top;

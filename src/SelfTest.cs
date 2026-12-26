@@ -592,6 +592,8 @@ internal static class SelfTest
             string what = sharp ? "beside a page, " : "beside a blurred picture, ";
             Beside(right, square, what + "a bar as high as it is, 12 pixels away and 19 wide", true, p => p.Fill(289, 60, 19, 257, 0xD84030));
             Beside(right, square, what + "the same with a line around it, a pixel away", true, p => { p.Fill(289, 60, 19, 257, 0xD84030); p.Outline(287, 58, 23, 261, 0x202020); });
+            foreach (int gap in new[] { 1, 2 })
+                Beside(right, square, what + "one with a gap from top to bottom, " + gap + " wide", true, p => { p.Fill(289, 60, 9, 257, 0xD84030); p.Fill(298 + gap, 60, 9, 257, 0xD84030); });
             Beside(right, square, what + "one that is too thin", false, p => p.Fill(283, 60, 10, 257, 0xD84030));
             Beside(right, square, what + "one that is as close as a scroll bar", false, p => p.Fill(281, 60, 17, 257, 0xD84030));
             Beside(right, square, what + "one that is far away", false, p => p.Fill(317, 60, 19, 257, 0xD84030));
