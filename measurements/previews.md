@@ -190,6 +190,6 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 ## 6. What this does not say
 
 - **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
-- **The Navigator in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them.
+- **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it in 2027.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.

@@ -18,9 +18,9 @@ The page stays covered while you work, and two other places where Photoshop show
 
   **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by window rectangles alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
 
-  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling, but for *Liquify*, *Save for Web*, and *Export As*, which were tried on windows that are built like them. Nobody has worked with it by hand yet.
+  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling; *Liquify*, *Save for Web*, and *Export As* in 2027 only. Nobody has worked with it by hand yet.
 
-- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. This has not been tried in Photoshop yet, only on windows that are built like the panel.
+- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. A script has tried it in Photoshop 2027, docked and floating.
 
 - *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
 
