@@ -391,7 +391,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         // Settings from a version that looked at nothing an application had drawn. Whoever
         // had Photoshop ticked then is told that this one does.
         _previewsAreNew = _dimPreviews && !Config.Has(ProductPrefs.PreviewsKey) &&
-                          _adapters.Exists(t => t.DialogClass != null && ProductOn(t));
+                          _adapters.Exists(t => t.HasDialogs && ProductOn(t));
 
         // Materialize the settings file on first run, and immediately after any
         // migration, so the migration is not re-done on every launch and so the
@@ -771,7 +771,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
         foreach (var f in _detected)
         {
-            if (f.Pid != pid || f.Adapter.DialogClass == null) continue;
+            if (f.Pid != pid || !f.Adapter.HasDialogs) continue;
             DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);
             if (d != null) return d;
         }
@@ -1563,13 +1563,13 @@ internal sealed class AbodeNvContext : ApplicationContext
     private string DialogProducts(string between)
     {
         var names = new List<string>();
-        foreach (var t in Alphabetical()) if (t.DialogClass != null && !names.Contains(t.ShortName)) names.Add(t.ShortName);
+        foreach (var t in Alphabetical()) if (t.HasDialogs && !names.Contains(t.ShortName)) names.Add(t.ShortName);
         return string.Join(between, names.ToArray());
     }
 
     private string PreviewsText()
     {
-        bool selected = _adapters.Exists(t => t.DialogClass != null && ProductOn(t));
+        bool selected = _adapters.Exists(t => t.HasDialogs && ProductOn(t));
         return TrayState.PreviewsItem(DialogProducts(selected ? ", " : " or "), selected);
     }
 

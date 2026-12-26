@@ -190,6 +190,30 @@ internal static class SelfTest
         Find("a manga page", MadeUpDialog.ColorRange(), (w, h, theme) => Picture.Manga(w, h), true, says: "Frame Picture");
         Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
 
+        // The older filters and the Filter Gallery show the picture in a view with two scroll
+        // bars. Such a view is dimmed whole, in every theme, whatever is in it.
+        foreach (var make in new Func<MadeUpDialog>[] { MadeUpDialog.Crystallize, MadeUpDialog.PolarCoordinates, () => MadeUpDialog.FilterGallery() })
+        {
+            string says = make().Name == "Crystallize" ? "" : make().Name == "Polar Coordinates" ? " Frame" : " List List Frame";
+            Find("a small page of line art on its pasteboard", make(), (w, h, theme) =>
+            {
+                var p = new Picture(w, h, Picture.Gray(theme - 6));
+                p.Fill(w / 4, h / 10, w / 2, h * 4 / 5, 0xFFFFFF);
+                p.Outline(w / 4 + 9, h / 10 + 9, w / 2 - 18, h * 4 / 5 - 18, 0);
+                return p;
+            }, true, says: "Picture" + says);
+        }
+        Find("line art on white", MadeUpDialog.Crystallize(), (w, h, theme) =>
+        {
+            Picture p = Picture.Blank(w, h);
+            p.Ellipse(w * 0.5, h * 0.5, w * 0.3, h * 0.4, 2, 0);
+            return p;
+        }, true, says: "Picture");
+        Find("a page with lines of the dialog's own color through it", MadeUpDialog.Crystallize(),
+             (w, h, theme) => Picture.BordersInTheDialogsColor(w, h, Picture.Gray(theme)), true);
+        Find("night with a tiny light patch", MadeUpDialog.Crystallize(), (w, h, theme) => Picture.Night(w, h, 0.005), false, says: "Dark");
+        Find("nothing but black, as where the graphics card draws", MadeUpDialog.Crystallize(), (w, h, theme) => new Picture(w, h, 0), false, says: "Black");
+
         Find(null, MadeUpDialog.LayerStyle(), null, false, says: "List Flat Flat");
         for (int plane = 0; plane < 4; plane++) Find(null, MadeUpDialog.ColorPicker(plane), null, false, says: "Picker Flat");
         // With any color but a pure one chosen, by its saturation, brightness, or
@@ -346,6 +370,9 @@ internal static class SelfTest
 
     static bool Dims(PreviewReading r) { return r.Candidates.Exists(c => c.Kind == PreviewKind.Picture); }
 
+    static string Pictures(PreviewReading r)
+    { return string.Join("; ", r.Candidates.FindAll(c => c.Kind == PreviewKind.Picture).ConvertAll(c => c.Rect.ToString()).ToArray()); }
+
     /// <summary>
     /// One dialog for each rule of the finder that none of the others needs. Every one of
     /// these comes out wrong without its rule.
@@ -389,6 +416,45 @@ internal static class SelfTest
         }
         r = See(new List<DialogControl>(right) { Control(74, 20, 16, 300, true) }, p => p.Put(Picture.Photo(270, 300), 100, 20));
         Check(Dims(r), "nor does one to the left of it, which belongs to something else", Saw(r));
+
+        // With a second one under it, it is a view of a picture. Where the two begin and end is
+        // what tells: the first of these is one, and the others are lists.
+        // With one of the two farther to the right, it is neither.
+        foreach (var bars in new[] { new[] { Control(320, 20, 16, 300, true), Control(140, 320, 180, 16, true) },
+                                     new[] { Control(320, 20, 16, 300, true), Control(140, 332, 180, 16, true) },
+                                     new[] { Control(320, 20, 16, 300, true), Control(100, 320, 180, 16, true) },
+                                     new[] { Control(320, 60, 16, 260, true), Control(140, 320, 180, 16, true) },
+                                     new[] { Control(320, 20, 16, 300, true), Control(140, 320, 180, 16) },
+                                     new[] { Control(360, 20, 16, 300, true), Control(180, 320, 180, 16, true) },
+                                     new[] { Control(320, 20, 16, 300), Control(140, 320, 180, 16, true) } })
+        {
+            var with = new List<DialogControl>(right); with.AddRange(bars);
+            bool view = bars[0].Rect.Same(MadeUpDialog.Rect(320, 20, 16, 300)) && bars[1].Rect.Same(MadeUpDialog.Rect(140, 320, 180, 16)) &&
+                        bars[0].ScrollBar && bars[1].ScrollBar, neither = bars[0].Rect.Left == 360;
+            r = See(with, p => p.Put(photo, 20, 20));
+            Check(view || neither ? Pictures(r) == "20,20 300x300" : !Dims(r) && r.Candidates.Exists(c => c.Kind == PreviewKind.List),
+                  (view ? "a scroll bar at its right and one at its bottom make a view of a picture" : neither ? "one farther away has nothing to do with it"
+                   : "no other two do") + " (" + bars[0].Class + " " + bars[0].Rect + " and " + bars[1].Class + " " + bars[1].Rect + ")", Saw(r));
+        }
+
+        var cut = new List<DialogControl>(right) { Control(320, -2, 16, 384, true), Control(140, 379, 180, 16, true) };
+        r = See(cut, p => p.Fill(20, 0, 300, 380, Picture.Gray(200)));
+        Check(Pictures(r) == "20,0 300x380", "of a view that is cut off, all there is of it is dimmed", Saw(r));
+
+        // What an older filter does is shown in lines on a white square, too, and in some of
+        // them, the whole page is shown on a small pasteboard. Next to a dimmed page, both are
+        // as bright as the preview.
+        foreach (int theme in DarkThemes)
+        {
+            MadeUpDialog twirl = MadeUpDialog.Twirl(), shear = MadeUpDialog.Shear();
+            Picture small = Picture.Blank(100, 142);
+            for (int i = 0; i < 3; i++) small.Outline(6 + i, 6 + i, 88 - 2 * i, 130 - 2 * i, 0);
+            Picture one = twirl.Paint(theme, 1, Picture.Manga(256, 256)), two = shear.Paint(theme, 1, small);
+            r = PreviewFinder.Find(one.Px, one.W, one.H, twirl.ControlsAt(1), 96, true);
+            Check(r.Failure == null && Pictures(r) == "9,9 256x256; 294,199 128x128", "Twirl: the preview and the white square are found", Saw(r));
+            r = PreviewFinder.Find(two.Px, two.W, two.H, shear.ControlsAt(1), 96, true);
+            Check(r.Failure == null && Pictures(r) == "109,210 100x142; 8,6 130x130", "Shear: the small page and the white graph are found", Saw(r));
+        }
         controls = new List<DialogControl>(right) { Control(50, 60, 220, 160) };
         r = See(controls, p => p.Put(photo, 20, 20));
         Check(!Dims(r), "an area with one large control on it is no picture", Saw(r));
@@ -484,6 +550,14 @@ internal static class SelfTest
         r = See(controls, p => { page(p); p.Put(Picture.Photo(240, 200), 295, 180); });
         Check(r.Failure != null, "nor one that has drawn half of them", Saw(r));
         Check(Dims(See(controls, page)), "with all of them where they belong, it is searched", null);
+        controls.RemoveRange(4, 4);
+        r = See(controls, p => { page(p); for (int x = 318; x < 402; x += 2) p.Fill(x, 18, 1, 38, Picture.Gray(214)); });
+        Check(Dims(r) && r.ControlsSeen == 3, "and with three of four, when nothing around the other one is even", Saw(r));
+        controls.Add(Control(250, 60, 16, 300, true));
+        controls.Add(Control(70, 360, 180, 16, true));
+        Check(Dims(See(controls, p => { page(p); p.Fill(266, 70, 9, 280, 0); })), "scroll bars, which stand between two things, are not asked", null);
+        r = See(controls, p => { p.Fill(0, 0, 540, 380, Picture.Gray(255)); p.Put(Picture.Photo(200, 260), 20, 60); });
+        Check(r.Failure != null, "a page with something at the place of every control is not mistaken for a dialog", Saw(r));
     }
 
     /// <summary>This picture, in a dark theme, with something drawn beside it. Is it taken for
@@ -2694,16 +2768,20 @@ internal static class SelfTest
               ps == null ? null : ps.DefaultRegion);
 
         // Which windows are looked into. The styles are those recorded in Photoshop:
-        // Image Size, a dialog without a size grip, and a picker for gradients.
-        Check(ps.DialogClass == "PSFloatC" && ps.IsDialog(0x94CC0031, 0x101) && ps.IsDialog(0x94C80031, 0x101),
-              "Photoshop's windows with a title bar are dialogs", ps.DialogClass);
+        // Image Size, a dialog without a size grip, an older filter, the Filter Gallery, and
+        // a picker for gradients.
+        Check(ps.IsDialog(0x94CC0031, 0x101) && ps.IsDialog(0x94C80031, 0x101) && ps.IsDialog(0x14C80000, 0) && ps.IsDialog(0x14C40000, 0),
+              "Photoshop's windows with a title bar are dialogs", string.Join(", ", ps.DialogClasses));
         Check(!ps.IsDialog(0x94000040, 0x80), "and its small pickers without one are not", null);
+        Check(ps.OwnsDialogClass("PSFloatC") && ps.OwnsDialogClass("StandardMultiplugin_WindowClass") && ps.OwnsDialogClass("PSFilter_WindowClass") &&
+              !ps.OwnsDialogClass("PSDialogBox") && !ps.OwnsDialogClass("#32770") && !ps.OwnsDialogClass("Photoshop"),
+              "of three classes; an alert, a standard dialog, and the application itself are not among them", null);
         string others = null;
-        foreach (var t in TargetRegistry.All) if (t != ps && t.DialogClass != null) others = t.Id;
+        foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);
         var probe = new StringWriter();
         TargetRegistry.Probe(probe, ps);
-        Check(probe.ToString().Contains("PSFloatC"), "and --probe names the class it looks for", null);
+        Check(Array.TrueForAll(ps.DialogClasses, c => probe.ToString().Contains(c)), "and --probe names the classes it looks for", null);
 
         // The tray menu lists products by the short name. "Adobe" in front of
         // every line sorts nothing and tells the reader nothing.

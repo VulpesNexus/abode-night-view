@@ -12,12 +12,11 @@
 // ----------------------------------------------------------------------------
 //  The shipping program against dialogs that this process owns, with the window
 //  classes and the styles of Photoshop's, and a preview that is painted into the
-//  view (StandInDialog in Harness.cs). The sizes and the controls of Image Size, of
-//  the blur, and of Layer Style are as recorded; those of the Color Picker and of
-//  Curves are made up (MadeUpDialogs.cs). What the finder makes of a picture is for
-//  the self-test. Here it is about real windows: is the overlay on the preview to
-//  the pixel, does it stay there through clicks, moves, and changes of the picture,
-//  and above all, is it gone when the dialog is?
+//  view (StandInDialog in Harness.cs). MadeUpDialogs.cs says which of the layouts are
+//  recorded and which are made up. What the finder makes of a picture is for the
+//  self-test. Here it is about real windows: is the overlay on the preview to the
+//  pixel, does it stay there through clicks, moves, and changes of the picture, and
+//  above all, is it gone when the dialog is?
 //
 //  And about what is promised: the picture is looked at only while it may be, and
 //  nothing of it is left in the memory of the program afterward.
@@ -86,6 +85,7 @@ internal static partial class Audit
             Leaving(app, where, bare);
             NotDrawnYet(app);
             BusyPrograms(app);
+            OtherWindows(app);
             OtherDialogs(app);
             LiveReport(app);
             NothingKept(app);
@@ -575,6 +575,42 @@ internal static partial class Audit
             return true;
         }, IntPtr.Zero);
         return s == "" ? "none" : s;
+    }
+
+    /// <summary>
+    /// The older filters and the Filter Gallery have other window classes, their controls are
+    /// children of the dialog itself, and their preview is in a view with two scroll bars.
+    /// In Color Range, a third of the controls are parked far below the dialog.
+    /// </summary>
+    static void OtherWindows(SyntheticApp app)
+    {
+        foreach (var layout in new[] { MadeUpDialog.Crystallize(), MadeUpDialog.Shear(), MadeUpDialog.FilterGallery(1100, 640), MadeUpDialog.ColorRange() })
+        {
+            Picture shown = Picture.Blank(1400, 1000);                 // a page with a black border, in any of these sizes
+            Native.RECT box = MadeUpDialog.Scaled(layout.Preview, Native.DpiOf(app.Frame) / 96.0);
+            for (int i = 0; i < 3; i++) shown.Outline(6 + i, 6 + i, box.W - 12 - 2 * i, box.H - 12 - 2 * i, 0);
+            Native.RECT r;
+            using (var d = new StandInDialog(app.Frame, layout, 50, shown, 200, 110))
+            {
+                d.Show();
+                double t = Until(() => On(d) != IntPtr.Zero, 5000);
+                Check(t >= 0 && t <= 1200, layout.Name + ", a window of the class " + Native.ClassOf(d.Handle) + ": covered exactly, and before long",
+                      t < 0 ? "want " + d.Preview + ", have " + AllRects() : Ms(t));
+                r = d.Preview;
+                IntPtr ov = On(d);
+                int clicks = d.Clicks;
+                var on = new Watcher(() => ov != IntPtr.Zero && On(d) == ov && IsAbove(ov, d.Handle));
+                Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
+                Click(r.Left + 40, r.Top + 60);
+                d.Shows(Picture.Night(1400, 1000, 0));
+                Pump(700, on);
+                Check(on.Missed == 0 && d.Clicks == clicks + 1, "a click into it and another picture in it do not uncover it",
+                      on + ", " + Wording.Count(d.Clicks - clicks, "click", "clicks"));
+            }
+            double gone = Until(() => On(r) == IntPtr.Zero, 2000);
+            Check(gone >= 0 && gone <= 100, "and it takes its overlay along", gone < 0 ? AllRects() : Ms(gone));
+            Pump(400);
+        }
     }
 
     // --------------------------------------------------- what is left alone

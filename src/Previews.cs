@@ -247,18 +247,22 @@ internal static class PreviewFinder
         // to the moment it draws itself: another picture, on another background. The
         // controls tell. Once nearly all of them can be seen where they are, and at
         // least half of them on the background, the rest is the dialog's own as well.
-        int onIt = 0;
+        // Not the scroll bars: they stand between two things. And on paper white, none of
+        // it counts: that is a page under the dialog, and no interface is as light.
+        int asked = 0, onIt = 0;
         foreach (var c in controls)
         {
+            if (c.ScrollBar) continue;
+            asked++;
             int around;
             if (!IsDrawn(px, w, h, taken, c.Rect, k, notes.Colors, out around)) continue;
             found.ControlsSeen++;
             if (Near(around, found.Background)) onIt++;
         }
-        if (isNew && (controls.Count == 0 || found.ControlsSeen * 5 < controls.Count * 4 || onIt * 2 < controls.Count))
+        if (isNew && (asked == 0 || found.ControlsSeen * 4 < asked * 3 || onIt * 2 < asked || Near(found.Background, 0xFFFFFF)))
         {
             found.Failure = string.Format(CultureInfo.InvariantCulture,
-                "not drawn yet: {0} of {1} controls can be seen, {2} on the background", found.ControlsSeen, controls.Count, onIt);
+                "not drawn yet: {0} of {1} controls can be seen, {2} on the background", found.ControlsSeen, asked, onIt);
             return found;
         }
 
@@ -307,11 +311,13 @@ internal static class PreviewFinder
             bool solid = Trim(runs, b.First, k, row, column, ref box, out edges);
             if (box.W < side || box.H < side) continue;
             if (onABox && 10L * box.W * box.H >= 9L * area.W * area.H) continue;      // the flat box itself
+            bool view = IsView(ref box, w, taken.Length / w, controls, k);
             int main, share; bool drawn;
-            PreviewCandidate c = Judge(px, w, taken.Length / w, controls, k, found.Background, background, box, edges,
+            PreviewCandidate c = Judge(px, w, taken.Length / w, controls, k, found.Background, background, box, view, edges,
                                        notes.Colors, out main, out share, out drawn);
             if (!solid && c.Kind != PreviewKind.Frame) c.Kind = PreviewKind.Shape;
             found.Candidates.Add(c);
+            if (view) continue;                                        // dimmed whole, or not at all
 
             bool flat = (c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Panel) && share >= 30;
             bool pasteboard = c.Kind == PreviewKind.Picture && drawn && share >= 50;
@@ -393,21 +399,25 @@ internal static class PreviewFinder
 
     /// <summary>Is there one even color around this control, and something else in its
     /// place? Not necessarily the background: controls can stand on a panel of
-    /// another shade.</summary>
+    /// another shade. Six pixels away, or three: a frame around a few of them can be
+    /// closer than six.</summary>
     private static bool IsDrawn(int[] px, int w, int h, bool[] taken, Native.RECT r, double k, Dictionary<int, int> count,
                                 out int around)
     {
-        int away = (int)Math.Round(6 * k), most = 0, even = 0, inside = 0;
-        count.Clear();
-        int all = Along(px, w, h, taken, count, r.Left - away, r.Top - away, r.Right + away - 1, r.Bottom + away - 1);
         around = 0;
-        foreach (var kv in count) if (kv.Value > most) { most = kv.Value; around = kv.Key; }
-        foreach (var kv in count) if (Near(kv.Key, around)) even += kv.Value;
-        if (all == 0 || even * 5 < all * 3) return false;
+        foreach (int d in new[] { 6, 3 })
+        {
+            int away = (int)Math.Round(d * k), most = 0, even = 0, inside = 0;
+            count.Clear();
+            int all = Along(px, w, h, taken, count, r.Left - away, r.Top - away, r.Right + away - 1, r.Bottom + away - 1);
+            foreach (var kv in count) if (kv.Value > most) { most = kv.Value; around = kv.Key; }
+            foreach (var kv in count) if (Near(kv.Key, around)) even += kv.Value;
+            if (all == 0 || even * 5 < all * 3) continue;
 
-        for (int y = Math.Max(0, r.Top); y < Math.Min(h, r.Bottom); y++)
-            for (int x = Math.Max(0, r.Left); x < Math.Min(w, r.Right); x++)
-                if (!Near(px[y * w + x], around) && ++inside >= 4) return true;
+            for (int y = Math.Max(0, r.Top); y < Math.Min(h, r.Bottom); y++)
+                for (int x = Math.Max(0, r.Left); x < Math.Min(w, r.Right); x++)
+                    if (!Near(px[y * w + x], around) && ++inside >= 4) return true;
+        }
         return false;
     }
 
@@ -604,11 +614,13 @@ internal static class PreviewFinder
     /// <param name="theme">The background color of the dialog.</param>
     /// <param name="background">The color around this rectangle, which is another one
     /// inside a flat box.</param>
+    /// <param name="view">It is a view of a picture, by its scroll bars. Then all that is left
+    /// to ask is whether there is something bright in it.</param>
     /// <param name="main">Its most frequent color, and in <paramref name="share"/> how
     /// much of it has that, in percent.</param>
     /// <param name="drawn">It is drawn in flat colors.</param>
     private static PreviewCandidate Judge(int[] px, int w, int h, IList<DialogControl> controls, double k,
-                                          int theme, int background, Native.RECT box, double[] edges,
+                                          int theme, int background, Native.RECT box, bool view, double[] edges,
                                           Dictionary<int, int> colors, out int main, out int share, out bool drawn)
     {
         // Tiles: how much is bright, and how much is white paper.
@@ -708,7 +720,8 @@ internal static class PreviewFinder
         bool small = box.W < SmallSide * k || box.H < SmallSide * k;
         bool bar = small && Math.Max(box.W, box.H) >= 4 * Math.Min(box.W, box.H);
 
-        if (edges[0] + edges[1] + edges[2] + edges[3] < 3.0) found.Kind = PreviewKind.Shape;
+        if (view) found.Kind = black >= seen * 0.995 ? PreviewKind.Black : found.Bright < BrightShare ? PreviewKind.Dark : PreviewKind.Picture;
+        else if (edges[0] + edges[1] + edges[2] + edges[3] < 3.0) found.Kind = PreviewKind.Shape;
         else if (HasScrollBar(box, controls, k)) found.Kind = PreviewKind.List;
         else if (Inside < 50) found.Kind = PreviewKind.Frame;
         else if (HasControls(box, controls)) found.Kind = PreviewKind.Panel;
@@ -795,6 +808,34 @@ internal static class PreviewFinder
             lines++; last = i;
         }
         return lines;
+    }
+
+    /// <summary>
+    /// Is this a view of a picture? The older filters and the Filter Gallery show the picture
+    /// in one, with a scroll bar to the right of it, as high as itself, and a second one
+    /// under it, which ends where the first one begins. A list has only the first.
+    ///
+    /// There is a line around the view and its scroll bars. The first one begins and ends with
+    /// the view, so it also says how thick that line is.
+    /// </summary>
+    /// <param name="box">The view alone, without that line, if it is one.</param>
+    private static bool IsView(ref Native.RECT box, int w, int h, IList<DialogControl> controls, double k)
+    {
+        int reach = (int)Math.Round(4 * k);
+        foreach (var side in controls)
+        {
+            Native.RECT v = side.Rect;
+            if (!side.ScrollBar || Math.Abs(v.Left - box.Right) > reach || Math.Abs(v.Top - box.Top) > reach) continue;
+            foreach (var under in controls)
+            {
+                Native.RECT u = under.Rect;
+                if (!under.ScrollBar || Math.Abs(u.Top - v.Bottom) > reach || Math.Abs(u.Right - v.Left) > reach) continue;
+                box = new Native.RECT { Left = box.Left + Math.Max(0, v.Top - box.Top), Top = Math.Max(0, v.Top),
+                                        Right = Math.Min(w, v.Left), Bottom = Math.Min(h, v.Bottom) };
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>A scroll bar at the edge of this box, along half of it at least; or one to the

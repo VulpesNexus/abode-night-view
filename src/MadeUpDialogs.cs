@@ -11,13 +11,13 @@
 //  Abode Night View - made-up dialogs for the tests of the preview finder
 // ----------------------------------------------------------------------------
 //  The size and the controls of Image Size, of a blur dialog, of Layer Style, of
-//  Color Range, and of the Color Picker are those of Photoshop 2027 at 100 % scaling,
-//  recorded from outside: window classes and rectangles. So are the places of the
-//  previews, and those of the field, the bar, and the marks in the Color Picker. A
-//  newer Color Picker is drawn after public pictures of it. The other dialogs are
-//  invented after what they look like. Everything else that is painted is invented,
-//  too, the pictures in the previews included: it is drawn here, pixel by pixel, into
-//  an array.
+//  Color Range, of the Color Picker, of four older filters, and of the Filter Gallery
+//  are those of Photoshop 2027 at 100 % scaling, recorded from outside: window classes
+//  and rectangles. So are the places of the previews, and those of the field, the bar,
+//  and the marks in the Color Picker. A newer Color Picker is drawn after public
+//  pictures of it. The other dialogs are invented after what they look like.
+//  Everything else that is painted is invented, too, the pictures in the previews
+//  included: it is drawn here, pixel by pixel, into an array.
 //
 //  The self-test paints whole dialogs with it. The audit makes real windows of
 //  the same layouts, with the pictures in them (Harness.cs).
@@ -501,6 +501,10 @@ internal sealed class MadeUpDialog
     public readonly bool Resizable;
     public readonly List<MadeUpControl> Controls = new List<MadeUpControl>();
 
+    /// <summary>The window class. The controls of a PSFloatC are in a view that fills it;
+    /// those of the others are its own children.</summary>
+    public string Class = "PSFloatC";
+
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
 
@@ -609,6 +613,128 @@ internal sealed class MadeUpDialog
         {
             Preview = Rect(60, 196, 200, 284),
             Drawn = (p, theme, k) => p.Outline((int)(11 * k), (int)(18 * k), (int)(298 * k), (int)(497 * k), Picture.Gray(theme < 128 ? theme - 21 : theme - 50)),
+        };
+    }
+
+    private const string OlderFilter = "StandardMultiplugin_WindowClass",
+                         TwoScrollBars = "ScrollBar 119 265 146 16; ScrollBar 265 9 16 256;";
+
+    /// <summary>The view of an older filter, 256 by 256 pixels, with a scroll bar at its right and
+    /// one at its bottom, the zoom to the left of the second one, and a line around all
+    /// of it.</summary>
+    private static void DrawView(Picture p, int theme, double k)
+    {
+        int line = Picture.Gray(theme < 128 ? theme - 21 : theme - 50), one = (int)k;
+        for (int i = 1; i <= one; i++)
+        {
+            Native.RECT r = Scaled(Rect(9, 9, 272, 272), k);
+            p.Outline(r.Left - i, r.Top - i, r.W + 2 * i, r.H + 2 * i, line);
+        }
+        foreach (int x in new[] { 16, 33 }) p.Outline((int)(x * k), (int)(268 * k), (int)(11 * k), (int)(11 * k), Picture.Gray(theme < 128 ? 214 : 30));
+        p.Outline((int)(48 * k), (int)(266 * k), (int)(70 * k), (int)(15 * k), line);
+    }
+
+    public static MadeUpDialog Crystallize()
+    {
+        return new MadeUpDialog("Crystallize", 457, 339, false, TwoScrollBars + "Edit 266 293 50 13; Button 345 12 100 26; Button 345 46 100 26")
+        { Class = OlderFilter, Preview = Rect(9, 9, 256, 256), Drawn = DrawView };
+    }
+
+    /// <summary>With two radio buttons close to the frame around them.</summary>
+    public static MadeUpDialog PolarCoordinates()
+    {
+        return new MadeUpDialog("Polar Coordinates", 406, 350, false, TwoScrollBars +
+            "Button 14 296 125 16; Button 14 320 125 16; Button 294 12 100 26; Button 294 46 100 26")
+        {
+            Class = OlderFilter, Preview = Rect(9, 9, 256, 256),
+            Drawn = (p, theme, k) =>
+            {
+                DrawView(p, theme, k);
+                p.Outline((int)(8 * k), (int)(290 * k), (int)(274 * k), (int)(52 * k), Picture.Gray(theme < 128 ? theme - 21 : theme - 50));
+            },
+        };
+    }
+
+    /// <summary>With what the filter does shown on a white square as well, in lines.</summary>
+    public static MadeUpDialog Twirl()
+    {
+        return new MadeUpDialog("Twirl", 434, 339, false, TwoScrollBars + "Edit 203 293 50 13; Button 308 12 100 26; Button 308 46 100 26")
+        {
+            Class = OlderFilter, Preview = Rect(9, 9, 256, 256),
+            Drawn = (p, theme, k) =>
+            {
+                DrawView(p, theme, k);
+                int x = (int)(294 * k), y = (int)(199 * k), side = (int)(128 * k);
+                p.Fill(x, y, side, side, Picture.Gray(255));
+                for (int i = 0; i < side; i++)
+                {
+                    int bend = (int)(side / 11.0 * Math.Sin(2 * Math.PI * i / side));
+                    p.Fill(x + i, y + side / 2 + bend, 1, 1, 0);
+                    p.Fill(x + side / 2 - bend, y + i, 1, 1, 0);
+                }
+            },
+        };
+    }
+
+    /// <summary>Without a scroll bar: the whole page, small, on a pasteboard, and a white
+    /// graph.</summary>
+    public static MadeUpDialog Shear()
+    {
+        return new MadeUpDialog("Shear", 318, 363, false, "Button 210 6 100 26; Button 210 40 100 26; Button 12 159 91 16; Button 12 175 119 16")
+        {
+            Class = OlderFilter, Preview = Rect(109, 210, 100, 142),
+            Drawn = (p, theme, k) =>
+            {
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                int line = Picture.Gray(theme < 128 ? theme - 21 : theme - 50);
+                p.Fill(s(8), s(205), s(302), s(152), Picture.Gray(theme - 6));
+                p.Outline(s(8), s(205), s(302), s(152), line);
+                p.Outline(s(8), s(148), s(127), s(49), line);
+                p.Fill(s(8), s(6), s(130), s(130), Picture.Gray(255));
+                p.Outline(s(8), s(6), s(130), s(130), 0);
+                for (int i = 0; i < s(130); i += 2) for (int j = 1; j < 4; j++) { p.Fill(s(8) + i, s(6 + 32 * j), 1, 1, 0); p.Fill(s(8 + 32 * j), s(6) + i, 1, 1, 0); }
+                p.Fill(s(73), s(6), 1, s(130), 0);
+            },
+        };
+    }
+
+    public static MadeUpDialog FilterGallery() { return FilterGallery(1900, 997); }
+
+    /// <summary>A large view with two scroll bars, the second of which is not in use, and two
+    /// lists, one of them with small pictures. It can be resized: the lists keep their
+    /// width, and the view has the rest.</summary>
+    public static MadeUpDialog FilterGallery(int w, int h)
+    {
+        Func<string, int, int, int, int, string> at = (cls, x, y, wide, high) => cls + " " + x + " " + y + " " + wide + " " + high + ";";
+        return new MadeUpDialog("the Filter Gallery", w, h, true,
+            at("ScrollBar", 241, h - 25, w - 807, 16) + at("ScrollBar", w - 566, 9, 16, h - 34) + at("ScrollBar", w - 294, 9, 16, h - 18) +
+            at("Button", w - 240, 12, 207, 26) + at("Button", w - 240, 46, 207, 26) + at("ComboBox", w - 250, 88, 200, 21) + at("Edit", w - 91, 120, 50, 13) +
+            at("Edit", w - 91, 161, 50, 13) + at("Edit", w - 91, 202, 50, 13) + at("ScrollBar", w - 31, 431, 16, h - 468))
+        {
+            Class = "PSFilter_WindowClass", Preview = Rect(9, 9, w - 575, h - 34),
+            Drawn = (p, theme, k) =>
+            {
+                var any = new Random(21);
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                int panel = Picture.Gray(theme - 6), line = Picture.Gray(theme < 128 ? theme - 21 : theme - 50), ink = Picture.Gray(theme < 128 ? 214 : 30);
+                foreach (int i in new[] { 0, 1, 2 })
+                    p.Outline(s(6) + i, s(6) + i, s(w - 553) - 2 * i, s(h - 12) - 2 * i, i == 0 ? Picture.Gray(160) : i == 1 ? Picture.Gray(120) : line);
+                p.Fill(s(9), s(h - 25), s(w - 559), s(16), Picture.Gray(theme - 3));
+                foreach (int x in new[] { 15, 32 }) p.Outline(s(x), s(h - 22), s(11), s(11), ink);
+                p.Fill(s(w - 541), s(9), s(247), s(h - 18), panel);
+                p.Outline(s(w - 541), s(9), s(263), s(h - 18), line);
+                for (int i = 0; i < 6; i++) p.Text(s(w - 500), s(13 + 22 * i), s(70), s(14), ink, any);
+                Picture small = Picture.Photo(s(64), s(42));
+                for (int i = 0; i < 6; i++)
+                {
+                    p.Put(small, s(w - 531 + 82 * (i % 3)), s(142 + 71 * (i / 3)));
+                    p.Text(s(w - 525 + 82 * (i % 3)), s(186 + 71 * (i / 3)), s(50), s(12), ink, any);
+                }
+                p.Outline(s(w - 265), s(98), s(253), s(321), line);
+                p.Fill(s(w - 263), s(430), s(248), s(h - 467), panel);
+                p.Outline(s(w - 263), s(430), s(248), s(h - 467), line);
+                p.Text(s(w - 235), s(436), s(60), s(14), ink, any);
+            },
         };
     }
 

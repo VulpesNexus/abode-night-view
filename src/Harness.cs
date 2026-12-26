@@ -42,6 +42,10 @@
 //        PSViewC                            fills it; the preview is painted here
 //          Static, Edit, ComboBox, ...      real controls
 //
+//      StandardMultiplugin_WindowClass      the older filters: the preview is painted
+//        ScrollBar, Edit, Button, ...       into the window itself
+//      PSFilter_WindowClass                 the Filter Gallery, which is built like them
+//
 //  Not shipped. Development tree only.
 // ============================================================================
 
@@ -166,7 +170,8 @@ internal sealed class SyntheticApp : IDisposable
         // The Adobe names are deliberate: the adapter under test matches on them.
         foreach (string name in new[] { FrameClass, InnerClass, PopupClass, AuditTarget.TargetClass,
                                         "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document",
-                                        StandInDialog.DialogClass, StandInDialog.ViewClass })
+                                        StandInDialog.DialogClass, StandInDialog.ViewClass,
+                                        "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -511,9 +516,9 @@ internal sealed class SyntheticApp : IDisposable
 /// <summary>
 /// A dialog with the window classes, the styles, and the controls of one of
 /// Photoshop's, which paints its preview the way Photoshop does: straight into the
-/// view, with no window of its own. The controls are real windows at the recorded
-/// places. They paint nothing. The view paints what they look like, too, so that
-/// the whole dialog is known to the pixel.
+/// view, or into itself where it has none, with no window of its own. The controls are
+/// real windows at the recorded places. They paint nothing. The view paints what they
+/// look like, too, so that the whole dialog is known to the pixel.
 /// </summary>
 internal sealed class StandInDialog : IDisposable
 {
@@ -550,9 +555,11 @@ internal sealed class StandInDialog : IDisposable
         _layout = layout; _theme = theme; _content = content;
         _k = Native.DpiOf(owner) / 96.0;
         IntPtr inst = HarnessNative.GetModuleHandleW(null);
-        Handle = HarnessNative.CreateWindowExW(0x101, DialogClass, title, layout.Resizable ? 0x84CC0031 : 0x84C80031,
+        bool hasView = layout.Class == DialogClass;
+        Handle = HarnessNative.CreateWindowExW(hasView ? 0x101u : 0u, layout.Class, title,
+            hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
             x, y, 300, 200, owner, IntPtr.Zero, inst, IntPtr.Zero);
-        View = HarnessNative.CreateWindowExW(0, ViewClass, "",
+        View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, ViewClass, "",
             HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPSIBLINGS,
             0, 0, 10, 10, Handle, IntPtr.Zero, inst, IntPtr.Zero);
         foreach (var c in layout.Controls) Add(c.Class);
@@ -614,7 +621,7 @@ internal sealed class StandInDialog : IDisposable
         Native.RECT c = Native.ClientRectOnScreen(Handle);
         if (c.IsEmpty || _busy) return;
         int wider = c.W - (int)Math.Round(_layout.W * _k);
-        HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
+        if (View != Handle) HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
         for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
         {
             Native.RECT r = MadeUpDialog.Scaled(_layout.Controls[i].Rect, _k);

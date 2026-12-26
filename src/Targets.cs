@@ -218,13 +218,15 @@ internal abstract class AdobeTarget
     public virtual IntPtr Document(IntPtr viewport) { return viewport; }
 
     /// <summary>
-    /// The window class of this product's dialogs, if the previews in them are to be
-    /// dimmed. Null means that they are left alone and never looked into, which is
-    /// the answer for every product whose dialogs nobody has examined yet.
+    /// The window classes of this product's dialogs, if the previews in them are to be
+    /// dimmed. None means that they are left alone and never looked into, which is the
+    /// answer for every product whose dialogs nobody has examined yet.
     /// </summary>
-    public virtual string DialogClass { get { return null; } }
+    public virtual string[] DialogClasses { get { return new string[0]; } }
 
-    /// <summary>Whether a top-level window of that class is a dialog, by its
+    public bool HasDialogs { get { return DialogClasses.Length > 0; } }
+
+    /// <summary>Whether a top-level window of such a class is a dialog, by its
     /// styles.</summary>
     public virtual bool IsDialog(uint style, uint exStyle) { return true; }
 
@@ -251,6 +253,13 @@ internal abstract class AdobeTarget
     public bool OwnsFrameClass(string cls)
     {
         foreach (string c in FrameClasses)
+            if (string.Equals(c, cls, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    public bool OwnsDialogClass(string cls)
+    {
+        foreach (string c in DialogClasses)
             if (string.Equals(c, cls, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
@@ -681,8 +690,7 @@ internal static class TargetRegistry
     /// <summary>The window as a dialog of this product, or null.</summary>
     public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t)
     {
-        if (t.DialogClass == null || !t.DialogClass.Equals(cls, StringComparison.OrdinalIgnoreCase)) return null;
-        if (!t.OwnsProcess(NameOf(pid))) return null;
+        if (!t.OwnsDialogClass(cls) || !t.OwnsProcess(NameOf(pid))) return null;
         uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
         uint exStyle = (uint)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE).ToInt64();
         if (!t.IsDialog(style, exStyle)) return null;
@@ -707,7 +715,7 @@ internal static class TargetRegistry
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
             foreach (var t in adapters)
             {
-                if (t.DialogClass == null || !t.OwnsProcess(NameOf(pid)) || t.OwnsFrameClass(cls)) continue;
+                if (!t.HasDialogs || !t.OwnsProcess(NameOf(pid)) || t.OwnsFrameClass(cls)) continue;
                 if (AsDialog(h, cls, pid, t) != null) continue;
                 uint style = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64();
                 string kind = t.ShortName + " " + cls +
@@ -867,8 +875,8 @@ internal static class TargetRegistry
             w.WriteLine("   process names        " + string.Join(", ", t.ProcessNames));
             w.WriteLine("   frame window class   " + string.Join(", ", t.FrameClasses));
             w.WriteLine("   expected structure   " + t.ExpectedStructure);
-            w.WriteLine("   dialog window class  " + (t.DialogClass != null
-                ? t.DialogClass + ", with a title bar: searched for a preview to dim"
+            w.WriteLine("   dialog classes       " + (t.HasDialogs
+                ? string.Join(", ", t.DialogClasses) + ", with a title bar: searched for a preview to dim"
                 : "none: its dialogs are not looked at"));
             w.WriteLine("   default region       " + t.DefaultRegion);
             w.WriteLine("   default state        " + (t.DefaultEnabled ? "on" : "off") +
@@ -1049,14 +1057,23 @@ internal sealed class PhotoshopTarget : OwlTarget
     public override string DefaultRegion { get { return Region.Document; } }
 
     /// <summary>
-    /// Photoshop's dialogs are top-level windows of the class PSFloatC with a title
-    /// bar, owned by the application frame, with one PSViewC that fills them and has
-    /// the controls as its children. The preview is painted into that view.
+    /// Photoshop's dialogs with a preview are top-level windows of three classes, with a
+    /// title bar. The preview is painted, and no window, in all of them.
+    ///
+    ///     PSFloatC                         one PSViewC fills it and has the controls:
+    ///                                      Image Size, most filters, Layer Style
+    ///     StandardMultiplugin_WindowClass  the controls are its own children: the
+    ///                                      older filters, such as Twirl or Crystallize
+    ///     PSFilter_WindowClass             the same: the Filter Gallery
+    ///
     /// Without a title bar, a PSFloatC is one of the small pickers for gradients,
-    /// patterns, and contours, which stay as they are. The panels are OWL windows.
-    /// Recorded in Photoshop 2027.
+    /// patterns, and contours, which stay as they are. The panels are OWL windows, and an
+    /// alert is a PSDialogBox. Levels, Curves, and the other adjustments of Photoshop
+    /// 2027 are standard dialogs (#32770), and have no preview.
+    /// Recorded in Photoshop 2026 and 2027.
     /// </summary>
-    public override string DialogClass { get { return "PSFloatC"; } }
+    public override string[] DialogClasses
+    { get { return new[] { "PSFloatC", "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" }; } }
 
     public override bool IsDialog(uint style, uint exStyle)
     { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
