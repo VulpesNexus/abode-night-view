@@ -266,6 +266,27 @@ internal static class SelfTest
         foreach (var table in new[] { palette, mixed, mixed.GetRange(0, 64), mixed.GetRange(0, 200) })
             Find("a manga page, and a table of " + table.Count + (table == palette ? " grays" : " colors"), MadeUpDialog.SaveForWeb(1119, 842, table),
                  (w, h, theme) => Picture.Manga(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
+        // With the interface at another scaling than the monitor, which Photoshop has a setting for.
+        string wrong = null;
+        int tables = 0;
+        foreach (int theme in MadeUpDialog.Themes)
+            foreach (var table in new[] { palette, mixed, mixed.GetRange(0, 64) })
+                foreach (double k in new[] { 1, 1.25, 1.5, 2 })
+                {
+                    MadeUpDialog save = MadeUpDialog.SaveForWeb(1119, 842, table);
+                    Native.RECT where = MadeUpDialog.Scaled(MadeUpDialog.Rect(49, 43, 728, 664), k);
+                    Native.RECT box = MadeUpDialog.Scaled(save.Preview, k);
+                    Picture p = save.Paint(theme, k, Picture.Manga(box.W, box.H));
+                    foreach (int dpi in new[] { 96, 120, 144, 168, 192 })
+                    {
+                        PreviewReading found = PreviewFinder.Find(p.Px, p.W, p.H, save.ControlsAt(k), dpi, false);
+                        List<PreviewCandidate> dims = found.Candidates.FindAll(c => c.Kind == PreviewKind.Picture);
+                        tables++;
+                        if (dims.Count != 1 || !TargetRegistry.Inside(dims[0].Rect, where, (int)(4 * k)) || !TargetRegistry.Inside(where, dims[0].Rect, (int)(4 * k)))
+                            wrong = wrong ?? table.Count + " colors, theme " + theme + ", the interface at " + k * 100 + " % and the monitor at " + dpi * 100 / 96 + " %: " + Saw(found);
+                    }
+                }
+        Check(wrong == null, "Save for Web: the picture is found and the table is not dimmed, at any two scalings", wrong ?? tables + " times");
         // With a last row that is nearly full, or just begun, fewer of the lines cross all of it.
         for (int n = 55; n <= 63; n++)
             Find("a manga page, and a table of " + n + " colors", MadeUpDialog.SaveForWeb(1119, 842, mixed.GetRange(0, n)),

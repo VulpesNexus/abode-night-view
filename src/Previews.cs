@@ -1009,7 +1009,7 @@ internal static class PreviewFinder
             if (lines > 0 && i - last <= 3 * k) continue;              // the other side of the same line
             if (lines == 1) apart = i - last;
             else if (lines > 1 && Math.Abs(i - last - apart) > 1 + k) return 0;
-            if (lines == 1 && apart < Tile * k) return 0;
+            if (lines == 1 && apart < Tile) return 0;                  // at any scaling: the interface can be smaller than the monitor's
             lines++; last = i;
         }
         return lines;
