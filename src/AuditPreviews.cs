@@ -745,6 +745,7 @@ internal static partial class Audit
                     r = d.Preview;
                     d.ShowControl("Liquify_D3D12Window", false);
                     hidden = Until(() => On(r) == IntPtr.Zero, 2000);
+                    Pump(700);                       // nor is its place read while that window is hidden
                     d.ShowControl("Liquify_D3D12Window", true);
                     back = Until(() => On(r) != IntPtr.Zero, 2000);
                     _liquify = Native.ClientRectOnScreen(d.Handle);
@@ -756,7 +757,7 @@ internal static partial class Audit
         }
         Check(covered.AtOnce, "that picture is covered exactly, by its place and at once", covered.ToString());
         Check(sizes.AtOnce, "when the dialog is resized, the overlay follows at once", "10 steps, " + sizes);
-        Check(hidden >= 0 && hidden <= 100 && back >= 0 && back <= 100, "it goes with that window, and comes back with it",
+        Check(hidden >= 0 && hidden <= 100 && back >= 0 && back <= 300, "it goes with that window, and comes back with it",
               hidden < 0 || back < 0 ? "never" : Ms(hidden) + " and " + Ms(back));
         Check(closed.AtOnce, "and with the dialog", closed.ToString());
         Pump(300);

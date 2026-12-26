@@ -140,13 +140,13 @@ internal static class DialogPicture
     }
 
     /// <summary>Does the dialog still have this size, and is every window in it that is to be
-    /// left out at one of these places?</summary>
+    /// left out inside one of these places?</summary>
     private static bool IsAsBefore(IntPtr dialog, AdobeTarget product, int w, int h, List<Native.RECT> leftOut)
     {
         Native.RECT client = Native.ClientRectOnScreen(dialog);
         return client.W == w && client.H == h &&
                PreviewFinder.InPicture(WindowsIn(dialog, client, product), w, h)
-                            .TrueForAll(c => !c.LeftOut || leftOut.Exists(r => r.Same(c.Rect)));
+                            .TrueForAll(c => !c.LeftOut || leftOut.Exists(r => TargetRegistry.Inside(c.Rect, r, 0)));
     }
 
     /// <summary>

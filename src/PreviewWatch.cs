@@ -67,7 +67,7 @@ internal sealed class PreviewWatch : IDisposable
     /// and leaves behind what was in them.</summary>
     private const int FewestPixels = 100000;
 
-    private const int MostRemembered = 64, MostNotes = 20;
+    private const int MostRemembered = 64, MostNotes = 20, MostPlaces = 16;
 
     private sealed class OpenDialog
     {
@@ -84,6 +84,11 @@ internal sealed class PreviewWatch : IDisposable
 
         /// <summary>The windows in it that are dimmed by their place, without a look.</summary>
         public List<DialogControl> Views = new List<DialogControl>();
+
+        /// <summary>The places that are not to be read: where a window is that is not known to be
+        /// painted, or was since the dialog has been open. When it has gone, there may still be
+        /// what it left there, or what nobody has painted over.</summary>
+        public readonly List<Native.RECT> Unpainted = new List<Native.RECT>();
 
         public int DueAt;               // the next look
 
@@ -305,6 +310,7 @@ internal sealed class PreviewWatch : IDisposable
                        string.Join("; ", parts.ToArray());
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
         d.Views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
+        foreach (var c in controls) if (c.LeftOut) LeaveOut(d.Unpainted, c.Rect);
 
         int now = Environment.TickCount;
         if (d.Covers.Resize(client.W, client.H, now)) d.Painted = false;
@@ -318,17 +324,32 @@ internal sealed class PreviewWatch : IDisposable
         return other;
     }
 
+    /// <summary>Remember a place that is not to be read. One inside another is not kept, and of
+    /// many, only the rectangle around all of them.</summary>
+    private static void LeaveOut(List<Native.RECT> places, Native.RECT r)
+    {
+        if (places.Exists(p => TargetRegistry.Inside(r, p, 0))) return;
+        places.RemoveAll(p => TargetRegistry.Inside(p, r, 0));
+        places.Add(r);
+        if (places.Count <= MostPlaces) return;
+        foreach (Native.RECT p in places)
+        {
+            r.Left = Math.Min(r.Left, p.Left); r.Top = Math.Min(r.Top, p.Top);
+            r.Right = Math.Max(r.Right, p.Right); r.Bottom = Math.Max(r.Bottom, p.Bottom);
+        }
+        places.Clear();
+        places.Add(r);
+    }
+
     /// <summary>Why this dialog is not looked at as it is now, or null.</summary>
     private static string WhyNot(OpenDialog d)
     {
         if (d.Alone != null) return d.Alone + ", which is left alone on purpose";
         if (d.Track.Adapter.HasOnlyViews(d.Class) && !PreviewFinder.HasView(d.Controls, d.Dpi))
             return "no view with two scroll bars in it, and nothing else is looked for";
-        long all = (long)d.Client.W * d.Client.H, leftOut = 0;
-        foreach (var c in d.Controls)
-            if (c.LeftOut) leftOut += (long)(Math.Min(d.Client.W, c.Rect.Right) - Math.Max(0, c.Rect.Left)) *
-                                      (Math.Min(d.Client.H, c.Rect.Bottom) - Math.Max(0, c.Rect.Top));
-        return 2 * leftOut > all ? "most of it is a window that is not known to be painted"
+        long all = (long)d.Client.W * d.Client.H, read = 0;
+        foreach (Native.RECT r in DialogPicture.Around(d.Client.W, d.Client.H, d.Unpainted)) read += (long)r.W * r.H;
+        return 2 * read < all ? "most of it is a window that is not known to be painted"
              : Native.IsStretched(d.Track.Frame) ? "scaled by Windows, so that its picture has another size"
              : all > MostPixels ? "too large for a dialog" : null;
     }
@@ -376,8 +397,9 @@ internal sealed class PreviewWatch : IDisposable
         uint pid = d.Track.Pid;
         AdobeTarget product = d.Track.Adapter;
         string shape = d.Covers.Shape;
-        List<DialogControl> controls = d.Controls;
-        List<Native.RECT> leftOut = d.Note.LeftOut.ConvertAll(c => c.Rect);
+        var leftOut = new List<Native.RECT>(d.Unpainted);
+        List<DialogControl> controls = d.Controls.FindAll(c => !c.LeftOut);
+        controls.AddRange(leftOut.ConvertAll(r => new DialogControl { Class = "", Rect = r, LeftOut = true }));
         List<Native.RECT> onDisplay = OnDisplay(d.Client);
         d.PartlyAway = onDisplay != null;
         ThreadPool.QueueUserWorkItem(delegate
