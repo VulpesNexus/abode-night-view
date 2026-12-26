@@ -33,10 +33,10 @@
 //    * without the windows in it that nobody knows to be painted. The graphics card can
 //      draw one past the picture of the dialog, as it does in Liquify, and what Windows
 //      hands out in its place is what the screen shows there: on Windows 11, that was
-//      the lock screen. Only the controls of Windows are known, and the class that the
-//      adapter of the product names for such a dialog. The places of all others are left
-//      out of the copy, so that no pixel of them is asked for, and a dialog that they
-//      fill for the most part is not looked at (PreviewWatch.WhyNot).
+//      the lock screen. Only the classes of Windows' own controls are known, and the one
+//      that the adapter of the product names for such a dialog. The places of all others
+//      are left out of the copy, so that no pixel of them is asked for, and a dialog that
+//      they fill for the most part is not looked at (PreviewWatch.WhyNot).
 //
 //  What becomes of it: rectangles are searched for in it, on a thread of its own,
 //  and then it is overwritten with zeros, along with everything that the search has
@@ -82,8 +82,9 @@ internal static class DialogPicture
 
     /// <summary>
     /// The windows in a dialog that can be seen, relative to its client area: the controls,
-    /// which Windows draws, and those that are left out of the picture. What the
-    /// application is known to paint is neither, and nor is an outline.
+    /// and those that are left out of the picture. A control is told by its class alone. In
+    /// Photoshop, most of them are drawn by the application, and nobody has found one that was
+    /// not painted. What the application is known to paint is neither, and nor is an outline.
     /// </summary>
     public static List<DialogControl> WindowsIn(IntPtr dialog, Native.RECT client, AdobeTarget product)
     {

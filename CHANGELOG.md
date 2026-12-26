@@ -18,9 +18,9 @@ The page stays covered while you work, and two other places where Photoshop show
 
   **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by window rectangles alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
 
-  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with it by hand yet.
+  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling, but for *Liquify*, *Save for Web*, and *Export As*, which were tried on windows that are built like them. Nobody has worked with it by hand yet.
 
-- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read.
+- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. This has not been tried in Photoshop yet, only on windows that are built like the panel.
 
 - *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
 
@@ -35,6 +35,8 @@ The page stays covered while you work, and two other places where Photoshop show
 - **Opening another document or application no longer uncovers the page you are on.** The new window could be given the overlay that lay on another page, which stayed bright until it got a new one.
 
 - **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.
+
+- **An Adobe application no longer stays undimmed because of the number it got.** Windows gives the number of a program that has ended to a new one. The name that went with it was kept, so that an Adobe application with such a number was taken for the other program until *Re-scan for Adobe applications* or a restart.
 
 ---
 

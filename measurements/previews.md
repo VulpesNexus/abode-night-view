@@ -143,7 +143,7 @@ The first row is from Photoshop itself, the second one from pictures of its dial
 
 | | tried | wrong |
 |---|---|---|
-| dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 42 in 2027, and 24 in the other three interface colors | 96 | 5 previews not found, all in the two light colors, and that in *Liquify*, which has been dimmed by its place since; nothing dimmed that is none |
+| dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 42 in 2027, and 24 in the other three interface colors | 96 | 5 previews not found, all in the two light colors, and that in *Liquify*, which has been dimmed by its place since. One picture dimmed that is no preview, the chosen sky in *Sky Replacement*, which glares like one |
 | dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, asked for the proof that they have | 6,221 | 0 |
 | 67 recorded layouts over made-up windows of other programs, with lines of text, lists, and pictures on 17 background colors, asked for the same | 20,100 | 201; by the controls alone, as in an earlier build, 8,516 |
 | previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 468 | 0 |

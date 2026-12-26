@@ -6,7 +6,7 @@ Phase 1 established the concept against InDesign. Phase 2 (section 12) tried to 
 
 Sections 0–12 are phases 1 and 2 and are left as written, which is why they call the product "Night View" — that was its name at the time, and rewriting an engineering log to match a later decision makes it useless as a record. Only the form of address was made impersonal later; no number, name, or conclusion changed. Where a name, a number, or a conclusion has changed since, the current one is in section 13 or 14.
 
-The log ends with 1.2.0. What came later is in the [changelog](CHANGELOG.md) and in the documentation. Two things in it change what is said here. Section 3.4 has a correction about input queues. And sections 12.6 and 14.4 speak about reading: since 1.6.0, the program looks at the picture of an open Photoshop dialog to find the preview in it. [Internals](docs/internals.md#previews-in-dialogs) says how, and the [Safety check](README.md#safety-check) how far that goes.
+The log ends with 1.2.0. What came later is in the [changelog](CHANGELOG.md) and in the documentation. Two things in it change what is said here. Section 3.4 has a correction about input queues. And sections 12.6 and 14.4 speak about reading: since 1.6.0, the program looks at the picture of an open Photoshop dialog to find the preview in it, if somebody has switched that on. [Internals](docs/internals.md#previews-in-dialogs) says how, and the [Safety check](README.md#safety-check) how far that goes.
 
 ---
 
