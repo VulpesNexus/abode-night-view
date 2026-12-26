@@ -63,12 +63,12 @@ logs every transition with a duration, and reports count / median / p95 / p99 / 
 Development-tree tools:
 
 ```powershell
-.\Audit.exe               # mechanical checks against windows it owns: 130 on
-                          #   one monitor, more on several
+.\Audit.exe               # mechanical checks against windows it owns: about
+                          #   130 on one monitor, more on several
 .\Audit.exe --windows-only     # without what reads the screen or needs the
                                #   foreground
 .\Audit.exe --previews-only    # only the previews in dialogs
-.\Audit.exe --selftest    # 585 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 608 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, finding previews, the notification,
                           #   restart state, dialog layout, text measurement,
                           #   text spacing, and the license notice
