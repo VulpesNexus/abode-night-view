@@ -1042,15 +1042,19 @@ internal static class PreviewFinder
     /// <summary>
     /// Those of the windows that are left out of the picture which are a view of one all the
     /// same, as the scroll bars around them say. The picture in Liquify is in such a window. It
-    /// is not looked at, so it is dimmed by its place, whatever is in it.
+    /// is not looked at, so it is dimmed by its place, whatever is in it. Of one inside another,
+    /// only the outer one, which Windows names first: it would be dimmed twice.
     /// </summary>
     public static List<DialogControl> ViewsByPlace(List<DialogControl> controls, int dpi)
     {
-        return controls.FindAll(delegate(DialogControl c)
+        var views = new List<DialogControl>();
+        foreach (var c in controls)
         {
             Native.RECT box = c.Rect;
-            return c.LeftOut && IsView(ref box, int.MaxValue, int.MaxValue, controls, Math.Max(1.0, dpi / 96.0));
-        });
+            if (c.LeftOut && IsView(ref box, int.MaxValue, int.MaxValue, controls, Math.Max(1.0, dpi / 96.0)) &&
+                !views.Exists(v => TargetRegistry.Inside(c.Rect, v.Rect, 0))) views.Add(c);
+        }
+        return views;
     }
 
     /// <summary>

@@ -1065,6 +1065,19 @@ internal static partial class Audit
               hidden < 0 || back < 0 ? "never" : Ms(hidden) + " and " + Ms(back));
         Check(blinks.AtOnce, "gone for a few milliseconds only, it is covered again at once", "8 times, " + blinks);
         Check(closed.AtOnce, "and with the dialog", closed.ToString());
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.Liquify(1000, 520), 50, null, 40, 60))
+        {
+            d.Show();
+            Until(() => On(d) != IntPtr.Zero, 3000);
+            Pump(300);
+            Native.RECT c = Native.ClientRectOnScreen(d.Handle);
+            d.PauseAfterPicture = 8;
+            Watcher moving = Meanwhile(() => HasOverlay(d.Handle), delegate
+            {
+                for (int n = 1; n <= 40; n++) { int more = 9 * (n <= 20 ? n : 40 - n); d.SetClient(c.W + more, c.H + more); Pump(12); }
+            });
+            Check(moving.Missed == 0 && On(d) != IntPtr.Zero, "nor is it uncovered while the scroll bars are a moment behind the picture", "40 steps, " + moving);
+        }
         Pump(300);
     }
 
@@ -1468,6 +1481,39 @@ internal static partial class Audit
             return (_never > 0 ? "NEVER in " + _never + " of " + (_never + _ms.Count) + "; " : "") +
                    (_ms.Count == 0 ? "" : "median " + Ms(Median) + ", at most " + Ms(_ms[_ms.Count - 1]));
         }
+    }
+
+    /// <summary>
+    /// Look from a thread of its own for as long as this takes. What is done meanwhile is what an
+    /// application does, and this thread is the application: it cannot see what is on the screen
+    /// between two of its own steps.
+    /// </summary>
+    static Watcher Meanwhile(Func<bool> ok, Action act)
+    {
+        var seen = new Watcher(ok);
+        using (var done = new System.Threading.ManualResetEvent(false))
+        {
+            var eye = new System.Threading.Thread(delegate() { while (!done.WaitOne(1)) seen.Look(); }) { IsBackground = true };
+            eye.Start();
+            try { act(); } finally { done.Set(); eye.Join(); }
+        }
+        return seen;
+    }
+
+    /// <summary>Does a window of another program, so an overlay, belong to this one? For that
+    /// other thread, so nothing is asked that would wait for the first one, such as a
+    /// title.</summary>
+    static bool HasOverlay(IntPtr owner)
+    {
+        uint mine = (uint)Process.GetCurrentProcess().Id;
+        bool any = false;
+        Native.EnumWindows((h, p) =>
+        {
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            any = pid != mine && Native.IsWindowVisible(h) && Native.GetWindow(h, Native.GW_OWNER) == owner;
+            return !any;
+        }, IntPtr.Zero);
+        return any;
     }
 
     static void Pump(int ms, params Watcher[] watchers)

@@ -774,19 +774,28 @@ internal sealed class StandInDialog : IDisposable
         if (c.IsEmpty || _busy) return;
         int wider = c.W - (int)Math.Round(_layout.W * _k), higher = c.H - (int)Math.Round(_layout.H * _k);
         if (View != Handle) HarnessNative.MoveWindow(View, 0, 0, c.W, c.H, false);
-        for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
+        foreach (bool first in new[] { true, false })
         {
-            MadeUpControl control = _layout.Controls[i];
-            Native.RECT r = MadeUpDialog.Scaled(control.Rect, _k), view = _layout.Preview;
-            // The preview, where it is a window, and the scroll bars at its edges are
-            // stretched. Everything else moves with the right edge.
-            bool itself = control.LeftOut && control.Rect.Same(view), side = control.Class == "ScrollBar" && control.Rect.Left == view.Right,
-                 under = control.Class == "ScrollBar" && control.Rect.Top == view.Bottom;
-            HarnessNative.MoveWindow(_controls[i], r.Left + (itself || under ? 0 : wider), r.Top + (under ? higher : 0),
-                                     r.W + (itself || under ? wider : 0), r.H + (itself || side ? higher : 0), false);
+            for (int i = 0; i < _controls.Count && i < _layout.Controls.Count; i++)
+            {
+                MadeUpControl control = _layout.Controls[i];
+                Native.RECT r = MadeUpDialog.Scaled(control.Rect, _k), view = _layout.Preview;
+                // The preview, where it is a window, and the scroll bars at its edges are
+                // stretched. Everything else moves with the right edge.
+                bool itself = control.LeftOut && control.Rect.Same(view), side = control.Class == "ScrollBar" && control.Rect.Left == view.Right,
+                     under = control.Class == "ScrollBar" && control.Rect.Top == view.Bottom;
+                if (itself != first) continue;
+                HarnessNative.MoveWindow(_controls[i], r.Left + (itself || under ? 0 : wider), r.Top + (under ? higher : 0),
+                                         r.W + (itself || under ? wider : 0), r.H + (itself || side ? higher : 0), false);
+            }
+            if (first && PauseAfterPicture > 0) System.Threading.Thread.Sleep(PauseAfterPicture);
         }
         Draw(c.W, c.H, wider);
     }
+
+    /// <summary>For how many milliseconds the window with the picture is ahead of the others when
+    /// the dialog is resized. Photoshop moves its windows one after the other.</summary>
+    internal int PauseAfterPicture;
 
     private void Draw(int w, int h, int wider)
     {

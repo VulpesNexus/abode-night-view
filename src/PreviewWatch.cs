@@ -83,8 +83,10 @@ internal sealed class PreviewWatch : IDisposable
         public int Dpi;
         public string Alone;            // what it is, if it is left alone on purpose
 
-        /// <summary>The windows in it that are dimmed by their place, without a look.</summary>
+        /// <summary>The windows in it that are dimmed by their place, without a look, and since when
+        /// they do not look like that any more.</summary>
         public List<DialogControl> Views = new List<DialogControl>();
+        public int? DoubtSince;
 
         /// <summary>The places that are not to be read: where a window is that is not known to be
         /// painted, or was since the dialog has been open. When it has gone, there may still be
@@ -326,10 +328,16 @@ internal sealed class PreviewWatch : IDisposable
         // What comes back from beyond the edge of a display may never have been painted there.
         if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
-        d.Views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
         foreach (var c in controls) if (c.LeftOut) LeaveOut(d.Unpainted, c.Rect);
 
         int now = Environment.TickCount;
+        // While the dialog is resized, there are moments in which the scroll bars are not where the
+        // picture ends. They are sat out, with another look at the next tick. A window that is
+        // hidden or gone is uncovered all the same: AddTo asks for that.
+        List<DialogControl> views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
+        bool asBefore = d.Alone != null || views.Count > 0 || d.Views.Count == 0;
+        if (TrackingRules.Counts(asBefore, ref d.DoubtSince, now) && !asBefore) d.Touched = true;
+        else d.Views = views;
         if (d.Covers.Resize(client.W, client.H, now)) d.Quiet = 0;
         bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
         if (d.Note == null) d.Note = NoteFor(shape);

@@ -157,6 +157,12 @@ internal static class SelfTest
               "and a burst of them does not use the time up", TrackingRules.HoldMs + " ms");
         Check(!TrackingRules.Hold(TrackingRules.MissesToSitOut + 1, TrackingRules.HoldMs),
               "a view that stays away is let go", null);
+
+        int? since = null;
+        bool held = TrackingRules.Counts(true, ref since, late) && TrackingRules.Counts(false, ref since, late) &&
+                    TrackingRules.Counts(false, ref since, unchecked(late + TrackingRules.HoldMs - 1));
+        Check(held && !TrackingRules.Counts(false, ref since, unchecked(late + TrackingRules.HoldMs)) && TrackingRules.Counts(true, ref since, late) && !since.HasValue,
+              "what is not so any more counts for as long, from the first look on that says so", null);
     }
 
     // ----------------------------------------------------- the Navigator
@@ -966,6 +972,16 @@ internal static class SelfTest
         var one = MadeUpDialog.Liquify(1900, 997).ControlsAt(1);
         one.RemoveAt(0);
         Check(PreviewFinder.ViewsByPlace(one, 96).Count == 0, "nor one with a scroll bar at its right only, as a list has it", null);
+        one = MadeUpDialog.Liquify(1900, 997).ControlsAt(1);
+        int its = one.FindIndex(c => c.LeftOut);
+        foreach (int less in new[] { 0, 2 })
+        {
+            Native.RECT inside = one[its].Rect;
+            inside.Right -= less; inside.Bottom -= less;
+            one.Insert(its + 1, new DialogControl { Rect = inside, Class = "SomeWindow", LeftOut = true });
+        }
+        List<DialogControl> only = PreviewFinder.ViewsByPlace(one, 96);
+        Check(only.Count == 1 && only[0].Class == "Liquify_D3D12Window", "with other windows inside that one, only the outer one counts", Wording.Count(only.Count, "window", "windows"));
         one = bars(new[] { new[] { 20, 220, 320, 236 }, new[] { 320, 20, 336, 220 } });
         one.Add(new DialogControl { Rect = MadeUpDialog.Rect(20, 20, 300, 200), Class = "ListBox" });
         Check(PreviewFinder.HasView(one, 96) && PreviewFinder.ViewsByPlace(one, 96).Count == 0, "nor a control of Windows with both", null);

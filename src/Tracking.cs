@@ -8,10 +8,11 @@
 // <https://www.gnu.org/licenses/>, for the full text.
 
 // ============================================================================
-//  Abode Night View - the two tracking decisions that depend on time
+//  Abode Night View - the tracking decisions that need no window
 // ----------------------------------------------------------------------------
-//  Pure functions of a count and a number of milliseconds, so that the self-test
-//  can put them through every case without a window and without waiting.
+//  Pure functions of a count, a number of milliseconds, and rectangles, so that
+//  the self-test can put them through every case without a window and without
+//  waiting.
 // ============================================================================
 
 internal static class TrackingRules
@@ -59,5 +60,18 @@ internal static class TrackingRules
     public static bool Hold(int misses, int msSinceFirstMiss)
     {
         return misses <= MissesToSitOut || msSinceFirstMiss < HoldMs;
+    }
+
+    /// <summary>
+    /// Does what was so a moment ago count as so? For as long after the first look that says
+    /// otherwise, because an application moves its windows one after the other, and hides one
+    /// before it shows the next.
+    /// </summary>
+    /// <param name="since">When that first look was, or null while it is so.</param>
+    public static bool Counts(bool isSo, ref int? since, int now)
+    {
+        if (isSo) since = null;
+        else if (!since.HasValue) since = now;
+        return isSo || unchecked(now - since.Value) < HoldMs;
     }
 }
