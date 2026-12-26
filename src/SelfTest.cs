@@ -1729,7 +1729,7 @@ internal static class SelfTest
 
         // 5. What is said at one launch only is not what is cut off, however much else
         //    there is to say.
-        string news = TrayState.PreviewsAreNew("Photoshop"), targets = "";
+        string news = TrayState.PreviewsAreNew, targets = "";
         foreach (string name in new[] { "Acrobat", "Illustrator 2026", "InCopy 2026", "InDesign 2026", "Photoshop 2026" })
             targets += TrayState.Labeled(name, "unsupported version, cannot attach") + "\r\n";
         var all = new List<string> { TrayState.ShortcutsUnavailable(9), "Settings carried over from your previous copy" };
@@ -1740,10 +1740,22 @@ internal static class SelfTest
                                                     day.Status(DateTime.Now), targets + TrayState.OverlaysActive(12), all);
             Check(longest.Length > 400 && Balloon.Fit(longest, 255).Contains("\n" + news + "\n"),
                   "what is new is said in full, " + (isOn ? "switched on" : "and switched off as well"), longest.Length + " chars to be cut");
+            // Windows 10 shows four lines. How to switch it on takes one, or two with a long
+            // shortcut.
+            int before = 0;
+            foreach (string line in longest.Substring(0, longest.IndexOf(news, StringComparison.Ordinal)).TrimEnd('\n').Split('\n'))
+                before += (line.Length + LineOfANotification - 1) / LineOfANotification;
+            Check(news.Length <= LineOfANotification && before <= 3, "within the four lines that Windows shows, " + (isOn ? "switched on" : "and switched off as well"),
+                  before + " before it, and " + news.Length + " chars");
         }
         string usual = TrayState.Notification(true, 55, "the tray icon", null, null, TrayState.OverlaysActive(1), new List<string>());
         Check(usual == "[ON] 55% (k = 0.45)\n1 overlay is active", "and at any other launch, nothing takes its place", usual.Replace("\n", " / "));
     }
+
+    /// <summary>What fits into one line of a notification in Windows 10, in characters. As
+    /// photographed at 100, 125, and 150 %: this news fills a line, and with ", too" at its
+    /// end, it was cut off there.</summary>
+    const int LineOfANotification = 36;
 
     static string[] Words(int n)
     {
@@ -3404,8 +3416,8 @@ internal static class SelfTest
         {
             lines.Add(TrayState.PreviewsItem(products, true));
             lines.Add(TrayState.PreviewsItem(products, false));
-            if (products != "") lines.Add(TrayState.PreviewsAreNew(products));
         }
+        lines.Add(TrayState.PreviewsAreNew);
 
         // Product rows, built the way the menu and the notification build them,
         // from a name with the ragged whitespace Adobe's own version resource
@@ -3478,8 +3490,8 @@ internal static class SelfTest
               "the item for the previews names the products it works in", TrayState.PreviewsItem("Photoshop", true));
         Check(TrayState.PreviewsItem("Photoshop", false) == "Dim previews in dialogs (needs Photoshop under Targets)",
               "and says what it takes while its tick has no effect", TrayState.PreviewsItem("Photoshop", false));
-        Check(TrayState.PreviewsAreNew("Photoshop").Contains("dialogs of Photoshop") && TrayState.PreviewsAreNew("Photoshop").Length <= 110,
-              "and the first notification after an update says that they are new, in one line", TrayState.PreviewsAreNew("Photoshop"));
+        Check(TrayState.PreviewsAreNew.Contains("previews in dialogs"),
+              "and the first notification after an update calls them the same", TrayState.PreviewsAreNew);
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
               TrayState.StatusLine(true, 55) == "[ON] 55% (k = 0.45)",
               "and there is no space between the number and the per-cent sign",

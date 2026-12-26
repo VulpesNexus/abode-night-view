@@ -287,10 +287,11 @@ internal static class TrayState
     /// the only mode this build renders, so the word was the same on every launch and
     /// the number beside it is the thing being reported.
     ///
-    /// Windows shows 255 characters, and Balloon.Fit cuts off the rest at the end. With
-    /// a schedule and two products running, that is reached. So what is news, and said
-    /// at one launch only, comes right after the state, ahead of everything whose length
-    /// depends on what is set and what is running.
+    /// Windows 10 shows four lines of it, about 36 characters each, and leaves the rest out
+    /// without a sign, in the middle of a word if need be. (The field for it holds 255
+    /// characters; Balloon.Fit sees to that.) So what is news, and said at one launch only,
+    /// comes right after the state and is one line long. Switched off, there can be three
+    /// lines ahead of it: the state, and how to switch it on with a long shortcut.
     /// </summary>
     /// <param name="toggleKey">What to switch it on with.</param>
     /// <param name="news">Or null, as at every launch but one.</param>
@@ -310,11 +311,9 @@ internal static class TrayState
     }
 
     /// <summary>The news of the first notification after an update, for somebody whose
-    /// settings are from a version without the previews.</summary>
-    public static string PreviewsAreNew(string products)
-    {
-        return "New: previews in the dialogs of " + products + " are dimmed as well. The tray menu switches that off";
-    }
+    /// settings are from a version without the previews. The item in the tray menu that
+    /// switches it off again has the same words.</summary>
+    public const string PreviewsAreNew = "New: previews in dialogs are dimmed.";
 
     public static string TargetsItem(int selected, int running)
     {

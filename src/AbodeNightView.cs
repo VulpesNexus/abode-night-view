@@ -2021,7 +2021,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 remarks.Add("Settings could not be read, so changes will not be saved until a restart");
         }
         string text = TrayState.Notification(_enabled, _strength, ToggleKeyText(),
-            startup && _previewsAreNew && _dimPreviews ? TrayState.PreviewsAreNew(DialogProducts(" and ")) : null,
+            startup && _previewsAreNew && _dimPreviews ? TrayState.PreviewsAreNew : null,
             _schedule.Active ? "Schedule " + _schedule.Range + ". " + _schedule.Status(DateTime.Now) : null,
             DescribeTargetsShort(), remarks);
 
