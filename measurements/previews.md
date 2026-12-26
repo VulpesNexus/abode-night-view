@@ -116,19 +116,21 @@ The slowest look at each dialog took 2 to 8 ms at 100 %, and up to 20 ms at 150 
 
 ## 4. How often the search is right
 
-On made-up pictures, because there was nothing else to try it on:
+The first row is from Photoshop itself, the second one from pictures of its dialogs, and the others are from made-up ones:
 
 | | tried | wrong |
 |---|---|---|
-| previews that have to be found to the pixel, in *Image Size*, in a blur dialog, and in three others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 324 | 0 |
-| pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 486 | 0 |
-| another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 13 |
+| dialogs that a script opened in Photoshop, with the program running beside it: 30 in 2026, 27 in 2027, and 24 in the other three interface colors | 81 | 5 previews not found, all in the two light colors; nothing dimmed that is none |
+| dialogs of recorded layouts that have not drawn themselves, over a page, line art, text, and a photo in every position, asked for the proof that they have | 6,221 | 0 |
+| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 384 | 0 |
+| pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
+| another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
 | the *Color Picker* of that collection with each of its nine modes selected and fourteen colors chosen, in the four interface colors, with the interface at the scaling of the monitor and at another one | 4,032 | 0 |
+| the newer *Color Picker*, at twelve sizes from 130x249 to 1600x460, with colors from all over the range | 3,723 | 2 |
 | previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,138 | 292 not found, 9 at the wrong size |
 | the same in light themes | 5,218 | 2,200 not found, 10 at the wrong size |
-| dialogs that have not drawn themselves, over a page in every position, asked for the proof that they have | 8,424 | 34 |
 
-The first two lines say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. The 13 are lists of gradients without a scroll bar at their edge. In light themes, what is not found is line art and flat color, which look like a list or a graph there. In the 34, the page happened to end where the controls of the dialog will be. Such a cover would be in the wrong place until 0.3 to 0.4 s after the dialog has drawn itself. The last five lines were measured with programs of their own, which are not in the repository.
+The self-test rows say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. In light themes, what is not found is line art and flat color, which look like a list or a graph there. The 2 are the case that is named under [Known limitations](../docs/compatibility.md#known-limitations). All rows but the two of the self-test were measured with programs of their own, which are not in the repository.
 
 ---
 
