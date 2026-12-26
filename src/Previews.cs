@@ -133,6 +133,10 @@ internal sealed class PreviewReading
     /// <summary>How many of the controls can be seen in the picture.</summary>
     public int ControlsSeen;
 
+    /// <summary>The parts of the dialog that were on a display, or null for all of
+    /// it.</summary>
+    public IList<Native.RECT> OnDisplay;
+
     public readonly List<PreviewCandidate> Candidates = new List<PreviewCandidate>();
 
     public bool IsColorPicker { get { return Candidates.Exists(c => c.Kind == PreviewKind.Picker); } }
@@ -251,7 +255,7 @@ internal static class PreviewFinder
     private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
                                        IList<Native.RECT> onDisplay, Notes notes)
     {
-        var found = new PreviewReading();
+        var found = new PreviewReading { OnDisplay = onDisplay };
         double k = Math.Max(1.0, dpi / 96.0);
 
         var taken = new bool[w * h];
@@ -1036,6 +1040,7 @@ internal sealed class DialogCovers
     private int? _background, _unreadSince, _resizedAt;
     private bool _settled;
     private PreviewReading _last;
+    private IList<Native.RECT> _onDisplay;
 
     /// <param name="stretches">The dialog can be resized by hand, and its preview
     /// then grows with it. One that cannot only changes its size to make room for
@@ -1125,6 +1130,7 @@ internal sealed class DialogCovers
             return;
         }
         _unreadSince = null;
+        _onDisplay = found.OnDisplay;
         // The first one that could be searched: the second is to follow at once,
         // however long it took to get here.
         if (!_background.HasValue) Unsettle(now);
@@ -1228,10 +1234,14 @@ internal sealed class DialogCovers
     /// Once it is final, a covered place can grow, but it does not shrink. The box a
     /// preview is shown in stays as it is; the picture in it can become smaller, and so
     /// can what is seen of it, when a part of its edge takes on the background color.
+    ///
+    /// Of a place that is partly on no display, a look says little. What has been found there
+    /// was found when it could be seen, so it stays as it is until that is so again.
     /// </summary>
     private List<Native.RECT> Pictures(PreviewReading found)
     {
         var list = new List<Native.RECT>();
+        foreach (var c in Covers) if (Sure(c) && !IsOnDisplay(c.Rect)) list.Add(c.Rect);
         foreach (var c in found.Candidates)
         {
             bool picture = c.Kind == PreviewKind.Picture;
@@ -1242,7 +1252,7 @@ internal sealed class DialogCovers
                           c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
             if (!picture && !still) continue;
 
-            Native.RECT place = cover == null ? c.Rect
+            Native.RECT place = cover == null ? c.Rect : !IsOnDisplay(cover.Rect) ? cover.Rect
                               : picture ? Sure(cover) && cover.Final ? Both(cover.Rect, c.Rect) : c.Rect
                               : Sure(cover) || c.Kind == PreviewKind.Shape ? cover.Rect : c.Rect;
             bool free = true;
@@ -1250,6 +1260,13 @@ internal sealed class DialogCovers
             if (free) list.Add(place);
         }
         return list;
+    }
+
+    private bool IsOnDisplay(Native.RECT r)
+    {
+        long seen = 0;
+        if (_onDisplay != null) foreach (var part in _onDisplay) seen += Common(part, r);
+        return _onDisplay == null || seen == (long)r.W * r.H;
     }
 
     private PreviewCover At(Native.RECT r)

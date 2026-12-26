@@ -550,35 +550,73 @@ internal static class SelfTest
               "of the controls that Windows calls visible, only those count of which there is something in the dialog", null);
 
         // Partly off the screen, where a dialog reads as black, and back: what was covered stays
-        // as it is, and a dialog that opens there has what can be seen of its preview covered.
+        // as it is, also when nothing of it can be seen for a while. And a dialog that opens
+        // there has what can be seen of its preview covered.
         foreach (var dialog in new[] { MadeUpDialog.ImageSize(), MadeUpDialog.Blur(), MadeUpDialog.Crystallize(), MadeUpDialog.ColorRange() })
         {
             string all = null, part = null;
-            foreach (var on in new[] { MadeUpDialog.Rect(0, 0, dialog.W, dialog.H * 2 / 3), MadeUpDialog.Rect(0, 0, dialog.W * 3 / 5, dialog.H),
-                                       MadeUpDialog.Rect(dialog.W / 5, 0, dialog.W * 4 / 5, dialog.H), MadeUpDialog.Rect(0, 60, dialog.W, dialog.H - 60) })
+            foreach (double k in new[] { 1, 1.5 })
             {
-                Picture whole = dialog.Paint(83, 1, Picture.Manga(dialog.Preview.W, dialog.Preview.H)), left = new Picture(whole.W, whole.H, 0);
-                for (int y = on.Top; y < on.Bottom; y++) for (int x = on.Left; x < on.Right; x++) left.Px[y * left.W + x] = whole.Px[y * left.W + x];
-                var parts = new[] { on };
-                int now = 0;
-                DialogCovers covers = Covering(dialog.Resizable, dialog.Preview, dialog.ControlsAt(1), ref now);
-                now += DialogCovers.FinalMs;
-                for (int i = 0; i < 8; i++)
+                Native.RECT place = MadeUpDialog.Scaled(dialog.Preview, k);
+                Picture whole = dialog.Paint(83, k, Picture.Manga(place.W, place.H));
+                int dpi = (int)(96 * k), w = whole.W, h = whole.H;
+                foreach (var on in new[] { MadeUpDialog.Rect(0, 0, w, h * 2 / 3), MadeUpDialog.Rect(0, 0, w * 3 / 5, h), MadeUpDialog.Rect(w / 5, 0, w * 4 / 5, h),
+                                           MadeUpDialog.Rect(0, 60, w, h - 60), MadeUpDialog.Rect(0, 0, w / 3, h), MadeUpDialog.Rect(w * 4 / 5, 0, w / 5, h),
+                                           MadeUpDialog.Rect(0, h * 9 / 10, w, h / 10) })
                 {
-                    bool away = i > 1 && i < 6;
-                    covers.Take(away ? PreviewFinder.Find((int[])left.Px.Clone(), left.W, left.H, dialog.ControlsAt(1), 96, false, parts)
-                                     : PreviewFinder.Find(whole.Px, whole.W, whole.H, dialog.ControlsAt(1), 96, false), now += DialogCovers.SeldomMs);
-                    if (!Covered(covers, dialog.Preview)) all = all ?? on + ": " + Covers(covers);
+                    var left = new Picture(w, h, 0);
+                    for (int y = on.Top; y < on.Bottom; y++) Array.Copy(whole.Px, y * w + on.Left, left.Px, y * w + on.Left, on.W);
+                    var parts = new[] { on };
+                    int now = 0;
+                    DialogCovers covers = Covering(dialog.Resizable, place, dialog.ControlsAt(k), ref now);
+                    now += DialogCovers.FinalMs;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        bool away = i > 1 && i < 6;
+                        covers.Take(away ? PreviewFinder.Find((int[])left.Px.Clone(), w, h, dialog.ControlsAt(k), dpi, false, parts)
+                                         : PreviewFinder.Find(whole.Px, w, h, dialog.ControlsAt(k), dpi, false), now += DialogCovers.SeldomMs);
+                        if (!Covered(covers, place)) all = all ?? k * 100 + " %, " + on + ": " + Covers(covers);
+                    }
+                    var there = new Native.RECT { Left = Math.Max(on.Left, place.Left), Top = Math.Max(on.Top, place.Top),
+                                                  Right = Math.Min(on.Right, place.Right), Bottom = Math.Min(on.Bottom, place.Bottom) };
+                    // Not with its title bar above the screen, nor where none of its controls can be
+                    // seen, which are the proof that it has drawn itself.
+                    bool view = dialog.Name == "Crystallize";             // its scroll bars say how far it goes
+                    if (view && on.Top > 0 || on.W < w / 2 || on.H < h / 2) continue;
+                    r = PreviewFinder.Find(left.Px, w, h, dialog.ControlsAt(k), dpi, true, parts);
+                    if (!Dims(r) || !view && Pictures(r) != there.ToString()) part = part ?? k * 100 + " %, " + on + ": " + Saw(r) + ", not " + there;
                 }
-                bool view = dialog.Name == "Crystallize";             // its scroll bars say how far it goes
-                if (view && on.Top > 0) continue;                      // no dialog opens with its title bar above the screen
-                r = PreviewFinder.Find(left.Px, left.W, left.H, dialog.ControlsAt(1), 96, true, parts);
-                var there = new Native.RECT { Left = Math.Max(on.Left, dialog.Preview.Left), Top = Math.Max(on.Top, dialog.Preview.Top),
-                                              Right = Math.Min(on.Right, dialog.Preview.Right), Bottom = Math.Min(on.Bottom, dialog.Preview.Bottom) };
-                if (!Dims(r) || !view && Pictures(r) != there.ToString()) part = part ?? on + ": " + Saw(r) + ", not " + there;
             }
-            Check(all == null, dialog.Name + ", partly off the screen and back: the cover stays as it is", all);
+            Check(all == null, dialog.Name + ", partly or almost entirely off the screen and back: the cover stays as it is", all);
             Check(part == null, "and when it opens there, what can be seen of the preview is found", part);
+        }
+
+        // One that opens there is covered as far as it can be seen, and that grows with it. If
+        // its shape is known, all of its preview is covered from the start.
+        {
+            var dialog = MadeUpDialog.ImageSize();
+            Picture whole = dialog.Paint(83, 1, Picture.Manga(dialog.Preview.W, dialog.Preview.H));
+            foreach (bool known in new[] { false, true })
+            {
+                int now = 1000;
+                string steps = "";
+                var covers = new DialogCovers(true, now);
+                covers.Resize(whole.W, whole.H, now);
+                covers.Layout("known", dialog.ControlsAt(1), known ? new[] { dialog.Preview } : null, now);
+                foreach (int high in new[] { 150, 220, whole.H })
+                {
+                    var on = new[] { MadeUpDialog.Rect(0, 0, whole.W, high) };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var left = new Picture(whole.W, whole.H, 0);
+                        Array.Copy(whole.Px, left.Px, high * whole.W);
+                        covers.Take(PreviewFinder.Find(left.Px, left.W, left.H, dialog.ControlsAt(1), 96, false, high == whole.H ? null : on), now += DialogCovers.SeldomMs);
+                    }
+                    steps += (steps == "" ? "" : ", then ") + Covers(covers);
+                }
+                string want = known ? "10,10 276x299, then 10,10 276x299, then 10,10 276x299" : "10,10 276x140, then 10,10 276x210, then 10,10 276x299";
+                Check(steps == want, known ? "one of a shape seen before has all of its preview covered there" : "and as more of it can be seen, more of it is covered", steps);
+            }
         }
 
         // With the edge of the screen twelve pixels beside the preview, what is beyond it is as
