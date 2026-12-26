@@ -304,8 +304,11 @@ internal static class PreviewFinder
             for (int y = 0, i = 0; y < h; y++)
                 for (int x = 0; x < w; x++, i++) if (!IsOn(onDisplay, x, y, x + 1, y + 1)) taken[i] = true;
 
+        // Where many controls stand on something of another shade, less than half of the places
+        // have the background color. It is the one all along the edges all the same.
         found.Background = BackgroundOf(px, w, h, controls, taken, k, notes.Colors, out found.BackgroundShare);
-        if (found.BackgroundShare < ClearShare)
+        found.OddEdges = OddEdges(px, w, h, taken, found.Background, notes.Colors);
+        if (found.BackgroundShare < ClearShare && (found.OddEdges & ~odd) != 0)
         { found.Failure = "no clear background color"; return found; }
         if (found.Background == 0)
         { found.Failure = "reads as black, as a dialog drawn by the graphics card does"; return found; }
@@ -324,7 +327,6 @@ internal static class PreviewFinder
         // Lines of text have something at the place of every control as well. But they do not
         // end where the dialog does, and it has its background all along its edges. That also
         // says whether it has drawn what it has become larger by.
-        found.OddEdges = OddEdges(px, w, h, taken, found.Background, notes.Colors);
         int asked = 0, onIt = 0;
         foreach (var c in controls)
         {

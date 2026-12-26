@@ -1308,7 +1308,10 @@ internal sealed class MadeUpDialog
                 p.Outline(s(8), s(136), s(304), s(h - 144), panel);
                 foreach (var c in new[] { Rect(w - 220, 189, 170, 29), Rect(w - 220, 229, 170, 29), Rect(w - 220, 269, 170, 29), Rect(w - 220, 395, 170, 29),
                                           Rect(w - 220, 435, 170, 29), Rect(32, 77, 74, 29), Rect(119, 77, 123, 29) })
+                {
+                    p.Fill(s(c.Left - 1), s(c.Top - 2), s(c.W + 2), s(c.H + 3), Picture.Gray(theme + 1));    // hardly to be seen, but another color
                     p.Fill(s(c.Left), s(c.Top), s(c.W), s(c.H), field);
+                }
                 for (int i = 0; i < 9; i++) p.Text(s(w - 280), s(50 + 66 * i), s(60), s(14), ink, any);
                 p.Fill(s(9), s(185), s(302), s(64), Picture.Gray(theme < 128 ? theme + 20 : theme - 30));    // the file in the list
                 p.Put(Picture.Manga(s(28), s(40)), s(53), s(197));

@@ -309,8 +309,11 @@ internal static class SelfTest
             Find("a manga page, and a table of " + n + " colors", MadeUpDialog.SaveForWeb(1119, 842, mixed.GetRange(0, n)),
                  (w, h, theme) => Picture.Manga(w, h), true, DarkThemes, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
         Find("a photo", MadeUpDialog.SaveForWeb(1119, 842, mixed), (w, h, theme) => Picture.Photo(w, h), true, where: MadeUpDialog.Rect(49, 43, 728, 664), about: 2);
-        Find("a page that fills most of the dark area", MadeUpDialog.ExportAs(), (w, h, theme) => Picture.OnADarkArea(w, h, 0.95), true,
-             where: MadeUpDialog.Rect(320, 38, 560, 814), about: 2);
+        // Made smaller, less than half of the places around its fields and along its edges have the
+        // background color.
+        foreach (int[] export in new[] { new[] { 1200, 860 }, new[] { 960, 720 }, new[] { 860, 610 } })
+            Find("a page that fills most of the dark area, at " + export[0] + "x" + export[1], MadeUpDialog.ExportAs(export[0], export[1]),
+                 (w, h, theme) => Picture.OnADarkArea(w, h, 0.95), true, where: MadeUpDialog.Rect(320, 38, export[0] - 640, export[1] - 46), about: 2);
         // Of the 30 controls that Windows calls visible in this one, 18 can be seen.
         Find("a manga page", MadeUpDialog.ColorRange(), (w, h, theme) => Picture.Manga(w, h), true, says: "Frame Picture");
         Find("a photo", MadeUpDialog.OnAPanel(), (w, h, theme) => Picture.Photo(w, h), true);
