@@ -34,6 +34,7 @@
 //                 on it must not stay above the application's own windows.
 //    Floating     a document in a window of its own is covered like one in the
 //                 application's window, and neither overlay lies on the other
+//    Acrobat      small pages are covered by the names of their windows
 //    Navigator    the page in that panel is covered by its place, docked or as a
 //                 flyout, and only while the panel is in front.
 //    previews     the preview in a dialog is covered, stays so, and is uncovered
@@ -94,9 +95,11 @@ internal static partial class Audit
     /// With --windows-only, it is also told to look at no dialog. On a desktop that
     /// is not shown, Windows may answer a look at a window with a picture of the one
     /// that is.</remarks>
-    static Process Start(string args)
+    /// <param name="ofAcrobat">Whether it is only about Acrobat, where the program looks at no
+    /// dialog.</param>
+    static Process Start(string args, bool ofAcrobat = false)
     {
-        return Process.Start(new ProcessStartInfo(_sandboxExe, args + (_windowsOnly ? " --previews=off" : "") + " --portable")
+        return Process.Start(new ProcessStartInfo(_sandboxExe, args + (_windowsOnly && !ofAcrobat ? " --previews=off" : "") + " --portable")
         { UseShellExecute = false, WorkingDirectory = _sandbox });
     }
 
@@ -276,6 +279,8 @@ internal static partial class Audit
             Navigator();
             Say("");
             Floating();
+            Say("");
+            OfAcrobat();
             Say("");
             AskingWindows();
             if (!_windowsOnly)
@@ -1463,6 +1468,84 @@ internal static partial class Audit
                     }
                 }
             }
+        }
+        StopNv();
+        Pump(300);
+    }
+
+    /// <summary>
+    /// Acrobat, where the small pages are windows with a name. Nothing is read there, by the
+    /// program or by this test.
+    /// </summary>
+    static void OfAcrobat()
+    {
+        Say("  Acrobat: page thumbnails");
+        Say("  ------------------------------------------------------------------");
+        StopNv();
+        Pump(200);
+        string harness = "--on --products=none --adapter=harness:Harness:Audit:" + StandInAcrobat.FrameClass +
+                         ":acrobat --strength=" + _strength + " --zmode=owned ";
+        using (var app = new StandInAcrobat(new Rectangle(60, 60, 1240, 760)))
+        {
+            _nv = Start(harness + "--thumbnails=on", true);
+            bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.Page) && Covers(app.Small); }, 15000);
+            Check(ready && Overlays().Count == 2, "the page and the small pages beside it are covered exactly, and no other view",
+                  "want " + app.Page + " and " + app.Small + ", have " + AllRects());
+            if (!ready) return;
+            IntPtr page = OverlayOver(app.Page), small = OverlayOver(app.Small);
+            Check(Native.GetWindow(small, Native.GW_OWNER) == app.Frame && IsAbove(small, app.Frame), "both overlays belong to the application", null);
+            var pageSeen = new Watcher(() => Native.IsWindowVisible(page) && Native.RectOf(page).Same(app.Page) && IsAbove(page, app.Frame));
+            Times gone = new Times(), back = new Times(), turned = new Times();
+            for (int i = 0; i < 6; i++)
+            {
+                app.ShowPanel(false, i % 2 == 1);
+                gone.Add(Until(() => Overlays().Count == 1, 2000, pageSeen));
+                Pump(100, pageSeen);
+                app.ShowPanel(true, i % 2 == 1);
+                back.Add(Until(() => Covers(app.Small), 2000, pageSeen));
+                Pump(100, pageSeen);
+            }
+            Check(gone.AtOnce && back.AtOnce, "the panel closed, it is uncovered at once, and opened again, it is covered at once, also with another view in it", gone + ", and " + back);
+            Check(pageSeen.Missed == 0, "all the while, the overlay on the page is not disturbed", pageSeen.ToString());
+            var seen = new Native.RECT();
+            Times scrolled = new Times();
+            foreach (int up in new[] { 9, 18, 27, 36, 45, 120 })
+            {
+                app.Scroll(up);
+                seen = app.Small;
+                seen.Top = Math.Max(seen.Top, app.Page.Top); seen.Bottom = app.Page.Bottom;
+                scrolled.Add(Until(() => Covers(seen), 2000, pageSeen));
+                Pump(60, pageSeen);
+            }
+            Check(scrolled.AtOnce, "of small pages that go on beyond the panel, only what can be seen is covered, and at once when that changes", "6 times, " + scrolled);
+
+            for (int i = 0; i < 4; i++)
+            {
+                app.Organize(true);
+                turned.Add(Until(() => Covers(app.Organized) && Overlays().Count == 1, 3000));
+                Pump(100);
+                app.Organize(false);
+                turned.Add(Until(() => Covers(app.Page) && Covers(seen) && Overlays().Count == 2, 3000));
+                Pump(100);
+            }
+            Check(turned.AtOnce, "in Organize Pages, the pages in the place of the document are covered at once, and not twice", "8 times, " + turned);
+
+            // --- off --------------------------------------------------------
+            foreach (string how in new[] { "off", "sure", "" })
+            {
+                StopNv();
+                File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\nthumbnails=" + (how == "" ? "banana" : "on") + "\r\n");
+                _nv = Start(harness + (how == "" ? "" : "--thumbnails=" + how));
+                Until(() => Covers(app.Page), 15000);
+                Pump(900);
+                Check(Overlays().Count == 1 && Covers(app.Page), "with " + (how == "" ? "thumbnails=banana in the settings" : "--thumbnails=" + how) + ", only the page is covered", AllRects());
+            }
+            StopNv();
+            File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini"));
+            _nv = Start(harness + "--thumbnails=on --region=client");
+            double t = Until(() => Covers(app.Client), 15000);
+            Pump(900);
+            Check(t >= 0 && Overlays().Count == 1, "where the whole window is dimmed, the small pages are not dimmed twice", AllRects());
         }
         StopNv();
         Pump(300);

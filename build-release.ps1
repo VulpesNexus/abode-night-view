@@ -314,8 +314,8 @@ foreach ($needed in 'Abode Night View: [OFF]', 'Abode Night View: [ON] | {0}%', 
 Write-Host "  switched off, the hover and the notification carry no strength" -ForegroundColor DarkGray
 
 # What can be dimmed besides the documents: the switches, and what is promised about them.
-# Both are off as it comes.
-foreach ($needed in 'Also dim', 'Previews in dialogs', 'Navigator panel', '--previews=on', '--navigator=on', 'no dialog is looked at') {
+# All three are off as it comes.
+foreach ($needed in 'Also dim', 'Previews in dialogs', 'Navigator panel', 'Page thumbnails', '--previews=on', '--navigator=on', '--thumbnails=on', 'no dialog is looked at') {
     if (-not $text.Contains($needed)) { throw "expected string missing from the binary: '$needed'" }
 }
 
@@ -398,12 +398,17 @@ Assert-Lines "\b($looks)\s*\(|`"($looks)`"" @() 'pixels are looked at outside Di
 $off = 'something besides the documents is dimmed, or looked at, without being asked for'
 Assert-Text 'ProductPrefs.cs' 'public static bool DimPreviews { get { return Config.Bool(PreviewsKey, false); } }' $off
 Assert-Text 'ProductPrefs.cs' 'public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }' $off
-Assert-Lines '\b_dim(Previews|Navigator)\s*=[^=]|\b(ref|out)\s+_dim(Previews|Navigator)\b' @(
-    '_dimPreviews = on;', '_dimNavigator = on;', '_dimPreviews = ProductPrefs.DimPreviews;', '_dimNavigator = ProductPrefs.DimNavigator;',
+Assert-Text 'ProductPrefs.cs' 'public static bool DimThumbnails { get { return Config.Bool(ThumbnailsKey, false); } }' $off
+Assert-Lines '\b_dim(Previews|Navigator|Thumbnails)\s*=[^=]|\b(ref|out)\s+_dim(Previews|Navigator|Thumbnails)\b' @(
+    '_dimPreviews = on;', '_dimNavigator = on;', '_dimThumbnails = on;', '_dimPreviews = ProductPrefs.DimPreviews;', '_dimNavigator = ProductPrefs.DimNavigator;',
+    '_dimThumbnails = ProductPrefs.DimThumbnails;', 'else if (a.StartsWith("--thumbnails=")) _dimThumbnails = Config.Switch(a.Substring(13)) == true;',
     'else if (a.StartsWith("--previews=")) _dimPreviews = Config.Switch(a.Substring(11)) == true;',
     'else if (a.StartsWith("--navigator=")) _dimNavigator = Config.Switch(a.Substring(12)) == true;') $off
-Assert-Lines '\bSet(Previews|Navigator)\s*\(' @('private void SetPreviews(bool on)', 'private void SetNavigator(bool on)',
-    'previews.Click += delegate { SetPreviews(!_dimPreviews); };', 'navigator.Click += delegate { SetNavigator(!_dimNavigator); };') $off
+Assert-Lines '\bSet(Previews|Navigator|Thumbnails)\s*\(' @('private void SetPreviews(bool on)', 'private void SetNavigator(bool on)', 'private void SetThumbnails(bool on)',
+    'previews.Click += delegate { SetPreviews(!_dimPreviews); };', 'navigator.Click += delegate { SetNavigator(!_dimNavigator); };',
+    'thumbnails.Click += delegate { SetThumbnails(!_dimThumbnails); };') $off
+Assert-Lines '\bAddThumbnails\s*\(' @('if (_dimThumbnails) AddThumbnails(wanted, wantedVp);',
+    'private void AddThumbnails(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> ids)') $off
 Assert-Lines '\b_previews\.(Opened|Follow)\s*\(' @('if (dialog != null) { _previews.Opened(dialog); Sync(false); return; }',
     'if (dialogs == null) _previews.Clear(); else _previews.Follow(dialogs);') $off
 Assert-Text 'AbodeNightView.cs' 'private DetectedDialog DialogOf(IntPtr hwnd) { if (!_enabled || !_dimPreviews) return null;' $off

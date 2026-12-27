@@ -188,7 +188,8 @@ internal sealed class SyntheticApp : IDisposable
                                         StandInDialog.DialogClass, StandInDialog.ViewClass,
                                         "StandardMultiplugin_WindowClass", "PSFilter_WindowClass",
                                         "Liquify_D3D12Window", "CRProxyPane", "CRHistogram", StandInDialog.PaneClass,
-                                        "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView", "OWL.DocumentWindow" })
+                                        "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView", "OWL.DocumentWindow",
+                                        "GroupBox", StandInAcrobat.FrameClass, "AVL_AVView" })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -598,6 +599,73 @@ internal sealed class StandInFloat : IDisposable
     public void Show() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_SHOWNA); }
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
     public void Dispose() { if (Native.IsWindow(Handle)) HarnessNative.DestroyWindow(Handle); }
+}
+
+/// <summary>
+/// A window built like that of Acrobat, whose views have names: the page, a panel at the right
+/// with the small pages, and the view of Organize Pages, which takes the place of the page.
+/// </summary>
+internal sealed class StandInAcrobat : IDisposable
+{
+    public const string FrameClass = "NVHarnessAcrobat";
+    public readonly IntPtr Frame;
+    private readonly IntPtr _scroll, _page, _panel, _container, _organize, _other;
+    private IntPtr _small;
+
+    public StandInAcrobat(Rectangle r)
+    {
+        SyntheticApp.EnsureClasses();
+        IntPtr inst = HarnessNative.GetModuleHandleW(null);
+        Frame = HarnessNative.CreateWindowExW(0, FrameClass, "Harness Acrobat", HarnessNative.WS_OVERLAPPEDWINDOW | HarnessNative.WS_CLIPCHILDREN,
+                                              r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+        Native.RECT c = Native.ClientRectOnScreen(Frame);
+        int side = 300, w = c.W - side, h = c.H - 40;
+        _scroll = View("AVScrollView", Frame, 0, 40, w, h, true);
+        _page = View("AVPageView", _scroll, 0, 0, w - 17, h, true);
+        _panel = View("AV2MetadataPanel", Frame, w, 40, side, h, true);
+        _small = View("AV2MetadataThumbnailView", _panel, 11, 54, side - 11, h - 54, true);
+        _other = View("AVBookmarkView", _panel, 11, 0, side - 11, 54, true);
+        _container = View("AVThumbnailViewForAppContainer", Frame, 0, 40, w, h, false);
+        _organize = View("AVThumbnailViewForApp", _container, 0, 0, w, h, true);
+        SyntheticApp.Reveal(Frame);
+    }
+
+    private static IntPtr View(string name, IntPtr parent, int x, int y, int w, int h, bool shown)
+    {
+        return HarnessNative.CreateWindowExW(0, "AVL_AVView", name, HarnessNative.WS_CHILD | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS |
+                                             (shown ? HarnessNative.WS_VISIBLE : 0), x, y, w, h, parent, IntPtr.Zero, HarnessNative.GetModuleHandleW(null), IntPtr.Zero);
+    }
+
+    public Native.RECT Page { get { return Native.RectOf(_page); } }
+    public Native.RECT Small { get { return Native.RectOf(_small); } }
+    public Native.RECT Organized { get { return Native.RectOf(_organize); } }
+    public Native.RECT Client { get { return Native.ClientRectOnScreen(Frame); } }
+
+    /// <param name="anew">Whether the view with the small pages goes with the panel, and is another
+    /// window the next time.</param>
+    public void ShowPanel(bool show, bool anew = false)
+    {
+        if (anew && !show) { HarnessNative.DestroyWindow(_small); _small = IntPtr.Zero; }
+        HarnessNative.ShowWindow(_panel, show ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE);
+        Native.RECT p = Native.RectOf(_panel);
+        if (anew && show) _small = View("AV2MetadataThumbnailView", _panel, 11, 54, p.W - 11, p.H - 54, true);
+    }
+
+    public void Organize(bool on)
+    {
+        HarnessNative.ShowWindow(_scroll, on ? HarnessNative.SW_HIDE : HarnessNative.SW_SHOWNA);
+        ShowPanel(!on);
+        HarnessNative.ShowWindow(_container, on ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE);
+    }
+
+    /// <summary>Make the small pages higher than the panel they are in, as if it scrolled them.</summary>
+    public void Scroll(int up)
+    {
+        Native.RECT p = Native.RectOf(_panel);
+        HarnessNative.MoveWindow(_small, 11, 54 - up, p.W - 11, p.H + 400, true);
+    }
+
+    public void Dispose() { if (Native.IsWindow(Frame)) HarnessNative.DestroyWindow(Frame); }
 }
 
 /// <summary>

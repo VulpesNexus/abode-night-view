@@ -51,16 +51,17 @@ internal static class ProductPrefs
         return v ?? t.DefaultRegion;
     }
 
-    public const string PreviewsKey = "previews", NavigatorKey = "navigator";
+    public const string PreviewsKey = "previews", NavigatorKey = "navigator", ThumbnailsKey = "thumbnails";
 
     /// <summary>
-    /// Whether the previews in dialogs are dimmed, and the page in the Navigator panel. Only
+    /// Whether the previews in dialogs are dimmed, the page in the Navigator panel, and small pages. Only
     /// if somebody has asked for it: what is dimmed besides the documents is everybody's own
     /// choice, and for the previews, the program looks at the picture of a dialog, which it
     /// does at nobody's window otherwise. A value that cannot be read means off as well.
     /// </summary>
     public static bool DimPreviews { get { return Config.Bool(PreviewsKey, false); } }
     public static bool DimNavigator { get { return Config.Bool(NavigatorKey, false); } }
+    public static bool DimThumbnails { get { return Config.Bool(ThumbnailsKey, false); } }
 
     /// <summary>
     /// What the first notification says is new, or null: with settings from a version that dimmed

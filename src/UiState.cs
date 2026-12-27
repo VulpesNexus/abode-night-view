@@ -268,27 +268,31 @@ internal static class TrayState
 
     /// <summary>What can be dimmed besides the documents, as Photoshop and everybody else call
     /// it.</summary>
-    public const string PreviewsInDialogs = "Previews in dialogs", NavigatorPanel = "Navigator panel";
+    public const string PreviewsInDialogs = "Previews in dialogs", NavigatorPanel = "Navigator panel", PageThumbnails = "Page thumbnails";
 
     /// <summary>
-    /// The item for those two: "Also dim (nothing)", or what has a tick under it. Like
+    /// The item for those three: "Also dim (nothing)", or what has a tick under it. Like
     /// Schedule and Strength, it says how it is set before anybody opens it.
     /// </summary>
-    public static string AlsoDimItem(bool previews, bool navigator)
+    public static string AlsoDimItem(bool previews, bool navigator, bool thumbnails)
     {
-        return Labeled("Also dim", !previews && !navigator ? "nothing" : (previews ? "previews" : "") +
-                                   (previews && navigator ? ", " : "") + (navigator ? "Navigator" : ""));
+        var on = new System.Collections.Generic.List<string>();
+        if (previews) on.Add("previews");
+        if (navigator) on.Add("Navigator");
+        if (thumbnails) on.Add("thumbnails");
+        return Labeled("Also dim", on.Count == 0 ? "nothing" : string.Join(", ", on.ToArray()));
     }
 
     /// <summary>
-    /// One of the two under it: "Previews in dialogs (Photoshop)". The parenthesis names the
-    /// products it works in, because a bare promise would be broken in every other one. If
-    /// none of them is selected, the tick has no effect yet, and the item says what it takes
-    /// and where that is.
+    /// One of the three under it: "Navigator panel (Illustrator, Photoshop)". The parenthesis
+    /// names the products it works in, because a bare promise would be broken in every other
+    /// one. If none of them is selected, the tick has no effect yet, and the item says what it
+    /// takes and where that is.
     /// </summary>
-    public static string ViewItem(string what, string products, bool selected)
+    public static string ViewItem(string what, System.Collections.Generic.List<string> products, bool selected)
     {
-        return Labeled(what, selected || string.IsNullOrEmpty(products) ? products : "needs " + products + " under Targets");
+        if (selected || products.Count == 0) return Labeled(what, string.Join(", ", products.ToArray()));
+        return Labeled(what, "needs " + (products.Count > 2 ? "one of its programs" : string.Join(" or ", products.ToArray())) + " under Targets");
     }
 
     /// <summary>

@@ -267,6 +267,13 @@ internal abstract class AdobeTarget
     public virtual string[] PanelClasses { get { return new string[0]; } }
     public bool HasPanels { get { return PanelClasses.Length > 0; } }
 
+    /// <summary>Whether this window shows the pages of a document in small, by a name that the
+    /// application itself gives to it. Nothing in it is looked at.</summary>
+    public virtual bool IsThumbnails(IntPtr window) { return false; }
+
+    /// <summary>Whether this product has such windows.</summary>
+    public virtual bool HasThumbnails { get { return false; } }
+
     /// <summary>Whether dialogs of this class have their preview between two scroll bars, and
     /// nothing to look for without them.</summary>
     public virtual bool HasOnlyViews(string dialogClass) { return false; }
@@ -430,10 +437,19 @@ internal class OwlTarget : AdobeTarget
 // ---------------------------------------------------------------------------
 internal sealed class AcrobatTarget : AdobeTarget
 {
-    public override string Id { get { return "acrobat"; } }
-    public override string Family { get { return "Adobe Acrobat"; } }
-    public override string[] ProcessNames { get { return new[] { "Acrobat" }; } }
-    public override string[] FrameClasses { get { return new[] { "AcrobatSDIWindow" }; } }
+    private readonly string _id, _family, _proc, _frameClass;
+
+    public AcrobatTarget() : this("acrobat", "Adobe Acrobat", "Acrobat", "AcrobatSDIWindow") { }
+
+    /// <summary>The same rules for a window that only looks like Acrobat. See
+    /// GenericTarget.Parse.</summary>
+    public AcrobatTarget(string id, string family, string proc, string frameClass)
+    { _id = id; _family = family; _proc = proc; _frameClass = frameClass; }
+
+    public override string Id { get { return _id; } }
+    public override string Family { get { return _family; } }
+    public override string[] ProcessNames { get { return new[] { _proc }; } }
+    public override string[] FrameClasses { get { return new[] { _frameClass }; } }
     public override string DefaultRegion { get { return Region.Canvas; } }
 
     public override string ExpectedStructure
@@ -473,6 +489,18 @@ internal sealed class AcrobatTarget : AdobeTarget
 
     /// <summary>AVPageView already excludes the scrollbars, so it IS the canvas.</summary>
     public override IntPtr Canvas(IntPtr viewport) { return viewport; }
+
+    /// <summary>The views with small pages have names, too: in the panel Page Thumbnails, and in
+    /// Organize Pages, where one takes the place of the document.</summary>
+    private static readonly string[] SmallPages = { "AV2MetadataThumbnailView", "AVThumbnailViewForApp" };
+    public override bool HasThumbnails { get { return true; } }
+
+    public override bool IsThumbnails(IntPtr window)
+    {
+        return Native.ClassOf(window).Equals("AVL_AVView", StringComparison.OrdinalIgnoreCase) &&
+               Array.IndexOf(SmallPages, Native.TitleOf(window)) >= 0;
+    }
+
 
     /// <summary>
     /// Same reasoning as the OWL adapter: an AVL_AVView anywhere in the frame
@@ -569,6 +597,22 @@ internal static class TargetRegistry
     {
         return inner.Left >= outer.Left - slack && inner.Top >= outer.Top - slack &&
                inner.Right <= outer.Right + slack && inner.Bottom <= outer.Bottom + slack;
+    }
+
+    /// <summary>What can be seen of a window of all the windows it is in: a dock can be narrower
+    /// than a panel in it.</summary>
+    public static Native.RECT VisiblePart(IntPtr window)
+    {
+        Native.RECT part = Native.ClientRectOnScreen(window);
+        IntPtr top = Native.GetAncestor(window, Native.GA_ROOT);
+        for (IntPtr h = window; h != IntPtr.Zero && h != top; )
+        {
+            h = Native.GetParent(h);
+            Native.RECT r = Native.ClientRectOnScreen(h);
+            part.Left = Math.Max(part.Left, r.Left); part.Top = Math.Max(part.Top, r.Top);
+            part.Right = Math.Min(part.Right, r.Right); part.Bottom = Math.Min(part.Bottom, r.Bottom);
+        }
+        return part;
     }
 
     /// <summary>
@@ -941,8 +985,9 @@ internal static class TargetRegistry
     /// Studio, so it names each thing it looked for and what it found instead.
     /// </summary>
     /// <param name="previews">Whether the previews in dialogs are dimmed, and, with
-    /// <paramref name="navigator"/>, the Navigator.</param>
-    public static void Probe(System.IO.TextWriter w, AdobeTarget only, bool previews, bool navigator)
+    /// <paramref name="navigator"/>, the Navigator, and, with <paramref name="thumbnails"/>, small
+    /// pages.</param>
+    public static void Probe(System.IO.TextWriter w, AdobeTarget only, bool previews, bool navigator, bool thumbnails)
     {
         var adapters = new List<AdobeTarget>();
         if (only != null) adapters.Add(only); else adapters.AddRange(All);
@@ -958,6 +1003,7 @@ internal static class TargetRegistry
                 : (previews ? "on" : "off, so no dialog is looked at") + "; dialogs are " + string.Join(", ", t.DialogClasses) + ", with a title bar"));
             w.WriteLine("   Navigator panel      " + (!t.HasPanels ? "not known here"
                 : (navigator ? "on" : "off") + "; it is docked, or in a window of its own, " + string.Join(" or ", t.PanelClasses)));
+            w.WriteLine("   page thumbnails      " + (!t.HasThumbnails ? "not known here" : thumbnails ? "on" : "off"));
             w.WriteLine("   default region       " + t.DefaultRegion);
             w.WriteLine("   default state        " + (t.DefaultEnabled ? "on" : "off") +
                         (t.SemanticNote == null ? "" : " – " + t.SemanticNote));
@@ -1271,6 +1317,8 @@ internal sealed class GenericTarget : AdobeTarget
             return new OwlTarget(p[0], p[1], p[2], p[3]);
         if (p.Length >= 5 && p[4].Equals("photoshop", StringComparison.OrdinalIgnoreCase))
             return new PhotoshopTarget(p[0], p[1], p[2], p[3]);
+        if (p.Length >= 5 && p[4].Equals("acrobat", StringComparison.OrdinalIgnoreCase))
+            return new AcrobatTarget(p[0], p[1], p[2], p[3]);
         return new GenericTarget(p[0], p[1], p[2], p[3]);
     }
 

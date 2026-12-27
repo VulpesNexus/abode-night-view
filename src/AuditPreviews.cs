@@ -119,8 +119,8 @@ internal static partial class Audit
                 _nvPid = (uint)_nv.Id;
                 bool ready = Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
                 Check(ready, "precondition: the document is covered", OverlayCount());
-                Check(Saved("previews=0") && Saved("navigator=0"),
-                      "both switches are written down at the first start after an update, so that they are announced only once", null);
+                Check(Saved("previews=0") && Saved("navigator=0") && Saved("thumbnails=0"),
+                      "all three switches are written down at the first start after an update, so that they are announced only once", null);
                 Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
                 Pump(1500);
                 var alone = new Watcher(() => Overlays().Count == 1 && Covers(app.CanvasRect(0)));
@@ -154,7 +154,7 @@ internal static partial class Audit
                 KeepRect(panel.View, "audit-navigator.png");
                 report = Report();
                 line = Line(report, ": the Navigator");
-                Check(report.Contains("Navigator panel        on, and dimmed") && line.Contains("1 control, Edit ") && report.Contains(" 1 on document views, 1 on the Navigator, and 0 on"),
+                Check(report.Contains("Navigator panel        on, and dimmed") && line.Contains("1 control, Edit ") && report.Contains(" 1 on document views, 1 on the Navigator, 0 on page thumbnails, and 0 on"),
                       "the report says which panel it is, and does not count it as a document view", line);
 
                 // The menu as somebody sees it, with that item open.
@@ -1239,7 +1239,7 @@ internal static partial class Audit
             unknown.Hide();
             string left = Line(report, "not a dialog this build knows");
             Check(left.Contains(StandInDialog.DialogClass + " without a title bar"), "the report names a window that was not taken for a dialog", left);
-            Check(report.Contains(" 1 on document views, 0 on the Navigator, and 1 on previews in dialogs"),
+            Check(report.Contains(" 1 on document views, 0 on the Navigator, 0 on page thumbnails, and 1 on previews in dialogs"),
                   "the report counts the document views and the previews apart", Line(report, "overlays in use"));
             Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview;
             string line = Line(report, (r.Left - c.Left) + "," + (r.Top - c.Top) + " " + r.W + "x" + r.H);

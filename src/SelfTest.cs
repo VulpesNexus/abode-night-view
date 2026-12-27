@@ -3384,7 +3384,7 @@ internal static class SelfTest
         foreach (var t in TargetRegistry.All) if (t != ps && t.HasDialogs) others = t.Id;
         Check(others == null, "no dialog of any other product is looked into", others);
         var probe = new StringWriter();
-        TargetRegistry.Probe(probe, ps, false, true);
+        TargetRegistry.Probe(probe, ps, false, true, false);
         Check(Array.TrueForAll(ps.DialogClasses, c => probe.ToString().Contains(c)), "and --probe names the classes it looks for", null);
         Check(probe.ToString().Contains("previews in dialogs  off") && probe.ToString().Contains("Navigator panel      on"),
               "and says whether the previews and the Navigator are dimmed", null);
@@ -3945,16 +3945,18 @@ internal static class SelfTest
         }
         for (int sel = 0; sel <= 5; sel++)
             lines.Add(TrayState.TargetsItem(sel, sel == 0 ? 0 : 1));
-        foreach (string products in new[] { "", "Photoshop", "InDesign, Photoshop" })
+        foreach (string some in new[] { "", "Photoshop", "InDesign Photoshop", "Acrobat Illustrator InCopy InDesign Photoshop" })
         {
-            foreach (string what in new[] { TrayState.PreviewsInDialogs, TrayState.NavigatorPanel })
+            var products = new List<string>(some.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            foreach (string what in new[] { TrayState.PreviewsInDialogs, TrayState.NavigatorPanel, TrayState.PageThumbnails })
             {
                 lines.Add(TrayState.ViewItem(what, products, true));
                 lines.Add(TrayState.ViewItem(what, products, false));
             }
         }
         foreach (bool one in new[] { false, true })
-            foreach (bool other in new[] { false, true }) lines.Add(TrayState.AlsoDimItem(one, other));
+            foreach (bool other in new[] { false, true })
+                foreach (bool third in new[] { false, true }) lines.Add(TrayState.AlsoDimItem(one, other, third));
         lines.Add(TrayState.PreviewsAreNew);
 
         // Product rows, built the way the menu and the notification build them,
@@ -4024,15 +4026,22 @@ internal static class SelfTest
               TrayState.ScheduleItem(false, "20:00 – 07:00") == "Schedule (off)",
               "the Schedule item carries the state, so the submenu does not have to",
               TrayState.ScheduleItem(false, "20:00 – 07:00"));
-        Check(TrayState.AlsoDimItem(false, false) == "Also dim (nothing)" && TrayState.AlsoDimItem(true, false) == "Also dim (previews)" &&
-              TrayState.AlsoDimItem(false, true) == "Also dim (Navigator)" && TrayState.AlsoDimItem(true, true) == "Also dim (previews, Navigator)",
-              "the item for everything besides the documents says what is ticked under it", TrayState.AlsoDimItem(true, true));
-        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", true) == "Previews in dialogs (Photoshop)" &&
-              TrayState.ViewItem(TrayState.NavigatorPanel, "Photoshop", true) == "Navigator panel (Photoshop)",
-              "each of them names the products it works in", TrayState.ViewItem(TrayState.NavigatorPanel, "Photoshop", true));
-        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false) == "Previews in dialogs (needs Photoshop under Targets)",
-              "and says what it takes while its tick has no effect", TrayState.ViewItem(TrayState.PreviewsInDialogs, "Photoshop", false));
-        Check(TrayState.PreviewsAreNew.Contains("previews can be dimmed") && TrayState.AlsoDimItem(true, false).Contains("dim (previews)"),
+        Check(TrayState.AlsoDimItem(false, false, false) == "Also dim (nothing)" && TrayState.AlsoDimItem(true, false, false) == "Also dim (previews)" &&
+              TrayState.AlsoDimItem(false, true, false) == "Also dim (Navigator)" && TrayState.AlsoDimItem(false, false, true) == "Also dim (thumbnails)" &&
+              TrayState.AlsoDimItem(true, true, true) == "Also dim (previews, Navigator, thumbnails)",
+              "the item for everything besides the documents says what is ticked under it", TrayState.AlsoDimItem(true, true, true));
+        var acrobat = new List<string> { "Acrobat" };
+        var two = new List<string> { "Illustrator", "Photoshop" };
+        var all = new List<string> { "Acrobat", "Illustrator", "InCopy", "InDesign", "Photoshop" };
+        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, all, true) == "Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign, Photoshop)" &&
+              TrayState.ViewItem(TrayState.NavigatorPanel, two, true) == "Navigator panel (Illustrator, Photoshop)" &&
+              TrayState.ViewItem(TrayState.PageThumbnails, acrobat, true) == "Page thumbnails (Acrobat)",
+              "each of them names the products it works in", TrayState.ViewItem(TrayState.NavigatorPanel, two, true));
+        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, all, false) == "Previews in dialogs (needs one of its programs under Targets)" &&
+              TrayState.ViewItem(TrayState.NavigatorPanel, two, false) == "Navigator panel (needs Illustrator or Photoshop under Targets)" &&
+              TrayState.ViewItem(TrayState.PageThumbnails, acrobat, false) == "Page thumbnails (needs Acrobat under Targets)",
+              "and says what it takes while its tick has no effect", TrayState.ViewItem(TrayState.PreviewsInDialogs, all, false));
+        Check(TrayState.PreviewsAreNew.Contains("previews can be dimmed") && TrayState.AlsoDimItem(true, false, false).Contains("dim (previews)"),
               "and the first notification after an update says that they can be dimmed, in the same words", TrayState.PreviewsAreNew);
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&
               TrayState.StatusLine(true, 55) == "[ON] 55% (k = 0.45)",
