@@ -1326,6 +1326,47 @@ internal static partial class Audit
                 Check(t >= 0, "one that was floating before the program was started is covered as well", t < 0 ? "want " + floating.Page + ", have " + AllRects() : null);
             }
 
+            // --- in Illustrator ---------------------------------------------
+            StopNv();
+            using (var docked = new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520), "OWL.FrameDrawer", true))
+            using (var fly = new StandInPanels(app, true, new Rectangle(f.Left + 300, f.Top + 200, 260, 330), "OWL.Dock", true))
+            {
+                _nv = Start(harness.Replace(":photoshop", ":illustrator") + "on --region=canvas");
+                double t = Until(() => Covers(app.CanvasRect(0)) && Covers(docked.Page), 15000);
+                Pump(300);
+                Check(t >= 0 && Overlays().Count == 2, "the Navigator of Illustrator is covered down to the line over its zoom field", "want " + docked.Page + ", have " + AllRects());
+                Times shown = new Times(), hidden = new Times();
+                for (int i = 0; i < 4; i++)
+                {
+                    fly.Show();
+                    shown.Add(Until(() => Covers(fly.Page), 2000));
+                    Pump(100);
+                    fly.Hide();
+                    hidden.Add(Until(() => Overlays().Count == 2, 2000));
+                    Pump(100);
+                }
+                Check(shown.AtOnce && hidden.AtOnce, "floating as well, and it goes with its window", "4 times, " + shown + ", and " + hidden);
+                Times gone = new Times(), back = new Times();
+                for (int i = 0; i < 4; i++)
+                {
+                    docked.Turn(false);
+                    gone.Add(Until(() => Overlays().Count == 1, 2000));
+                    Pump(100);
+                    docked.Turn(true);
+                    back.Add(Until(() => Covers(docked.Page), 2000));
+                    Pump(100);
+                }
+                Check(gone.AtOnce && back.AtOnce, "with the other panel of its group in front, it is uncovered, and covered again when it is back", "4 times, " + gone + ", and " + back);
+            }
+            StopNv();
+            using (var docked = new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
+            {
+                _nv = Start(harness.Replace(":photoshop", ":illustrator") + "on --region=canvas");
+                Until(() => Covers(app.CanvasRect(0)), 15000);
+                Pump(900);
+                Check(Overlays().Count == 1, "and one that is built like Photoshop's is no Navigator there", AllRects());
+            }
+
             // --- the whole window is dimmed ---------------------------------
             StopNv();
             using (new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))

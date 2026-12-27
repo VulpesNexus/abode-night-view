@@ -670,8 +670,8 @@ internal sealed class StandInAcrobat : IDisposable
 
 /// <summary>
 /// Two panels in one tab group, the Navigator and another one, built as Photoshop builds
-/// them: docked at the right edge of a stand-in frame, or in a window of their own, as the
-/// flyout of an icon is. They paint nothing but white.
+/// them, or Illustrator: docked at the right edge of a stand-in frame, or in a window of their
+/// own, as the flyout of an icon is. They paint nothing but white.
 /// </summary>
 internal sealed class StandInPanels : IDisposable
 {
@@ -680,16 +680,18 @@ internal sealed class StandInPanels : IDisposable
 
     private const int Tabs = 24;
     private readonly IntPtr _shadow, _pane, _group, _field, _bar;
-    private readonly IntPtr[] _palettes = new IntPtr[2], _views = new IntPtr[2], _grips = new IntPtr[2];
+    private readonly IntPtr[] _palettes = new IntPtr[2], _views = new IntPtr[2], _grips = new IntPtr[2], _boxes = new IntPtr[2];
+    private readonly bool _illustrator;
     private readonly double _k;
 
     /// <param name="flyout">In a window of its own.</param>
     /// <param name="where">In the client area of the frame, or on the screen for a
     /// flyout.</param>
     /// <param name="cls">The class of that window. A floating group is in an OWL.Dock.</param>
-    public StandInPanels(SyntheticApp app, bool flyout, Rectangle where, string cls = "OWL.FrameDrawer")
+    public StandInPanels(SyntheticApp app, bool flyout, Rectangle where, string cls = "OWL.FrameDrawer", bool illustrator = false)
     {
         SyntheticApp.EnsureClasses();
+        _illustrator = illustrator;
         _k = Native.DpiOf(app.Frame) / 96.0;
         const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
         if (flyout)
@@ -704,10 +706,11 @@ internal sealed class StandInPanels : IDisposable
         {
             _palettes[i] = Make("OWL.Palette", i == 0 ? child : child & ~HarnessNative.WS_VISIBLE, _group);
             _grips[i] = Make("OWL.ResizeGripper", child, _palettes[i]);
-            _views[i] = Make("PSViewC", child, _palettes[i]);
+            _views[i] = Make(illustrator ? StandInDialog.PaneClass : "PSViewC", child, _palettes[i]);
             SyntheticApp.Fill(_views[i], HarnessNative.Bgr(255, 255, 255));
         }
-        _field = Make("Edit", child, _views[0]);
+        if (illustrator) for (int i = 0; i < 2; i++) _boxes[i] = Make(StandInDialog.PaneClass, child, i == 0 ? _views[0] : _boxes[0]);
+        _field = Make("Edit", child, illustrator ? _boxes[1] : _views[0]);
         _bar = Make("ScrollBar", child | 1, _views[1]);
         SetBounds(where);
         if (!flyout) Native.SetWindowPos(Outer, Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
@@ -735,17 +738,19 @@ internal sealed class StandInPanels : IDisposable
             HarnessNative.MoveWindow(_grips[i], w - s(15), h - s(15), s(15), s(15), true);
         }
         HarnessNative.MoveWindow(_bar, w - s(16), 0, s(16), h, true);
-        HarnessNative.MoveWindow(_field, s(2), h - s(18), s(52), s(12), true);
+        if (!_illustrator) { HarnessNative.MoveWindow(_field, s(2), h - s(18), s(52), s(12), true); return; }
+        HarnessNative.MoveWindow(_boxes[0], s(31), h - s(17), s(47), s(14), true);
+        foreach (IntPtr inner in new[] { _boxes[1], _field }) HarnessNative.MoveWindow(inner, 0, 0, s(47), s(14), true);
     }
 
     /// <summary>Where the page is, as measured at 100 %: down to the line, which is 7 pixels
-    /// above the field.</summary>
+    /// above the field in Photoshop, and 9 in Illustrator.</summary>
     public Native.RECT Page
     {
         get
         {
             Native.RECT r = Native.RectOf(_views[0]), f = Native.RectOf(_field);
-            r.Bottom = f.Top - (int)Math.Round(f.H * 7 / 12.0, MidpointRounding.AwayFromZero);
+            r.Bottom = f.Top - (int)Math.Round(_illustrator ? f.H * 9 / 14.0 : f.H * 7 / 12.0, MidpointRounding.AwayFromZero);
             return r;
         }
     }

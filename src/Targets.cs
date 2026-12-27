@@ -342,10 +342,15 @@ internal abstract class AdobeTarget
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
     public virtual string LeftAlone(string cls) { return null; }
 
-    /// <summary>The classes of the windows this product has panels in that are not docked, if it
-    /// has a Navigator that can be dimmed. See Navigator.cs.</summary>
-    public virtual string[] PanelClasses { get { return new string[0]; } }
-    public bool HasPanels { get { return PanelClasses.Length > 0; } }
+    /// <summary>How this product builds its Navigator, or null if it has none that can be dimmed.
+    /// See Navigator.cs.</summary>
+    public virtual NavigatorLayout Navigator { get { return null; } }
+    public bool HasPanels { get { return Navigator != null; } }
+
+    /// <summary>The classes of the windows it has panels in then that are not docked: the flyout of
+    /// a panel that is an icon, and a group of panels that floats, or lies over the document in
+    /// full screen mode.</summary>
+    public string[] PanelClasses { get { return HasPanels ? new[] { "OWL.FrameDrawer", "OWL.Dock" } : new string[0]; } }
 
     /// <summary>Whether this window shows the pages of a document in small, by a name that the
     /// application itself gives to it. Nothing in it is looked at.</summary>
@@ -1319,6 +1324,9 @@ internal class IllustratorTarget : OwlTarget
 
     public override int OddEdges(string dialogClass) { return Photoshop.OddEdges(dialogClass); }
     public override bool HasOnlyViews(string dialogClass) { return Photoshop.HasOnlyViews(dialogClass); }
+
+    public override NavigatorLayout Navigator
+    { get { return new NavigatorLayout { View = Drover, LeastLeft = 1.5, MostLeft = 3, Above = 9 / 14.0 }; } }
 }
 
 // ---------------------------------------------------------------------------
@@ -1433,9 +1441,8 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// bar at the right one.</summary>
     public override int OddEdges(string dialogClass) { return dialogClass == Standard ? 4 : 0; }
 
-    /// <summary>The flyout of a panel that is an icon, and a group of panels that floats, or lies
-    /// over the document in full screen mode.</summary>
-    public override string[] PanelClasses { get { return new[] { "OWL.FrameDrawer", "OWL.Dock" }; } }
+    public override NavigatorLayout Navigator
+    { get { return new NavigatorLayout { View = "PSViewC", LeastLeft = 0, MostLeft = 1, Above = 7 / 12.0 }; } }
 
     /// <summary>
     /// Camera Raw is a dialog like the Filter Gallery, and everything in it is there to

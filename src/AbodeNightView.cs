@@ -366,7 +366,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     private uint _pinnedPid;
     private bool _captureAffinityFailed;
     private readonly PreviewWatch _previews;
-    private readonly NavigatorWatch _navigators = new NavigatorWatch();
+    private readonly NavigatorWatch _navigators;
 
     /// <summary>The windows with panels that are not docked, and those of them with a Navigator
     /// in them that is dimmed.</summary>
@@ -444,6 +444,7 @@ internal sealed class AbodeNvContext : ApplicationContext
 
         _hotkeys = BuildHotkeys();
         _previews = new PreviewWatch(delegate { Sync(false); });
+        _navigators = new NavigatorWatch(NavigatorOf);
         BuildTray();
         InstallHooks();
 
@@ -834,13 +835,17 @@ internal sealed class AbodeNvContext : ApplicationContext
         return null;
     }
 
+    /// <summary>How the application this window belongs to builds its Navigator, or null.</summary>
+    private NavigatorLayout NavigatorOf(IntPtr hwnd)
+    {
+        uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
+        DetectedFrame frame = _detected.Find(f => f.Pid == pid);
+        return frame == null ? null : frame.Adapter.Navigator;
+    }
+
     /// <summary>Is this, or is there in it, a Navigator that was not known?</summary>
     private bool IsNewNavigator(IntPtr hwnd)
-    {
-        if (!_enabled || !_dimNavigator) return false;
-        uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
-        return _detected.Exists(f => f.Pid == pid && f.Adapter.HasPanels) && _navigators.Appeared(hwnd);
-    }
+    { return _enabled && _dimNavigator && NavigatorOf(hwnd) != null && _navigators.Appeared(hwnd); }
 
     /// <summary>Is this a view with small pages that is known, or something it is in?</summary>
     private bool HasThumbnails(IntPtr hwnd)
@@ -977,7 +982,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     }
 
     /// <summary>
-    /// The page in Photoshop's Navigator, by its place and without a look at it.
+    /// The page in a Navigator, by its place and without a look at it.
     ///
     /// Only while the application shows a document: without one, the panel is empty and dark.
     /// Docked, it is one more rectangle in the application's window, unless what is dimmed
@@ -2131,7 +2136,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 if (!d.Adapter.HasPanels || Native.GetWindow(d.Frame, Native.GW_OWNER) != IntPtr.Zero) continue;
                 var windows = new List<IntPtr> { d.Frame };
                 foreach (IntPtr h in _panelWindows) { uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == d.Pid) windows.Add(h); }
-                sb.Append(NavigatorWatch.Describe(d.Adapter.ShortName, windows));
+                sb.Append(NavigatorWatch.Describe(d.Adapter.ShortName, d.Adapter.Navigator, windows));
             }
 
         sb.AppendLine("    page thumbnails        " + (!_dimThumbnails ? "off (no view is looked for)" : _liveThumbnails > 0 ? "on, and dimmed" : "on, and nothing to dim"));

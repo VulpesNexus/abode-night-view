@@ -387,14 +387,15 @@ internal static class SelfTest
     // ----------------------------------------------------- the Navigator
 
     /// <summary>
-    /// Which panel of Photoshop is the Navigator, and where the page ends in it: on numbers,
-    /// as recorded from outside at 100 %. Audit.exe has windows of that kind.
+    /// Which panel of Photoshop and of Illustrator is the Navigator, and where the page ends in it:
+    /// on numbers, as recorded from outside. Audit.exe has windows of that kind.
     /// </summary>
     static void TellingTheNavigator()
     {
         Console.WriteLine("  The Navigator panel");
         Console.WriteLine("  -------------------");
 
+        NavigatorLayout layout = TargetRegistry.ById("photoshop").Navigator;
         // The size of the view, and each control as class, x, y, width, and height.
         Func<int, int, string, double, int> strip = (w, h, controls, k) =>
         {
@@ -405,7 +406,7 @@ internal static class SelfTest
                 string[] f = c.Trim().Split(' ');
                 list.Add(new DialogControl { Class = f[0], Rect = MadeUpDialog.Scaled(MadeUpDialog.Rect(int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4])), k) });
             }
-            return NavigatorPanel.Strip((int)Math.Round(w * k), (int)Math.Round(h * k), list, 96);
+            return NavigatorPanel.Strip((int)Math.Round(w * k), (int)Math.Round(h * k), list, 96, layout);
         };
         Check(strip(378, 492, "Edit 2 474 52 12", 1) == 25, "in the Navigator of Photoshop 2027, the page ends at the line over the zoom field",
               "378x" + (492 - strip(378, 492, "Edit 2 474 52 12", 1)) + " of 378x492");
@@ -449,6 +450,39 @@ internal static class SelfTest
             if (Math.Abs(page - want) > 1) wrong = k * 100 + " %: " + page + ", not " + want;
         }
         Check(wrong == null, "at 125, 150, and 200 %, the page ends in proportion", wrong);
+
+        // Illustrator. Its field is in two more windows, and one button is to the left of it.
+        const string box = "DroverLord";
+        layout = TargetRegistry.ById("illustrator").Navigator;
+        Func<string, string> nested = f => f.Replace("Edit", box) + "; " + f.Replace("Edit", box) + "; " + f;
+        int hundred = strip(240, 132, nested("Edit 31 115 47 14").Replace(box, "DroverLord-Window-Class"), 1);
+        Check(hundred == 0, "precondition: what the field is in only counts for nothing by its exact class", null);
+        Func<int, int, int[], int> of = (w, h, f) =>
+        {
+            var at = MadeUpDialog.Rect(f[0], f[1], f[2], f[3]);
+            var list = new List<DialogControl> { new DialogControl { Class = "DroverLord - Window Class", Rect = at }, new DialogControl { Class = "DroverLord - Window Class", Rect = at },
+                                                 new DialogControl { Class = "Edit", Rect = at } };
+            return NavigatorPanel.Strip(w, h, list, 96, layout);
+        };
+        Check(of(240, 132, new[] { 31, 115, 47, 14 }) == 26 && Math.Abs(of(360, 198, new[] { 47, 173, 70, 20 }) - 39) <= 1,
+              "in the Navigator of Illustrator 2026, the page ends at the line over the zoom field, also with its interface at 150 %",
+              "240x" + (132 - of(240, 132, new[] { 31, 115, 47, 14 })) + " of 240x132, and 360x" + (198 - of(360, 198, new[] { 47, 173, 70, 20 })) + " of 360x198");
+        foreach (string panel in new[] {
+            "3D and Materials 241x927: Edit 169 478 43 14; Edit 149 426 43 14; Edit 149 396 43 14; Edit 149 366 43 14", "Actions 240x125: ", "Align 240x175: Edit 81 150 34 14",
+            "Asset Export 332x949: Edit 86 778 128 15; Edit 15 778 42 16", "CSS Properties 240x210: Edit 9 126 223 64", "Gradient 240x361: Edit 89 339 47 14; Edit 89 313 47 14; Edit 92 191 47 14; Edit 92 165 47 14",
+            "Image Trace 277x358: Edit 227 161 32 14", "Layers 332x949: Edit 38 13 245 16", "Magic Wand 230x143: Edit 161 101 41 14; Edit 161 68 41 14; Edit 161 42 41 14; Edit 161 9 41 14",
+            "SVG Interactivity 240x177: Edit 60 35 172 14", "Transparency 230x150: Edit 145 9 47 14", "Tabs 430x73: Edit 338 9 14 14; Edit 226 9 59 14; Edit 134 9 46 14",
+            "Paragraph 230x193: Edit 162 144 60 14; Edit 46 144 60 14; Edit 46 111 60 14; Edit 162 85 60 14; Edit 46 85 60 14",
+            "one of Photoshop 240x132: Edit 2 114 52 12", "the field farther to the right 240x132: Edit 60 115 47 14", "at the left edge 240x132: Edit 0 115 47 14", "higher up 240x132: Edit 31 90 47 14" })
+        {
+            int colon = panel.IndexOf(':'), space = panel.LastIndexOf(' ', colon);
+            string[] f = panel.Substring(space + 1, colon - space - 1).Split('x');
+            if (strip(int.Parse(f[0]), int.Parse(f[1]), panel.Substring(colon + 1), 1) != 0) wrong = wrong ?? panel.Substring(0, space);
+        }
+        Check(wrong == null, "no other panel with a text field is taken for it, nor is one with the field elsewhere", wrong);
+        layout = TargetRegistry.ById("photoshop").Navigator;
+        Check(of(240, 132, new[] { 31, 115, 47, 14 }) == 0 && TargetRegistry.ById("indesign").Navigator == null && TargetRegistry.ById("acrobat").Navigator == null,
+              "and it is told in each product by its own measures, and not at all in the others", null);
     }
 
     // ------------------------------------------------- previews in dialogs
