@@ -627,6 +627,11 @@ internal sealed class MadeUpDialog
     /// <summary>The class of the window that fills a standard dialog.</summary>
     public string Pane = "DroverLord - Window Class";
 
+    /// <summary>A standard dialog has a button in its title bar to close it. Those of Illustrator
+    /// and InDesign with a preview have none.</summary>
+    public bool SystemMenu = true;
+    public uint Style { get { return 0x86C00084 | (Resizable ? 0x40000u : 0) | (SystemMenu ? 0x80000u : 0); } }
+
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
 
@@ -1385,7 +1390,7 @@ internal sealed class MadeUpDialog
     {
         return new MadeUpDialog(name, w, h, resizable, fields)
         {
-            Class = StandardDialog, Preview = preview,
+            Class = StandardDialog, Preview = preview, SystemMenu = false,
             Drawn = (p, theme, k) =>
             {
                 Func<int, int> s = v => (int)Math.Round(v * k);

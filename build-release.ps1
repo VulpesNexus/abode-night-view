@@ -450,12 +450,15 @@ Assert-Lines '\bIsDialogOf\s*\(' @('if (!t.IsDialogOf(cls, style, client.W, clie
     '{ return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }') $early
 Assert-Text 'Targets.cs' ('return inside.Exists(c => directly(c) && IsDialogBy(cls, style, w, h, dpi, room, c.Class, c.Rect)) && ' +
     'inside.Exists(c => IsToldBy(cls, w, h, dpi, c));') $early
-# New Document of InDesign and Illustrator, which shows somebody's files, can be resized. Of
-# those that can be, only the ones that are known by their size are looked at.
+# New Document of InDesign and Illustrator, which shows somebody's files, can be resized, and
+# has a system menu. Of those that can be, only the one that is known by its size is looked
+# at, and none that has a system menu, whatever its size is.
 Assert-Text 'Targets.cs' ('return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h && ' +
-    '(HasKnownPreviews(cls, style) || !PlaceIn(cls, w, h).IsEmpty);') $early
+    '(HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h).IsEmpty);') $early
 Assert-Text 'Targets.cs' ('public bool HasKnownPreviews(string dialogClass, uint style) ' +
-    '{ return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & Native.WS_THICKFRAME) == 0; }') $early
+    '{ return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & (Native.WS_THICKFRAME | Native.WS_SYSMENU)) == 0; }') $early
+Assert-Text 'Targets.cs' 'if (IsCommon(dialogClass) && (style & Native.WS_SYSMENU) == 0) foreach (KnownDialog d in KnownDialogs)' $early
+Assert-Text 'Targets.cs' '|| d.Sizable != ((style & Native.WS_THICKFRAME) != 0)) continue;' $early
 Assert-Lines '\bAsDialog\s*\(' @('DetectedDialog d = AsDialog(h, cls, pid, t, open != null && open(h));',
     'public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t, bool open = false)', 'if (AsDialog(h, cls, pid, t) != null) continue;',
     'DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);') $early

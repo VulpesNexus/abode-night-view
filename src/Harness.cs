@@ -851,7 +851,7 @@ internal sealed class StandInDialog : IDisposable
         IntPtr inst = HarnessNative.GetModuleHandleW(null);
         bool standard = layout.Class == MadeUpDialog.StandardDialog, hasView = layout.Class == DialogClass || standard;
         Handle = HarnessNative.CreateWindowExW(standard ? 0x10101u : hasView ? 0x101u : 0u, layout.Class, title,
-            standard ? layout.Resizable ? 0x86CC0084 : 0x86C80084 : hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
+            standard ? layout.Style : hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
             x, y, 300, 200, owner, IntPtr.Zero, inst, IntPtr.Zero);
         View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, standard ? layout.Pane : ViewClass, "",
             HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPSIBLINGS,

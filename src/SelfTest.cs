@@ -204,7 +204,8 @@ internal static class SelfTest
         const string standard = MadeUpDialog.StandardDialog, pane = "DroverLord - Window Class";
         AdobeTarget ai = TargetRegistry.ById("illustrator"), id = TargetRegistry.ById("indesign"), ic = TargetRegistry.ById("incopy"), acro = TargetRegistry.ById("acrobat");
         Native.RECT room = MadeUpDialog.Rect(0, 0, 2560, 1392);
-        const uint fixedSize = 0x96C00084, sized = 0x96CC0084;
+        const uint fixedSize = 0x96C00084, sized = 0x96C40084, newDocument = 0x96CC0084;
+        Func<AdobeTarget, MadeUpDialog, int, int, Native.RECT> placeIn = (t, d, w, h) => t.PlaceIn(standard, d.Resizable ? sized : fixedSize, w, h);
         Func<AdobeTarget, uint, int, int, string, Native.RECT, bool> takes = (t, style, w, h, inside, at) =>
             t.OwnsDialogClass(standard) && t.IsDialog(standard, style) && !t.IsDialog(standard, 0x96000084) && t.IsCommon(standard) &&
             t.IsDialogOf(standard, style, w, h, 96, room, new List<DialogControl> { new DialogControl { Class = inside, Rect = at }, new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(70, h - 48, 560, 16) } },
@@ -217,8 +218,8 @@ internal static class SelfTest
                 foreach (double k in scalings)
                 {
                     int w = (int)Math.Round(d.W * k), h = (int)Math.Round(d.H * k);
-                    if (!takes(set.Key, d.Resizable ? sized : fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) || !set.Key.PlaceIn(standard, w, h).Same(MadeUpDialog.Scaled(d.Preview, k)))
-                        wrong = wrong ?? set.Key.Id + ", " + d.Name + " at " + 100 * k + " %: " + set.Key.PlaceIn(standard, w, h);
+                    if (!takes(set.Key, d.Resizable ? sized : fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) || !placeIn(set.Key, d, w, h).Same(MadeUpDialog.Scaled(d.Preview, k)))
+                        wrong = wrong ?? set.Key.Id + ", " + d.Name + " at " + 100 * k + " %: " + placeIn(set.Key, d, w, h);
                 }
         Check(wrong == null, "the dialogs of Illustrator, InDesign, and InCopy with a preview are told by their size, and where it is", wrong);
         wrong = null;
@@ -231,13 +232,22 @@ internal static class SelfTest
                 others++;
                 // One of a fixed size is searched for a preview of a known size. One that can be
                 // resized is not, as New Document, which shows somebody's files.
-                if (!set.Key.PlaceIn(standard, w, h).IsEmpty || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
+                if (!set.Key.PlaceIn(standard, fixedSize, w, h).IsEmpty || !set.Key.PlaceIn(standard, sized, w, h).IsEmpty || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
                     takes(set.Key, sized, w, h, pane, MadeUpDialog.Rect(0, 0, w, h))) wrong = wrong ?? set.Key.Id + " " + size;
             }
         Check(wrong == null && others > 100, "no other dialog of both has such a size, and one that can be resized is left alone", wrong ?? Wording.Count(others, "size", "sizes"));
         wrong = null;
-        Check(!takes(ai, sized, 1064, 651, pane, MadeUpDialog.Rect(0, 0, 1064, 651)) && !takes(id, sized, 1080, 690, pane, MadeUpDialog.Rect(0, 0, 1080, 690)),
-              "New Document is never looked at, neither that of Illustrator nor that of InDesign", null);
+        // Somebody can drag it to any size, and another version might not let anybody do that.
+        foreach (uint style in new[] { newDocument, newDocument & ~0x40000u })
+            foreach (AdobeTarget t in new[] { ai, id, ic })
+            {
+                var sizes = new List<int[]> { new[] { 1064, 651 }, new[] { 1080, 690 } };
+                foreach (KnownDialog d in t.KnownDialogs) foreach (double k in scalings) sizes.Add(new[] { (int)Math.Round(d.W * k), (int)Math.Round(d.H * k) });
+                foreach (int[] s in sizes) if (takes(t, style, s[0], s[1], pane, MadeUpDialog.Rect(0, 0, s[0], s[1]))) wrong = wrong ?? t.Id + " " + s[0] + "x" + s[1] + " with the style " + style.ToString("X8");
+            }
+        foreach (KnownDialog d in ai.KnownDialogs) if (!d.Sizable && takes(ai, sized, d.W, d.H, pane, MadeUpDialog.Rect(0, 0, d.W, d.H))) wrong = wrong ?? d.W + "x" + d.H + ", resizable";
+        Check(wrong == null, "New Document is never looked at, neither that of Illustrator nor that of InDesign, not even at the size of a known dialog", wrong);
+        wrong = null;
         foreach (string inside in new[] { "DUIViewWndClassName", "DirectUIHWND", "Edit", "Button", "ComboBoxEx32", "Static", "" })
             if (takes(ai, fixedSize, 334, 310, inside, MadeUpDialog.Rect(0, 0, 334, 310))) wrong = wrong ?? inside;
         Check(wrong == null && !takes(ai, fixedSize, 334, 310, pane, MadeUpDialog.Rect(0, 0, 334, 200)) && !takes(ai, fixedSize, 334, 310, pane, MadeUpDialog.Rect(10, 0, 334, 310)) &&
@@ -253,7 +263,7 @@ internal static class SelfTest
             return ai.IsDialogOf(standard, sized, d.W, d.H, 96, room, inside, c => c.Class == pane);
         };
         Check(shares(MadeUpDialog.SaveForWeb()) && shares(MadeUpDialog.SaveForWeb(2504, 1313)) && !shares(MadeUpDialog.NewDocument()) && !shares(MadeUpDialog.StrokeStyles()) &&
-              ai.PlaceIn(standard, 2504, 1313).IsEmpty && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
+              ai.PlaceIn(standard, sized, 2504, 1313).IsEmpty && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
               ai.HasOnlyViews("PSFilter_WindowClass"), "Save for Web and the effects of Photoshop are told in Illustrator as they are there", null);
 
         // In Acrobat, by the window that the preview is.
@@ -278,9 +288,9 @@ internal static class SelfTest
         {
             Picture p = d.Paint(theme, k, content);
             looks++;
-            AdobeTarget t = ai.PlaceIn(standard, p.W, p.H).IsEmpty ? id : ai;
+            AdobeTarget t = placeIn(ai, d, p.W, p.H).IsEmpty ? id : ai;
             return PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)Math.Round(96 * k), isNew, null, 0, false,
-                                      new KnownPreview { Place = t.PlaceIn(standard, p.W, p.H), IsSize = t.IsOfAKnownPreview });
+                                      new KnownPreview { Place = placeIn(t, d, p.W, p.H), IsSize = t.IsOfAKnownPreview });
         };
         Func<PreviewReading, Native.RECT, bool> has = (r, at) =>
             r.Failure == null && r.Candidates.Count == 1 && r.Candidates[0].Kind == PreviewKind.Picture && r.Candidates[0].Rect.Same(at);
@@ -340,8 +350,8 @@ internal static class SelfTest
                 PreviewReading read = look(d, theme, 1, null, true);
                 var covers = new DialogCovers(false, 1000);
                 covers.Resize(d.W, d.H, 1000);
-                AdobeTarget t = ai.PlaceIn(standard, d.W, d.H).IsEmpty ? id : ai;
-                covers.Layout("one", d.ControlsAt(1), new List<Native.RECT> { t.PlaceIn(standard, d.W, d.H) }, 1000);
+                AdobeTarget t = placeIn(ai, d, d.W, d.H).IsEmpty ? id : ai;
+                covers.Layout("one", d.ControlsAt(1), new List<Native.RECT> { placeIn(t, d, d.W, d.H) }, 1000);
                 int before = covers.Covers.Count;
                 covers.Take(read, 1100);
                 covers.Take(read, 1100 + DialogCovers.SoonMs);
@@ -383,7 +393,7 @@ internal static class SelfTest
                     {
                         Picture p = other.Paint(theme, 1, content);
                         PreviewReading read = PreviewFinder.Find(p.Px, p.W, p.H, other.ControlsAt(1), 96, true, null, 0, false,
-                                                                 new KnownPreview { Place = t.PlaceIn(standard, p.W, p.H), IsSize = t.IsOfAKnownPreview });
+                                                                 new KnownPreview { Place = placeIn(t, other, p.W, p.H), IsSize = t.IsOfAKnownPreview });
                         List<PreviewCandidate> pictures = read.Candidates.FindAll(c => c.Kind == PreviewKind.Picture);
                         all3++;
                         if (pictures.Exists(c => !TargetRegistry.Inside(c.Rect, other.Preview, 2))) wrong = wrong ?? d.Name + " in " + theme + ": " + pictures[0].Rect;

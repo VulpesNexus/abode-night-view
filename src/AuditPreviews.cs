@@ -1417,6 +1417,15 @@ internal static partial class Audit
                           "the report names the size and the class of a dialog that is not known, and why nothing in it is dimmed", list);
                     Check(!report.Contains("#32770 " + scaled(1064) + "x" + scaled(651)) && made.Contains("#32770"), "and New Document has never been looked at", made);
                 }
+                using (var same = new StandInDialog(app.Frame, MadeUpDialog.NewDocument(ai ? 551 : 753, ai ? 400 : 562, false), 83, Picture.Photo(900, 900), 200, 130))
+                {
+                    string before = Line(Report(), "previews in dialogs  ");
+                    same.Show();
+                    var none = new Watcher(() => OwnedBy(same.Handle) == IntPtr.Zero);
+                    Pump(2800, none);
+                    string after = Line(Report(), "previews in dialogs  ");
+                    Check(none.Missed == 0 && before == after && before.Contains(" looks"), "nor when it has the size of a dialog with a preview", after);
+                }
 
                 if (ai) { SwitchedOffPreview(app); Growing(app); }
                 else TurningPages(app);
