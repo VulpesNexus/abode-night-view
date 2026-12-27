@@ -974,7 +974,8 @@ internal static partial class Audit
         Pump(300);
         foreach (bool fields in new[] { true, false })
         {
-            MadeUpDialog layout = small ? MadeUpDialog.NewDocument(860, 610, fields) : MadeUpDialog.NewDocument(1080, 690, fields);
+            // Of a size that none of the others has, by which the report is asked for it.
+            MadeUpDialog layout = small ? MadeUpDialog.NewDocument(850, 604, fields) : MadeUpDialog.NewDocument(1080, 690, fields);
             using (var d = new StandInDialog(app.Frame, layout, 50, null, 120, 30))
             {
                 Native.RECT p = d.Preview, c = Native.ClientRectOnScreen(d.Handle);
