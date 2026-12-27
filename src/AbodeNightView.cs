@@ -1139,12 +1139,16 @@ internal sealed class AbodeNvContext : ApplicationContext
         {
             foreach (IntPtr h in ft.Viewports)
             {
-                if (Native.IsWindow(h) && Native.IsWindowVisible(h) && !Native.RectOf(h).IsEmpty) continue;
+                // A document that is taken out of its tabs can take its view along. Then it is
+                // still valid, but one of another window, and the one in front here is unknown.
+                if (Native.IsWindow(h) && Native.IsWindowVisible(h) && !Native.RectOf(h).IsEmpty &&
+                    Native.GetAncestor(h, Native.GA_ROOT) == ft.Frame) continue;
                 ok = false; break;
             }
         }
 
-        if (ok && ++ft.SinceFullScan < FullScanEvery) return ft.Viewports;
+        // Compared before it is counted: whoever wants a search now sets it to the largest number.
+        if (ok && ft.SinceFullScan < FullScanEvery - 1) { ft.SinceFullScan++; return ft.Viewports; }
 
         ft.SinceFullScan = 0;
         var fresh = ft.Adapter.Viewports(ft.Frame);

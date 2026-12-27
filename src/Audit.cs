@@ -1425,6 +1425,7 @@ internal static partial class Audit
         Say("  ------------------------------------------------------------------");
         StopNv();
         Pump(200);
+        SearchedAgain();
         string harness = "--on --products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
                          ":photoshop --strength=" + _strength + " --zmode=owned --navigator=on --region=";
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 1))
@@ -1472,6 +1473,9 @@ internal static partial class Audit
             }
             Check(sizes.Within(400), "and with the next tick when it is resized", "6 times, " + sizes);
             Check(pageSeen.Missed == 0, "all the while, the overlay in the application's window is not disturbed", pageSeen.ToString());
+            TakenAlong(app, one);
+            page = OverlayOver(app.CanvasRect(0));
+            docked = app.CanvasRect(0);
 
             // A document that floats can get under what lies on another one, as a dialog does that
             // opens while its application is in the background. It would be dimmed twice then.
@@ -1514,6 +1518,91 @@ internal static partial class Audit
         }
         StopNv();
         Pump(300);
+    }
+
+    [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
+
+    /// <summary>What the application does before the program under test gets to look. Nothing in it may
+    /// raise, show, or hide a window that owns an overlay: Windows would wait for the program.</summary>
+    static void WhileHeldUp(Action act)
+    {
+        NtSuspendProcess(_nv.Handle);
+        try { act(); } finally { NtResumeProcess(_nv.Handle); }
+    }
+
+    /// <summary>
+    /// A document that is dragged from the tabs of the application's window to one that floats, and
+    /// back, and takes its view along. By the time the program looks, that is as valid as before,
+    /// but in another window.
+    /// </summary>
+    static void TakenAlong(SyntheticApp app, StandInFloat other)
+    {
+        var moved = new Times();
+        string wrong = null;
+        for (int i = 0; i < 12; i++)
+        {
+            IntPtr given = IntPtr.Zero;
+            Action away = delegate { given = app.GiveDocument(other.Group); other.ShowDocument(false); };
+            if (i % 2 == 0) WhileHeldUp(away); else away();
+            Func<Native.RECT> there = () => Native.RectOf(Native.GetWindow(given, 5 /*GW_CHILD*/));
+            double t = Until(() => Covers(app.CanvasRect(0)) && Covers(there()) && OverlaysOn(app.Frame) == 1 && OverlaysOn(other.Handle) == 1, 700);
+            moved.Add(t);
+            if (t < 0) wrong = wrong ?? "away " + i + ": want " + app.CanvasRect(0) + " and " + there() + ", have " + AllRects();
+            Pump(80);
+            Action back = delegate { app.TakeDocument(given); other.ShowDocument(true); };
+            if (i % 2 == 0) WhileHeldUp(back); else back();
+            t = Until(() => Covers(app.CanvasRect(0)) && Covers(other.Canvas) && OverlaysOn(app.Frame) == 1 && OverlaysOn(other.Handle) == 1, 700);
+            moved.Add(t);
+            if (t < 0) wrong = wrong ?? "back " + i + ": want " + app.CanvasRect(0) + " and " + other.Canvas + ", have " + AllRects();
+            Pump(80);
+        }
+        Check(moved.Within(700), "a document that takes its view along to another window, and back, leaves no page bright in either, and no overlay behind", wrong ?? "24 times, " + moved);
+
+        // The only one: the main window has no page any more, and must have no overlay, either. It
+        // would lie under the one that floats, and stay when that is closed.
+        Native.RECT was = app.CanvasRect(0);
+        using (var last = new StandInFloat(app, new Rectangle(was.Left + 60, was.Top + 40, 420, 320)))
+        {
+            last.Show();
+            last.ShowDocument(false);
+            Until(() => OverlaysOn(last.Handle) == 0, 2000);
+            Pump(400);
+            WhileHeldUp(delegate { app.GiveDocument(last.Group, true); });
+            double t = Until(() => OverlaysOn(app.Frame) == 0 && OverlaysOn(last.Handle) == 1, 1500);
+            Check(t >= 0, "and the only document of the main window leaves nothing there when it floats", t < 0 ? OverlaysOn(app.Frame) + " overlays on the main window, " + AllRects() : Ms(t));
+            last.Hide();
+            t = Until(() => OverlaysOn(last.Handle) + OverlaysOn(app.Frame) == 0, 1500);
+            Check(t >= 0 && t <= 100, "nor when it is closed", t < 0 ? AllRects() : Ms(t));
+        }
+        app.SetViewportCount(1);
+        Until(() => Covers(app.CanvasRect(0)), 3000);
+    }
+
+    static int OverlaysOn(IntPtr owner) { return Overlays().FindAll(o => Native.GetWindow(o, Native.GW_OWNER) == owner).Count; }
+
+    /// <summary>
+    /// A search that is asked for has to come. Here because the view has been hidden and is there
+    /// again before the program looks; a choice under Region asks for it in the same way.
+    /// </summary>
+    static void SearchedAgain()
+    {
+        string harness = "--on --products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass + ":photoshop --strength=" + _strength + " --region=canvas";
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 1))
+        {
+            app.PanelWidth = 500;
+            app.SetBounds(new Rectangle(60, 60, 1240, 760));
+            _nv = Start(harness);
+            bool ready = Until(() => Covers(app.CanvasRect(0)), 15000) >= 0;
+            Pump(600);
+            WhileHeldUp(delegate { HarnessNative.ShowWindow(app.Documents[0], HarnessNative.SW_HIDE); HarnessNative.ShowWindow(app.Documents[0], HarnessNative.SW_SHOWNA); });
+            Pump(300);
+            Native.RECT beside = app.AddDocumentBeside();
+            double t = Until(() => Covers(app.CanvasRect(0)) && Covers(beside), 4000);
+            Check(ready && t >= 0, "a second document beside the first one is covered within a few seconds, also after the view of the first one was gone for a moment", t < 0 ? "want " + beside + ", have " + AllRects() : Ms(t));
+        }
+        StopNv();
+        Pump(200);
     }
 
     /// <summary>

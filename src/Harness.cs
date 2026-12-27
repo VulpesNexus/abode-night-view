@@ -79,6 +79,7 @@ internal static class HarnessNative
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] rgbReserved;
     }
 
+    [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr h, IntPtr parent);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassW(ref WNDCLASS c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -427,6 +428,57 @@ internal sealed class SyntheticApp : IDisposable
     }
     private IntPtr _behind;
 
+    /// <summary>The document in front goes to this tab group, along with its view, as one that is
+    /// dragged out of its tabs, and the next one of its own group is shown.</summary>
+    /// <param name="only">There is no other one.</param>
+    public IntPtr GiveDocument(IntPtr group, bool only = false)
+    {
+        IntPtr given = Documents[0];
+        Native.RECT r = Native.RectOf(given), g = Native.ClientRectOnScreen(group);
+        if (_behind == IntPtr.Zero && !only)
+            _behind = MakeDocument(Native.GetParent(given), r.W, r.H, HarnessNative.WS_CHILD | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS);
+        HarnessNative.SetParent(given, group);
+        Fit(given, g.W, g.H);
+        if (only) { Documents.Clear(); return given; }
+        HarnessNative.ShowWindow(_behind, HarnessNative.SW_SHOWNA);
+        Documents[0] = _behind; _behind = IntPtr.Zero;
+        return given;
+    }
+
+    /// <summary>And back, in front of the one that is there.</summary>
+    public void TakeDocument(IntPtr given)
+    {
+        IntPtr here = Documents[0], group = Native.GetParent(here);
+        Native.RECT g = Native.ClientRectOnScreen(group);
+        HarnessNative.SetParent(given, group);
+        Fit(given, g.W, g.H);
+        HarnessNative.ShowWindow(here, HarnessNative.SW_HIDE);
+        Documents[0] = given; _behind = here;
+    }
+
+    private static void Fit(IntPtr doc, int w, int h)
+    {
+        HarnessNative.MoveWindow(doc, 1, 24, w - 2, h - 25, true);
+        HarnessNative.MoveWindow(Native.GetWindow(doc, 5 /*GW_CHILD*/), 0, 0, w - 2 - 16, h - 25 - 16, true);
+    }
+
+    /// <summary>A second document in the room for panels, as after putting two side by side. The
+    /// first one is not touched.</summary>
+    public Native.RECT AddDocumentBeside()
+    {
+        Native.RECT c = Native.ClientRectOnScreen(Frame);
+        IntPtr inst = HarnessNative.GetModuleHandleW(null), group = Frame;
+        const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
+        int w = PanelWidth - 60, h = c.H - 80;
+        foreach (string cls in new[] { "OWL.Dock", "OWL.TabPane", "OWL.TabGroup" })
+        {
+            bool first = group == Frame;
+            group = HarnessNative.CreateWindowExW(0, cls, "", child, first ? c.W - PanelWidth + 10 : 0, first ? 40 : 0, w, h, group, IntPtr.Zero, inst, IntPtr.Zero);
+            _all.Add(group);
+        }
+        return Native.RectOf(Native.GetWindow(MakeDocument(group, w - 2, h - 25, child), 5 /*GW_CHILD*/));
+    }
+
     public void SetBounds(Rectangle r)
     {
         HarnessNative.MoveWindow(Frame, r.X, r.Y, r.Width, r.Height, true);
@@ -595,6 +647,10 @@ internal sealed class StandInFloat : IDisposable
     }
 
     public Native.RECT Canvas { get { return Native.RectOf(_inside[4]); } }
+
+    /// <summary>Its tab group, and whether its own document is the one in front.</summary>
+    public IntPtr Group { get { return _inside[2]; } }
+    public void ShowDocument(bool show) { HarnessNative.ShowWindow(_inside[3], show ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE); }
 
     public void Show() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_SHOWNA); }
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
