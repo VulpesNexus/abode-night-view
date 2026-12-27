@@ -2688,6 +2688,26 @@ internal static class SelfTest
     /// middle of one leaves a short or zero-filled file, which loads as defaults.
     /// That is what 1.4.3 and earlier did, under a comment saying the opposite.
     /// </summary>
+    /// <summary>Another program that has this file open for that long, and shares nothing but
+    /// reading. It has it when this returns, and disposing of it waits for the end.</summary>
+    static IDisposable HeldFor(string file, int ms)
+    {
+        var open = new System.Threading.ManualResetEvent(false);
+        var holder = new System.Threading.Thread(delegate()
+        {
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { open.Set(); System.Threading.Thread.Sleep(ms); }
+        });
+        holder.Start();
+        open.WaitOne();
+        return new Joined { Thread = holder };
+    }
+
+    sealed class Joined : IDisposable
+    {
+        public System.Threading.Thread Thread;
+        public void Dispose() { Thread.Join(); }
+    }
+
     static void DurableSaves()
     {
         Console.WriteLine("  Saves replace the settings file rather than rewriting it");
@@ -2762,6 +2782,46 @@ internal static class SelfTest
             Config.Save();
             Check(Config.LastSaveOk && Config.LastWriteFallback == null,
                   "and the next save that can rename clears the record", Config.LastWriteFallback);
+
+            // A program that reads the file and shares nothing but reading, as most do. While it
+            // has the file open, none of the three routes is allowed. It is through in a moment.
+            before = FileId(ini);
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            using (HeldFor(ini, 60))
+            {
+                Config.Set("strength", 45);
+                Config.Save();
+            }
+            Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=45") && FileId(ini) != before && !File.Exists(tmp),
+                  "a save waits for a program that has the file open for a moment, and is a swap then", Config.LastSaveError ?? time.ElapsedMilliseconds + " ms");
+
+            // One that takes longer: the change is not on the disk yet, and the file is the old one,
+            // whole. It is written as soon as that is possible, and nobody has to do anything for it.
+            Func<bool, bool> write = patient => { Config.Save(patient); return Config.LastSaveOk; };
+            using (var save = new DeferredSave(write, 20))
+            {
+                string old = File.ReadAllText(ini);
+                using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Config.Set("strength", 50);
+                    save.Now();
+                    Check(!Config.LastSaveOk && Config.LastSaveError != null && File.ReadAllText(ini) == old && save.Pending,
+                          "one that has it open for longer keeps the change from the disk, which is said, and leaves the file as it was", Config.LastSaveError ?? "saved");
+                    PumpFor(100, () => !save.Pending);
+                }
+                bool waiting = save.Pending;
+                PumpFor(5000, () => !save.Pending);
+                Check(waiting && File.ReadAllText(ini).Contains("strength=50") && !save.Pending && Config.LastSaveOk, "the save is tried again until it gets through", Config.LastSaveError);
+            }
+            using (var save = new DeferredSave(write, 60000))
+            {
+                using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.Read)) { Config.Set("strength", 35); save.Now(); }
+                bool waiting = save.Pending && !File.ReadAllText(ini).Contains("strength=35");
+                save.Flush();
+                Check(waiting && File.ReadAllText(ini).Contains("strength=35") && !save.Pending, "and once more on exit", (waiting ? "" : "it was not waiting; ") + Config.LastSaveError);
+            }
+            Config.Set("strength", 70);
+            Config.Save();
 
             // An interrupted save leaves its temporary file. It is never read, and
             // the next save writes over it.
@@ -3268,7 +3328,7 @@ internal static class SelfTest
         Console.WriteLine("  ------------------------------------------------------------------");
 
         int saves = 0;
-        using (var save = new DeferredSave(() => saves++))
+        using (var save = new DeferredSave(patient => { saves++; return true; }))
         {
             // Steps 150 ms apart for longer than the delay, as a held key or a few
             // quick presses make them: a save that waited only for the FIRST step
@@ -3298,6 +3358,29 @@ internal static class SelfTest
             Check(saves == 3 && !save.Pending, "exiting writes a pending save first", Wording.Count(saves, "save", "saves"));
             save.Flush();
             Check(saves == 3, "and with nothing pending, exiting writes nothing", Wording.Count(saves, "save", "saves"));
+        }
+
+        // A save that never gets through: tried again less and less often, and then no more. A new
+        // change begins anew, and exiting tries it whatever has been before.
+        int tries = 0;
+        string waited = "";
+        var at = new List<long>();
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        using (var save = new DeferredSave(patient => { tries++; waited += patient ? "w" : "-"; at.Add(time.ElapsedMilliseconds); return false; }, 20))
+        {
+            save.Now();
+            PumpFor(3000, () => tries > 1 + DeferredSave.Tries);
+            bool slower = at.Count > 4 && at[at.Count - 1] - at[at.Count - 2] > 4 * (at[2] - at[1]);
+            Check(tries == 1 + DeferredSave.Tries && slower && save.Pending, "a save that never gets through is tried again less and less often, and then no more", tries + " tries at " + string.Join(", ", at.ConvertAll(x => x.ToString(CultureInfo.InvariantCulture)).ToArray()) + " ms");
+            tries = 0;
+            save.Now();
+            PumpFor(100, () => tries > 1);
+            Check(tries > 1, "with the next change, that begins anew", tries + " tries");
+            int soFar = tries;
+            save.Flush();
+            Check(tries == soFar + 1 && save.Pending, "and exiting tries it once more", null);
+            Check(waited.StartsWith("w------w-") && waited.EndsWith("-w") && waited.IndexOf('w', 8) == waited.Length - 1,
+                  "only the change itself and the exit wait for the file, and no try in between", waited);
         }
     }
 

@@ -28,9 +28,11 @@
 //  Every write goes to a temporary file that is flushed to the disk and then
 //  renamed over the target, so on NTFS a crash or a power cut leaves the old
 //  file or the new one, never a truncated or zero-filled one that loads as
-//  defaults. When another program holds the file open, the rename is refused
-//  and the write falls back to weaker routes; WriteReplacing says which, and
-//  --diagnostics reports it. A launch that cannot read the settings it should
+//  defaults. When another program holds the file open, the rename is refused.
+//  Most are through in a moment, so the write waits for that before it falls
+//  back to weaker routes; WriteReplacing says which, and --diagnostics reports
+//  it. If none is possible, DeferredSave tries the whole save again later. A
+//  launch that cannot read the settings it should
 //  start from saves nothing at all, so the defaults it runs with never replace
 //  them. See LoadFailed.
 //
@@ -644,7 +646,9 @@ internal static class Config
 
     public static void SetBool(string key, bool value) { _values[key] = value ? "1" : "0"; }
 
-    public static void Save()
+    /// <param name="patient">Whether to wait for a moment while another program has the file open.
+    /// See <see cref="PatienceMs"/>.</param>
+    public static void Save(bool patient = true)
     {
         if (LoadFailed)
         {
@@ -660,7 +664,7 @@ internal static class Config
 
         try
         {
-            WriteReplacing(Path, Render(user != null ? HeaderWithUserCopy : Header), out LastWriteFallback);
+            WriteReplacing(Path, Render(user != null ? HeaderWithUserCopy : Header), patient, out LastWriteFallback);
             LastSaveOk = true; LastSaveError = null;
         }
         catch (Exception e)
@@ -672,7 +676,7 @@ internal static class Config
         // Written even when the file above could not be: a read-only folder is a
         // reason that copy cannot keep the change, not a reason the next version
         // should not have it.
-        if (user != null) WriteUserCopy(user);
+        if (user != null) WriteUserCopy(user, patient);
     }
 
     /// <summary>
@@ -697,10 +701,10 @@ internal static class Config
             }
             catch { }
         }
-        WriteUserCopy(user);
+        WriteUserCopy(user, true);
     }
 
-    private static void WriteUserCopy(string user)
+    private static void WriteUserCopy(string user, bool patient)
     {
         if (LoadFailed)
         {
@@ -710,7 +714,7 @@ internal static class Config
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(user));
-            WriteReplacing(user, Render(UserCopyHeader), out LastUserCopyFallback);
+            WriteReplacing(user, Render(UserCopyHeader), patient, out LastUserCopyFallback);
             LastUserCopyError = null;
         }
         catch (Exception e)
@@ -737,10 +741,26 @@ internal static class Config
     private static extern bool MoveFileExW(string existing, string replacement, int flags);
 
     /// <summary>
+    /// For how long the first two routes of <see cref="WriteReplacing"/> are tried again while they
+    /// are refused, and how long it waits in between, in milliseconds.
+    ///
+    /// A scanner looks at a file that has just been written. In 2 % of 1,500 saves with a handle of
+    /// another program on the file, that got in the way of both routes, and the same call worked 16
+    /// ms later in the median, and 33 at most. And as long as a program reads the file and shares
+    /// nothing but reading, as most do, the third route is refused as well: then the change was not
+    /// on the disk, even if that took 5 ms.
+    ///
+    /// The thread that owns the overlays waits here, so it is not longer, and what DeferredSave
+    /// tries again later on does not wait at all.
+    /// </summary>
+    private const int PatienceMs = 200, PauseMs = 10;
+
+    /// <summary>
     /// Write a whole file so that it is never found half written, by a reader or
     /// after a crash. The text goes to a temporary file beside the target and is
     /// flushed to the disk rather than left in the cache. Only then does it take
-    /// the target's place, by the best of three routes this moment allows:
+    /// the target's place, by the best of three routes this moment allows, or a
+    /// moment that is not far away:
     ///
     ///   1. MoveFileEx, renaming it over the target. On NTFS that is a single
     ///      journaled operation, so after a power cut the target is the old file
@@ -766,9 +786,10 @@ internal static class Config
     /// neither write was flushed, so a power cut shortly after a change could
     /// leave a file of the right length full of zeros, which loads as defaults.
     /// </summary>
+    /// <param name="patient">Whether to wait for a moment when the first two are refused.</param>
     /// <param name="fallback">Null when route 1 worked; otherwise which route was
     /// taken and why the rename was refused, for --diagnostics.</param>
-    private static void WriteReplacing(string path, string text, out string fallback)
+    private static void WriteReplacing(string path, string text, bool patient, out string fallback)
     {
         fallback = null;
         string tmp = path + ".tmp";
@@ -779,18 +800,25 @@ internal static class Config
             fs.Flush(true);
         }
 
-        if (MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
-        string refused = new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message;
-
-        if (File.Exists(path))
+        string refused = null;
+        int begun = Environment.TickCount;
+        while (true)
         {
-            try
+            if (MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
+            refused = refused ?? new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message;
+
+            if (File.Exists(path))
             {
-                File.Replace(tmp, path, null, true);
-                fallback = "swapped in by ReplaceFile; the rename was refused: " + refused;
-                return;
+                try
+                {
+                    File.Replace(tmp, path, null, true);
+                    fallback = "swapped in by ReplaceFile; the rename was refused: " + refused;
+                    return;
+                }
+                catch { }
             }
-            catch { }
+            if (!patient || unchecked(Environment.TickCount - begun) >= PatienceMs) break;
+            System.Threading.Thread.Sleep(PauseMs);
         }
 
         // If ReplaceFile failed after moving the target aside, the copy puts a

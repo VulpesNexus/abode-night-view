@@ -34,6 +34,8 @@ The page stays covered while you work, and other places that show it can be dimm
 
 ### Fixed
 
+- **A change in the tray is no longer lost when another program reads the settings file at that moment.** Most programs let nobody write to a file while they read it, if only for a few milliseconds. The save failed then, and nothing tried it again, so the next launch had the old setting unless something else had been changed in the meantime. A save now waits for up to 0.2 s, and if that is not enough, it is tried again during the next minute and on exit.
+
 - **While one Adobe application is busy, the others no longer wait for it.** The tie that keeps an overlay on top of its application window also joined the mouse and keyboard input of all applications that had one. While one of them was computing, a click into another one arrived only when it was done, and after a click on the tray icon, the dimming stood still everywhere until then.
 
 - **Clicking, zooming, and moving panels no longer make the dimming flicker.** Each overlay is tied to its application window so that Windows keeps it on top. When Windows refused that tie once, which it does for a window that is just closing, the overlay did without it until the program was restarted, and every click then showed the undimmed page for up to a quarter of a second. A refused tie is now asked for again a second later, and *--diagnostics* counts the refusals.

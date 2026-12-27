@@ -558,36 +558,58 @@ internal static class TrayMenuStyle
 /// A crash inside that window loses the last steps and nothing else, because
 /// the file on disk is still the whole previous one. Exiting through the tray or
 /// the quit shortcut writes the pending save first.
+///
+/// A save that did not get through, because another program had the file open, is
+/// pending as well. It is tried again after a second, and then after twice as long
+/// each time. After <see cref="Tries"/> of these, which is about a minute, the
+/// next change has to do, or the exit: a folder that cannot be written to at all
+/// is not worth more. Those in between come while somebody is working, so they do
+/// not wait for the file. A click does, and so does the exit, which is the last
+/// chance.
 /// </summary>
 internal sealed class DeferredSave : IDisposable
 {
-    public const int Delay = 500;
+    public const int Delay = 500, Again = 1000, Tries = 6;
 
-    private readonly Action _save;
+    private readonly Func<bool, bool> _save;
     private readonly Timer _timer = new Timer();
+    private readonly int _again;
+    private int _failed;
 
-    public DeferredSave(Action save)
+    /// <param name="save">Saves, and says whether that is done. It is told whether to wait for a
+    /// moment while the file cannot be written.</param>
+    /// <param name="again">After how many milliseconds it is tried again if not.</param>
+    public DeferredSave(Func<bool, bool> save, int again = Again)
     {
-        _save = save;
-        _timer.Interval = Delay;
-        _timer.Tick += delegate { Now(); };
+        _save = save; _again = again;
+        _timer.Tick += delegate { Try(_failed == 0); };
     }
 
     /// <summary>True while a change has not been written yet.</summary>
-    public bool Pending { get { return _timer.Enabled; } }
+    public bool Pending { get { return _timer.Enabled || _failed > 0; } }
 
     /// <summary>Save after <see cref="Delay"/> ms without another request.</summary>
     public void Soon()
     {
         _timer.Stop();
+        _timer.Interval = Delay;
         _timer.Start();
     }
 
     /// <summary>Save now. A pending save is part of this one, so it is dropped.</summary>
     public void Now()
     {
+        _failed = 0;
+        Try(true);
+    }
+
+    private void Try(bool patient)
+    {
         _timer.Stop();
-        _save();
+        if (_save(patient)) { _failed = 0; return; }
+        if (++_failed > Tries) return;
+        _timer.Interval = _again << (_failed - 1);
+        _timer.Start();
     }
 
     /// <summary>Save now if, and only if, something is still waiting.</summary>
