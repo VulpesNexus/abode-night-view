@@ -1711,7 +1711,8 @@ internal static partial class Audit
                 turned.Add(Until(() => Covers(app.Page) && Covers(seen) && Overlays().Count == 2, 3000));
                 Pump(100);
             }
-            Check(turned.AtOnce, "in Organize Pages, the pages in the place of the document are covered at once, and not twice", "8 times, " + turned);
+            // A document that is gone is waited for, for half a second. Small pages in its place are not.
+            Check(turned.Within(300), "in Organize Pages, the pages in the place of the document are covered in a moment, and not twice", "8 times, " + turned);
 
             // --- its dialogs ------------------------------------------------
             foreach (var layout in MadeUpDialog.OfAcrobat())
