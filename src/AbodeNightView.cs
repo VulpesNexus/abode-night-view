@@ -2847,8 +2847,8 @@ or as hotkey.* in the .ini.
 The document is never touched. Abode Night View reads window geometry and paints
 its own windows; it never opens, scripts, or sends a message to Adobe, and it looks
 at nothing that Adobe has drawn. The one exception has to be switched on, here or
-in the tray: to dim the preview in an open Photoshop dialog, it looks at the picture
-of that dialog, in memory only, and nothing of it is kept, written, or sent.
+in the tray: to dim the preview in an open dialog, it looks at the picture of that
+dialog, in memory only, and nothing of it is kept, written, or sent.
 --verify and --baseline photograph the document view on the screen when you start them.
 Disable the dimming for color-critical visual judgment.
 ";

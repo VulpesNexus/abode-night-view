@@ -422,7 +422,13 @@ Assert-Lines '\bDialogPicture\.Read\b' @('string failure = DialogPicture.Read(h,
 Assert-Text 'PreviewWatch.cs' ('if (d.Quiet < 2) { if (IsToBePainted(d)) d.Quiet = 0; else if (d.Quiet == 0) { d.Quiet = 1; d.QuietAt = now; } ' +
     'else if (!d.PaintedAt.HasValue || unchecked(now - d.QuietAt) >= ResizedMs) d.Quiet = 2; if (d.Quiet < 2) { if (d.Quiet == 1) d.DueAt = now; ' +
     'd.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" }; d.Note.Last = DateTime.Now; return changed; } d.PaintedAt = now; d.Proven = false; }') $early
-Assert-Text 'PreviewWatch.cs' 'if (isNew && !d.Proven) steps.Insert(0, PreviewFinder.PlacesOfProof(controls, w, height, dpi));' $early
+Assert-Text 'PreviewWatch.cs' ('List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi); Native.RECT near = d.Place; ' +
+    'near.Left -= PreviewFinder.Around; near.Top -= PreviewFinder.Around; near.Right += PreviewFinder.Around; near.Bottom += PreviewFinder.Around; ' +
+    'var steps = new List<List<Native.RECT>> { d.Place.IsEmpty ? null : new List<Native.RECT>(proof) { near } }; ' +
+    'if (isNew && !d.Proven) steps.Insert(0, proof);') $early
+Assert-Text 'PreviewWatch.cs' 'if (d.Track.Adapter.HasPreviewWindows) return "its previews are windows, so there is nothing to look for";' $early
+Assert-Lines '\bHasPreviewWindows\b' @('public virtual bool HasPreviewWindows { get { return false; } }', 'public override bool HasPreviewWindows { get { return true; } }',
+    'if (d.Track.Adapter.HasPreviewWindows) return "its previews are windows, so there is nothing to look for";') $early
 Assert-Lines '\bProven\s*=[^=]' @('d.Proven = false;', 'if (found.Failure == null) d.Proven = true;') $early
 Assert-Lines '\bQuiet\s*(=[^=]|\+\+|\+=)' @('if (d.Covers.Resize(client.W, client.H, Environment.TickCount)) { d.Touched = true; d.Quiet = 0; }',
     'if (d.PartlyAway && OnDisplay(Native.ClientRectOnScreen(h)) == null) { d.PartlyAway = false; d.Quiet = 0; d.DueAt = now; }',
@@ -434,11 +440,22 @@ Assert-Text 'PreviewWatch.cs' 'if (d.Alone != null) return d.Alone + ", which is
 Assert-Text 'Targets.cs' '{ return cls.StartsWith("CR", StringComparison.Ordinal) ? "Camera Raw" : null; }' $early
 Assert-Text 'Targets.cs' 'public override bool HasOnlyViews(string dialogClass) { return dialogClass == "PSFilter_WindowClass"; }' $early
 Assert-Text 'Targets.cs' 'return cls == Standard && inside == Drover &&' $early
-Assert-Text 'Targets.cs' ('return cls == Standard && inside == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h && ' +
+Assert-Text 'Targets.cs' ('return cls == Standard && inside.Class == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h && ' +
     '5 * at.Right <= w && (4 * at.Bottom <= h || 4 * at.Top >= 3 * h);') $early
-Assert-Text 'Targets.cs' ('if (!inside.Exists(c => Native.GetParent(c) == h && t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), at(c))) || ' +
-    '!inside.Exists(c => t.IsToldBy(cls, client.W, client.H, Native.ClassOf(c), at(c)))) return null;') $early
-Assert-Text 'Targets.cs' 'List<IntPtr> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible);' $early
+Assert-Text 'Targets.cs' ('List<DialogControl> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible).ConvertAll(c => DialogControl.Of(c, client)); ' +
+    'if (!t.IsDialogOf(cls, style, client.W, client.H, dpi, display.rcWork, inside, c => Native.GetParent(c.Window) == h)) return null;') $early
+Assert-Lines '\bIsDialogOf\s*\(' @('if (!t.IsDialogOf(cls, style, client.W, client.H, dpi, display.rcWork, inside, c => Native.GetParent(c.Window) == h)) return null;',
+    'public virtual bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
+    'public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
+    '{ return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }') $early
+Assert-Text 'Targets.cs' ('return inside.Exists(c => directly(c) && IsDialogBy(cls, style, w, h, dpi, room, c.Class, c.Rect)) && ' +
+    'inside.Exists(c => IsToldBy(cls, w, h, dpi, c));') $early
+# New Document of InDesign and Illustrator, which shows somebody's files, can be resized. Of
+# those that can be, only the ones that are known by their size are looked at.
+Assert-Text 'Targets.cs' ('return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h && ' +
+    '(HasKnownPreviews(cls, style) || !PlaceIn(cls, w, h).IsEmpty);') $early
+Assert-Text 'Targets.cs' ('public bool HasKnownPreviews(string dialogClass, uint style) ' +
+    '{ return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & Native.WS_THICKFRAME) == 0; }') $early
 Assert-Lines '\bAsDialog\s*\(' @('DetectedDialog d = AsDialog(h, cls, pid, t, open != null && open(h));',
     'public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t, bool open = false)', 'if (AsDialog(h, cls, pid, t) != null) continue;',
     'DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);') $early
@@ -467,13 +484,13 @@ $kept = 'the picture of a dialog, or what was written down about it, goes elsewh
 Assert-Lines '\b_?px\b' @('private int[] _px;', 'if (!_looking) _px = null;', 'int[] px = _px;',
     'if (_px == null || _px.Length < w * height) _px = new int[Math.Max(FewestPixels, w * height)];',
     'string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);',
-    ': PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only != null);',
+    ': PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only == proof, known);',
     'finally { Array.Clear(px, 0, w * height); }                // the picture has done its work, and the finder has cleaned up') $kept @('PreviewWatch.cs')
 Assert-Lines '\b(px|bits)\b' @('IntPtr dc, ref BITMAPINFOHEADER head, uint usage, out IntPtr bits, IntPtr section, uint offset);',
     'List<Native.RECT> only, int[] px)', 'IntPtr bits;', 'bitmap = CreateDIBSection(to, ref head, 0, out bits, IntPtr.Zero, 0);',
     'Marshal.Copy(bits, px, 0, w * h);') $kept $picture
 Assert-Lines '\w\.\w+\s*\([^;]*\bpx\b' @() $kept @('Previews.cs')
-Assert-Text 'Previews.cs' ('var notes = new Notes(); try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, notes); } ' +
+Assert-Text 'Previews.cs' ('var notes = new Notes(); try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, known, notes); } ' +
     'finally { notes.Overwrite(); }') $kept
 Assert-Lines '\bnew Notes\b' @('var notes = new Notes();') $kept
 Assert-Lines '\b(File|\w*Stream|\w*Writer|MemoryMapped\w*|Bitmap|Clipboard|\w*Socket|Web\w*|Tcp\w*|Http\w*|TitleOf|GetWindowText\w*)\b' @() `

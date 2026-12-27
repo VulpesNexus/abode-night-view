@@ -15,7 +15,9 @@
 //  are those of Photoshop 2027 at 100 % scaling, recorded from outside: window classes
 //  and rectangles. So are the places of the previews, and those of the field, the bar,
 //  and the marks in the Color Picker. A newer Color Picker is drawn after public
-//  pictures of it. The other dialogs are invented after what they look like.
+//  pictures of it. So are the size, the text fields, and the preview of the dialogs of
+//  Illustrator, InDesign, and Acrobat. The other dialogs are invented after what they
+//  look like.
 //  Everything else that is painted is invented, too, the pictures in the previews
 //  included: it is drawn here, pixel by pixel, into an array.
 //
@@ -31,6 +33,9 @@ using System.Collections.Generic;
 internal sealed class MadeUpControl
 {
     public string Class;
+
+    /// <summary>The part of its style that depends on the class. "plain" is one without.</summary>
+    public uint Style;
     public Native.RECT Rect;
 
     /// <summary>Windows in Photoshop's dialogs that are not known to be painted.</summary>
@@ -619,6 +624,9 @@ internal sealed class MadeUpDialog
     public string Class = "PSFloatC";
     public const string StandardDialog = "#32770";
 
+    /// <summary>The class of the window that fills a standard dialog.</summary>
+    public string Pane = "DroverLord - Window Class";
+
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
 
@@ -632,7 +640,8 @@ internal sealed class MadeUpDialog
         foreach (string line in controls.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             string[] f = line.Trim().Split(' ');
-            Controls.Add(new MadeUpControl { Class = f[0], Rect = Rect(int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4])) });
+            Controls.Add(new MadeUpControl { Class = f[0], Rect = Rect(int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4])),
+                                             Style = f.Length > 5 ? 0u : f[0] == "Static" ? 0x2100u : 0x1080u });
         }
     }
 
@@ -1366,6 +1375,179 @@ internal sealed class MadeUpDialog
             (bars ? "ScrollBar 620 39 16 430; ScrollBar 200 469 420 16" : "")) { Class = "PSFilter_WindowClass", Preview = Rect(0, 39, 620, 430) };
     }
 
+    // Of Illustrator, InDesign, and Acrobat. Recorded.
+
+    /// <summary>A dialog of Illustrator or InDesign. All of it is drawn, but for the text fields: the
+    /// buttons, the lists, which are white in a light interface, and a group around the
+    /// preview.</summary>
+    /// <param name="list">Where there is a list, or an empty rectangle.</param>
+    public static MadeUpDialog Drawing(string name, int w, int h, string fields, Native.RECT preview, Native.RECT list = default(Native.RECT), bool resizable = false)
+    {
+        return new MadeUpDialog(name, w, h, resizable, fields)
+        {
+            Class = StandardDialog, Preview = preview,
+            Drawn = (p, theme, k) =>
+            {
+                Func<int, int> s = v => (int)Math.Round(v * k);
+                var any = new Random(w);
+                int ink = Picture.Gray(theme < 128 ? 214 : 30), line = Picture.Gray(theme < 128 ? theme - 11 : theme - 20);
+                if (!list.IsEmpty)
+                {
+                    p.Fill(s(list.Left), s(list.Top), s(list.W), s(list.H), Picture.Gray(theme < 128 ? theme - 6 : 255));
+                    p.Outline(s(list.Left), s(list.Top), s(list.W), s(list.H), line);
+                    for (int i = 0; 8 + 21 * i < list.H - 20; i++) p.Text(s(list.Left + 6), s(list.Top + 5 + 21 * i), s(40 + any.Next(Math.Max(1, list.W - 60))), s(14), ink, any);
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    p.Outline(s(w - 212 + 102 * i), s(h - 41), s(92), s(26), Picture.Gray(theme < 128 ? 255 : 80));
+                    p.Text(s(w - 190 + 102 * i), s(h - 35), s(40), s(14), ink, any);
+                }
+                if (preview.IsEmpty) return;
+                Native.RECT r = Scaled(preview, k);                     // what is left of it without its picture
+                p.Outline(r.Left, r.Top, r.W, r.H, line);
+                p.Text(r.Left, Math.Max(1, r.Top - s(18)), s(50), s(14), ink, any);
+            },
+        };
+    }
+
+    public static MadeUpDialog FreeDistort() { return Drawing("Free Distort", 334, 310, "", Rect(15, 22, 304, 210)); }
+
+    public static MadeUpDialog PhotoshopImport()
+    { return Drawing("Photoshop Import Options", 369, 530, "Edit 139 72 202 123", Rect(26, 72, 98, 123)); }
+
+    /// <summary>It can be resized, and its preview grows with it.</summary>
+    public static MadeUpDialog MapArt(int w = 551, int h = 400)
+    { return Drawing("Map Art", w, h, "Edit 330 13 84 16", Rect(11, 91, w - 21, h - 187), default(Native.RECT), true); }
+
+    public static MadeUpDialog[] OfIllustrator()
+    {
+        return new[]
+        {
+            FreeDistort(), MapArt(), PhotoshopImport(),
+            Drawing("Print", 682, 648, "Edit 395 536 101 16; Edit 568 506 73 16; Edit 585 475 60 16; Edit 395 506 73 16; Edit 445 444 59 16; Edit 356 444 59 16;" +
+                    "Edit 446 279 73 16; Edit 315 279 73 16; Edit 426 190 137 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
+            Drawing("Print, in a light interface", 680, 648, "Edit 393 536 101 16; Edit 315 279 73 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
+            Drawing("PDF Import Options", 329, 508, "Edit 95 271 84 16; Edit 131 186 67 16", Rect(88, 21, 152, 152), Rect(15, 340, 299, 110)),
+            Drawing("Graph Design", 343, 371, "", Rect(225, 193, 103, 100), Rect(15, 40, 196, 253)),
+            Drawing("Calligraphic Brush Options", 536, 372, "Edit 444 276 54 16; Edit 213 276 46 16; Edit 444 233 54 16; Edit 213 233 46 16; Edit 444 190 54 16;" +
+                    "Edit 213 190 46 16; Edit 84 25 434 16", Rect(209, 93, 200, 72)),
+            Drawing("Art Brush Options", 607, 613, "Edit 56 23 535 16; Edit 350 54 42 16; Edit 548 54 42 16; Edit 78 200 95 16; Edit 232 200 95 16", Rect(15, 256, 289, 279)),
+            Drawing("Bristle Brush Options", 396, 524, "Edit 326 412 45 16; Edit 326 369 45 16; Edit 326 326 45 16; Edit 326 283 45 16; Edit 326 240 45 16;" +
+                    "Edit 326 210 45 16; Edit 57 24 322 16", Rect(41, 116, 320, 70)),
+            Drawing("Scatter Brush Options", 622, 486, "Edit 549 175 45 16; Edit 345 175 45 16; Edit 549 144 45 16; Edit 345 144 45 16; Edit 549 113 45 16;" +
+                    "Edit 345 113 45 16; Edit 549 82 45 16; Edit 345 82 45 16; Edit 87 52 507 16", Rect(420, 264, 130, 130)),
+        };
+    }
+
+    /// <summary>The page "Preview" of Print Booklet, or the first one, which has eight text fields.
+    /// Both have the same size.</summary>
+    public static MadeUpDialog Booklet(bool preview = true)
+    {
+        return Drawing("Print Booklet", 753, 562, preview ? "" : "Edit 670 365 50 16; Edit 670 339 50 16; Edit 423 365 50 16; Edit 423 339 50 16; Edit 649 215 50 16;" +
+                       "Edit 423 241 50 16; Edit 423 215 50 16; Edit 358 128 115 16", Rect(180, 52, 558, 330), Rect(14, 14, 152, 486));
+    }
+
+    /// <summary>The last page of Print Booklet has nothing but text in the place of the preview.</summary>
+    public static MadeUpDialog BookletSummary()
+    {
+        MadeUpDialog d = Booklet();
+        Action<Picture, int, double> rest = d.Drawn;
+        d.Drawn = (p, theme, k) =>
+        {
+            rest(p, theme, k);
+            var any = new Random(9);
+            for (int i = 0; i < 15; i++) p.Text((int)(190 * k), (int)((60 + 18 * i) * k), (int)((260 + any.Next(90)) * k), (int)(14 * k), Picture.Gray(theme < 128 ? 214 : 30), any);
+        };
+        return d;
+    }
+
+    /// <summary>Its preview is beside a text field that is as large, and as white.</summary>
+    public static MadeUpDialog InsertMathML() { return Drawing("Insert MathML", 721, 466, "Edit 18 42 314 343", Rect(385, 41, 320, 345)); }
+
+    public static MadeUpDialog PlacePdf()
+    { return Drawing("Place PDF", 622, 361, "Edit 305 116 74 16; Edit 68 205 79 16", Rect(25, 52, 165, 145)); }
+
+    public static MadeUpDialog[] OfInDesign()
+    {
+        return new[]
+        {
+            Drawing("Print", 568, 579, "Edit 263 143 50 16", Rect(15, 311, 140, 170), Rect(14, 102, 142, 200)), Booklet(), PlacePdf(),
+            Drawing("Place InDesign Document", 652, 369, "Edit 316 121 94 16; Edit 69 195 74 16", Rect(28, 46, 155, 140)),
+            Drawing("Image Import Options", 621, 455, "", Rect(15, 40, 130, 130), Rect(180, 60, 398, 120)), InsertMathML(),
+        };
+    }
+
+    /// <summary>The same dialog in another language, where its texts take more room: wider, and the
+    /// preview is moved to the right.</summary>
+    public MadeUpDialog InAnotherLanguage(int wider, int moved)
+    {
+        string fields = "";
+        foreach (var c in Controls) if (c.Class == "Edit") fields += "Edit " + (c.Rect.Left + moved) + " " + c.Rect.Top + " " + c.Rect.W + " " + c.Rect.H + ";";
+        return Drawing(Name, W + wider, H, fields, Rect(Preview.Left + moved, Preview.Top, Preview.W, Preview.H));
+    }
+
+    /// <summary>Dialogs that have the size of Place PDF and Free Distort by chance, with something
+    /// else in the place of the preview: a list, text fields, a field of colors, and nothing but a
+    /// few words.</summary>
+    public static MadeUpDialog[] OfAKnownSizeByChance()
+    {
+        MadeUpDialog list = Drawing("a list", 622, 361, "Edit 305 116 74 16; Edit 460 205 79 16", default(Native.RECT), Rect(15, 30, 250, 250)),
+                     fields = Drawing("text fields", 622, 361, "Edit 40 70 120 16; Edit 40 110 120 16; Edit 40 150 120 16", default(Native.RECT)),
+                     colors = Drawing("a field of colors", 334, 310, "", default(Native.RECT)), words = Drawing("a few words", 334, 310, "", default(Native.RECT));
+        Action<Picture, int, double> plain = colors.Drawn;
+        colors.Drawn = (p, theme, k) =>
+        {
+            plain(p, theme, k);
+            p.Put(Picture.ColorField((int)(190 * k), (int)(200 * k), 0), (int)(20 * k), (int)(30 * k));
+            p.Put(Picture.HueStrip((int)(19 * k), (int)(200 * k)), (int)(222 * k), (int)(30 * k));
+        };
+        words.Drawn = (p, theme, k) =>
+        {
+            plain(p, theme, k);
+            var any = new Random(5);
+            for (int i = 0; i < 6; i++) p.Text((int)(30 * k), (int)((40 + 30 * i) * k), (int)(180 * k), (int)(14 * k), Picture.Gray(theme < 128 ? 214 : 30), any);
+        };
+        return new[] { list, fields, colors, words };
+    }
+
+    /// <summary>A dialog of InDesign with no preview, but with a list of lines, which is light in every
+    /// interface, on a gray ground. A search takes it for a picture.</summary>
+    public static MadeUpDialog StrokeStyles()
+    {
+        MadeUpDialog d = Drawing("Stroke Styles", 420, 369, "", default(Native.RECT));
+        Action<Picture, int, double> rest = d.Drawn;
+        d.Drawn = (p, theme, k) =>
+        {
+            rest(p, theme, k);
+            Func<int, int> s = v => (int)Math.Round(v * k);
+            var any = new Random(3);
+            p.Fill(s(14), s(35), s(277), s(310), Picture.Gray(184));
+            p.Fill(s(14), s(35), s(277), s(155), Picture.Gray(theme < 128 ? 227 : 255));
+            for (int i = 0; i < 7; i++)
+            {
+                for (int j = 0; j < 5; j++) p.Fill(s(20), s(39 + 22 * i + 4 * j), s(100), s(1), 0);
+                p.Text(s(126), s(38 + 22 * i), s(120 + any.Next(30)), s(17), 0, any);
+            }
+        };
+        return d;
+    }
+
+    /// <summary>The dialogs of Acrobat. Each element is a window, and the previews are statics
+    /// without a style. A label has one, and so has everything else.</summary>
+    public static MadeUpDialog[] OfAcrobat()
+    {
+        const string more = ";Static 60 14 90 15; Edit 60 34 60 15; Button 20 60 90 18; ComboBox 20 90 90 23; Static 20 130 16 16 plain";
+        return new[]
+        {
+            Windows("Set Page Boxes", 684, 654, "Static 354 61 300 300 plain" + more), Windows("Add Header and Footer", 881, 681, "Static 30 400 821 105 plain; Static 30 515 821 105 plain" + more),
+            Windows("Add Watermark", 912, 630, "Static 482 110 400 459 plain" + more), Windows("Add Background", 831, 502, "Static 501 111 300 330 plain" + more),
+            Windows("Flattener Preview", 907, 732, "Static 372 17 520 533 plain" + more), Windows("Print", 754, 514, "Static 463 103 248 306 plain" + more),
+        };
+    }
+
+    private static MadeUpDialog Windows(string name, int w, int h, string controls)
+    { return new MadeUpDialog(name, w, h, false, controls) { Class = StandardDialog, Pane = "GroupBox" }; }
+
     public static MadeUpDialog Progress()
     {
         return new MadeUpDialog("a progress window", 380, 92, false, "Static 20 14 220 14; Button 290 56 70 26")
@@ -1384,7 +1566,7 @@ internal sealed class MadeUpDialog
     {
         var list = new List<DialogControl>();
         foreach (var c in Controls)
-            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), Class = c.Class, LeftOut = c.LeftOut });
+            list.Add(new DialogControl { Rect = Scaled(c.Rect, k), Class = c.Class, LeftOut = c.LeftOut, Style = 0x50000000 | c.Style });
         return list;
     }
 

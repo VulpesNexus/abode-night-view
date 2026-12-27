@@ -96,6 +96,8 @@ internal static partial class Audit
         Pump(500);
         Check(Overlays().Count == 0, "with everything closed, no overlay is left", OverlayCount());
         SwitchedOff();
+        KnownBySize();
+        InAcrobat();
         StopNv();
         try { File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini")); } catch { }
     }
@@ -1318,6 +1320,236 @@ internal static partial class Audit
         Check(mine.Colors > Picture.RareColors * 9 / 10 && left.None,
               "nothing of a picture is left in the memory of the program once its dialog has closed",
               left + ", while this process has " + mine.Colors + " of the colors");
+    }
+
+    // ------------------------------------------- Illustrator and InDesign
+
+    /// <summary>
+    /// The dialogs of Illustrator and InDesign: covered as soon as they open when their size is
+    /// known, and let go when a look says that something else is there.
+    /// </summary>
+    static void KnownBySize()
+    {
+        foreach (string product in new[] { "illustrator", "indesign" })
+        {
+            bool ai = product == "illustrator";
+            StopNv();
+            File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
+            using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 800), 1))
+            {
+                _nv = Start("--on " + PreviewHarness.Replace(":photoshop", ":" + product) + _strength);
+                _nvPid = (uint)_nv.Id;
+                Func<int, int> scaled = v => (int)Math.Round(v * Native.DpiOf(app.Frame) / 96.0);
+                Await(delegate(List<IntPtr> o) { return Covers(app.CanvasRect(0)); }, 15000);
+                Click(app.ClientRect.Left + 12, app.ClientRect.Top + 12);
+                Pump(1500);
+
+                // --- as soon as they open ------------------------------------
+                foreach (int theme in new[] { 83, 240 })
+                {
+                    var at = new Times();
+                    int missed = 0, looks = 0, inside = 0, outside = 0;
+                    string worst = "";
+                    foreach (var layout in ai ? MadeUpDialog.OfIllustrator() : MadeUpDialog.OfInDesign())
+                    {
+                        // Larger than its place at any scaling, and the dialog nowhere near the taskbar.
+                        Picture content = theme == 83 ? Picture.Manga(1200, 900) : Picture.Blank(1200, 900);
+                        using (var d = new StandInDialog(app.Frame, layout, theme, content, 180, 10))
+                        {
+                            d.Show();
+                            at.Add(Until(() => On(d) != IntPtr.Zero, 3000));
+                            // Past the two seconds after which nobody asks for a proof any more.
+                            var on = new Watcher(() => On(d) != IntPtr.Zero);
+                            Pump(layout.Name == "Free Distort" ? 3000 : 700, on);
+                            if (on.Missed > 0) worst += (worst == "" ? "" : ", ") + layout.Name;
+                            missed += on.Missed; looks += on.Looks;
+                            int a, b;
+                            Compare(d, out a, out b);
+                            inside = Math.Max(inside, a); outside = Math.Max(outside, b);
+                            if (layout.Name == "Free Distort") Keep(d, "audit-free-distort-" + theme + ".png");
+                        }
+                    }
+                    Check(at.AtOnce, (ai ? "Illustrator" : "InDesign") + ", interface " + theme + ": every known preview is covered as soon as its dialog opens, the first time as well", at.ToString());
+                    Check(missed == 0, "and stays covered when it has been looked at", missed + " of " + looks + " looks" + (worst == "" ? "" : ": " + worst));
+                    Check(inside <= 2 && outside <= 1, "on the screen, it is dimmed and the rest of the dialog is not", "at most " + inside + " levels off inside, " + outside + " outside");
+                }
+
+                // --- something else in that place ----------------------------
+                foreach (var layout in MadeUpDialog.OfAKnownSizeByChance())
+                {
+                    if (layout.H == 310 != ai) continue;                 // the size of Free Distort, or of Place PDF
+                    using (var d = new StandInDialog(app.Frame, layout, 83, null, 180, 110))
+                    {
+                        d.Show();
+                        double last = LastSeenOn(d, 3000);
+                        Check(last <= 400, "another dialog of the same size, with " + layout.Name + ", is let go at once", last < 0 ? "never covered" : "covered until " + Ms(last));
+                    }
+                }
+
+                // --- in another language -------------------------------------
+                foreach (int theme in new[] { 83, 240 })
+                {
+                    // Of another size each time, because a dialog that has been seen is remembered.
+                    MadeUpDialog other = (ai ? MadeUpDialog.FreeDistort() : MadeUpDialog.PlacePdf()).InAnotherLanguage(theme == 83 ? 60 : 72, 24);
+                    using (var d = new StandInDialog(app.Frame, other, theme, Picture.Manga(1200, 900), 180, 110))
+                    {
+                        d.Show();
+                        double t = Until(() => On(d) != IntPtr.Zero, 5000);
+                        var on = new Watcher(() => On(d) != IntPtr.Zero);
+                        Pump(800, on);
+                        Check(t >= 0 && t <= 1500 && on.Missed == 0, "in a wider dialog, as in another language, the preview is found by its own size, interface " + theme,
+                              t < 0 ? "want " + d.Preview + ", have " + AllRects() : "after " + Ms(t));
+                    }
+                }
+                using (var d = new StandInDialog(app.Frame, MadeUpDialog.StrokeStyles(), 83, null, 180, 110))
+                using (var templates = new StandInDialog(app.Frame, MadeUpDialog.NewDocument(1064, 651), 83, Picture.Photo(754, 605), 200, 130))
+                {
+                    d.Show();
+                    var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero && OwnedBy(templates.Handle) == IntPtr.Zero);
+                    Pump(2800, none);
+                    d.Hide();
+                    templates.Show();
+                    Pump(2800, none);
+                    Check(none.Missed == 0, "a list that a search would take for a picture is left alone, and so is New Document", none.ToString());
+                    string report = Report(), list = Line(report, "#32770 " + scaled(420) + "x" + scaled(369)), made = Line(report, "with a title bar, ");
+                    Check(list.Contains(" look") && !list.Contains("never") && report.Contains("no preview of this size is known"),
+                          "the report names the size and the class of a dialog that is not known, and why nothing in it is dimmed", list);
+                    Check(!report.Contains("#32770 " + scaled(1064) + "x" + scaled(651)) && made.Contains("#32770"), "and New Document has never been looked at", made);
+                }
+
+                if (ai) { SwitchedOffPreview(app); Growing(app); }
+                else TurningPages(app);
+            }
+        }
+        StopNv();
+    }
+
+    /// <summary>"Show Preview" is off: an outline with nothing in it.</summary>
+    static void SwitchedOffPreview(SyntheticApp app)
+    {
+        MadeUpDialog layout = MadeUpDialog.PhotoshopImport();
+        for (int i = 0; i < 2; i++)
+            using (var d = new StandInDialog(app.Frame, layout, 83, null, 180, 110))
+            {
+                d.Show();
+                if (i == 0)
+                {
+                    double last = LastSeenOn(d, 4000);
+                    Check(last <= 2500, "with the preview switched off in the dialog, its place is not dimmed for long", "until " + Ms(last));
+                    continue;
+                }
+                var never = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+                Pump(2800, never);
+                Check(never.Missed == 0, "and not at all the next time", never.ToString());
+                d.Shows(Picture.Manga(1200, 900));
+                double on = Until(() => On(d) != IntPtr.Zero, 4000);
+                Check(on >= 0, "switched on, it is covered", on < 0 ? AllRects() : "after " + Ms(on));
+            }
+    }
+
+    static void Growing(SyntheticApp app)
+    {
+        using (var d = new StandInDialog(app.Frame, MadeUpDialog.MapArt(), 83, Picture.Manga(1800, 1400), 180, 110))
+        {
+            d.Show();
+            Until(() => On(d) != IntPtr.Zero, 3000);
+            Pump(400);
+            Native.RECT c = Native.ClientRectOnScreen(d.Handle);
+            var times = new Times();
+            for (int i = 1; i <= 10; i++)
+            {
+                d.SetClient(c.W + 12 * i, c.H + 9 * i);
+                times.Add(Until(() => On(d) != IntPtr.Zero, 1000));
+                Pump(100);
+            }
+            var on = new Watcher(() => On(d) != IntPtr.Zero);
+            Pump(1500, on);
+            Check(times.AtOnce && on.Missed == 0, "the preview in Map Art stays covered while the dialog is resized, and grows with it", "10 steps, " + times);
+        }
+    }
+
+    /// <summary>Print Booklet: its first page has text fields where the second one has the preview. When
+    /// it closes, they are gone before it is.</summary>
+    static void TurningPages(SyntheticApp app)
+    {
+        MadeUpDialog first = MadeUpDialog.Booklet(false);
+        int dark = 0, looks = 0;
+        for (int i = 0; i < 4; i++)
+            using (var d = new StandInDialog(app.Frame, first, 83, null, 180, 110))
+            {
+                d.Show();
+                var none = new Watcher(() => OwnedBy(d.Handle) == IntPtr.Zero);
+                Pump(300);
+                Pump(i == 0 ? 2500 : 300, none);
+                for (int j = 0; j < first.Controls.Count; j++) d.ShowControl("Edit", false, j);
+                Pump(400, none);
+                d.Hide();
+                dark += none.Missed; looks += none.Looks;
+            }
+        Check(dark == 0, "a page of a dialog with text fields in the place of the preview is not dimmed, nor when they go before the dialog does", dark + " of " + looks);
+        using (var d = new StandInDialog(app.Frame, first, 83, null, 180, 110))
+        {
+            d.Show();
+            Pump(500);
+            for (int j = 0; j < first.Controls.Count; j++) d.ShowControl("Edit", false, j);
+            d.Shows(Picture.Manga(1200, 900));
+            double t = Until(() => On(d) != IntPtr.Zero, 4000);
+            Check(t >= 0 && t <= 2500, "on the page with the preview, it is covered", t < 0 ? "want " + d.Preview + ", have " + AllRects() : "after " + Ms(t));
+
+            // Its size is all that it was known by.
+            Native.RECT c = Native.ClientRectOnScreen(d.Handle);
+            d.SetClient(c.W + 90, c.H + 40);
+            t = Until(() => OwnedBy(d.Handle) == IntPtr.Zero, 3000);
+            Check(t >= 0 && t <= 100, "and with another size, it is let go until it has been found", t < 0 ? AllRects() : Ms(t));
+        }
+    }
+
+    /// <summary>Acrobat, where everything is a window: its dialogs are not looked at, and the
+    /// switch for the small pages is in the tray.</summary>
+    static void InAcrobat()
+    {
+        StopNv();
+        File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\n");
+        using (var app = new StandInAcrobat(new Rectangle(60, 60, 1240, 760)))
+        {
+            _nv = Start("--on --products=none --adapter=harness:Harness:Audit:" + StandInAcrobat.FrameClass + ":acrobat --previews=on --strength=" + _strength);
+            _nvPid = (uint)_nv.Id;
+            Until(() => Covers(app.Page), 15000);
+            using (var d = new StandInDialog(app.Frame, MadeUpDialog.OfAcrobat()[0], 240, null, 180, 90))
+            {
+                d.Show();
+                double t = Until(() => Covers(d.ControlAt(0)), 3000);
+                Pump(3000);
+                string report = Report(), line = Line(report, "; never looked at");
+                Check(t >= 0 && line.Contains("#32770") && report.Contains("its previews are windows, so there is nothing to look for") && Line(report, "previews in dialogs  ").Contains(" 0 looks"),
+                      "a preview of Acrobat is dimmed by its place, and the dialog is not looked at", line);
+            }
+            Until(() => Overlays().Count == 1, 3000);
+            foreach (bool on in new[] { true, false })
+            {
+                Choose(TrayMenu(), 8, VK_RIGHT, VK_DOWN, VK_DOWN, VK_RETURN);
+                double t = Until(() => Covers(app.Small) == on && Overlays().Count == (on ? 2 : 1), 3000);
+                Check(t >= 0 && Covers(app.Page) && Saved("thumbnails=" + (on ? 1 : 0)), "page thumbnails, " + (on ? "ticked in the tray, are dimmed" : "no longer ticked, are not") + ", and that is saved", t < 0 ? AllRects() : Ms(t));
+                if (on) Check(Report().Contains(" 1 on document views, 0 on the Navigator, 1 on page thumbnails, and 0 on previews in dialogs"), "the report counts them apart", null);
+            }
+        }
+        StopNv();
+        Pump(300);
+    }
+
+    /// <summary>When something was last seen on this dialog, from now on: in ms, or -1 for
+    /// never.</summary>
+    static double LastSeenOn(StandInDialog d, int ms)
+    {
+        double last = -1;
+        var time = Stopwatch.StartNew();
+        while (time.Elapsed.TotalMilliseconds < ms)
+        {
+            if (OwnedBy(d.Handle) != IntPtr.Zero) last = time.Elapsed.TotalMilliseconds;
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(1);
+        }
+        return last;
     }
 
     static void SwitchedOff()

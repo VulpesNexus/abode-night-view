@@ -848,18 +848,18 @@ internal sealed class StandInDialog : IDisposable
         Handle = HarnessNative.CreateWindowExW(standard ? 0x10101u : hasView ? 0x101u : 0u, layout.Class, title,
             standard ? layout.Resizable ? 0x86CC0084 : 0x86C80084 : hasView ? layout.Resizable ? 0x84CC0031 : 0x84C80031 : layout.Resizable ? 0x04C40000u : 0x04C80000u,
             x, y, 300, 200, owner, IntPtr.Zero, inst, IntPtr.Zero);
-        View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, standard ? PaneClass : ViewClass, "",
+        View = !hasView ? Handle : HarnessNative.CreateWindowExW(0, standard ? layout.Pane : ViewClass, "",
             HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPSIBLINGS,
             0, 0, 10, 10, Handle, IntPtr.Zero, inst, IntPtr.Zero);
-        foreach (var c in layout.Controls) Add(c.Class);
+        foreach (var c in layout.Controls) Add(c.Class, c.Class == "Static" ? c.Style : 0);
         SyntheticApp.Dialogs[Handle] = this;
         SyntheticApp.Dialogs[View] = this;
         SetClient((int)Math.Round(layout.W * _k), (int)Math.Round(layout.H * _k));
     }
 
-    private void Add(string cls)
+    private void Add(string cls, uint style = 0)
     {
-        IntPtr h = HarnessNative.CreateWindowExW(0, cls, Secret, HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE |
+        IntPtr h = HarnessNative.CreateWindowExW(0, cls, Secret, HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | style |
             (cls == "ComboBox" ? 0x3u : cls == "ScrollBar" ? 0x1u : 0u), 0, 0, 1, 1, View, IntPtr.Zero,
             HarnessNative.GetModuleHandleW(null), IntPtr.Zero);
         _was[h] = Native.SetWindowLongPtr(h, HarnessNative.GWLP_WNDPROC,
@@ -880,6 +880,9 @@ internal sealed class StandInDialog : IDisposable
         }
         return HarnessNative.CallWindowProcW(_was[h], h, msg, wp, lp);
     }
+
+    /// <summary>Where one of the controls is on the screen.</summary>
+    public Native.RECT ControlAt(int i) { return Native.RectOf(_controls[i]); }
 
     /// <summary>The preview on the screen, whatever the dialog's size and place are
     /// now. It keeps its distances to the edges, as the one in Image Size does.</summary>

@@ -25,6 +25,7 @@
 //      that it has painted it, however long that takes (PreviewWatch.IsToBePainted).
 //      Then only its edges and its controls are copied at first, and the rest once they
 //      show that the dialog is there (PreviewFinder.PlacesOfProof), or after two seconds.
+//      Where the place of the preview is known, that place is all the rest.
 //      An application that says so too early can still make the program copy what the
 //      screen shows in that place. That is in memory only, is overwritten after the
 //      search like all of it, and is never kept and never sent;
@@ -94,8 +95,8 @@ internal static class DialogPicture
         foreach (IntPtr h in Native.Descendants(dialog))
         {
             if (!Native.IsWindowVisible(h)) continue;
-            var c = new DialogControl { Window = h, Class = Native.ClassOf(h), Rect = Native.RectOf(h) };
-            uint type = (uint)Native.GetWindowLongPtrW(h, Native.GWL_STYLE).ToInt64() & 0x1F;
+            DialogControl c = DialogControl.Of(h, client);
+            uint type = c.Style & 0x1F;
             switch (c.Class.ToLowerInvariant())
             {
                 case "button":
@@ -116,7 +117,6 @@ internal static class DialogPicture
                     c.LeftOut = true;
                     break;
             }
-            c.Rect.Left -= client.Left; c.Rect.Right -= client.Left; c.Rect.Top -= client.Top; c.Rect.Bottom -= client.Top;
             list.Add(c);
         }
         return list;

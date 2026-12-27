@@ -90,6 +90,15 @@ internal sealed class PreviewWatch : IDisposable
         public int Dpi;
         public string Alone;            // what it is, if it is left alone on purpose
 
+        /// <summary>It is told by its size, and where the preview is in it then. Nothing else in it is
+        /// looked at.</summary>
+        public bool Known;
+        public Native.RECT Place;
+
+        /// <summary>A dialog of the same kind with another size. Only what has the size of a preview
+        /// that is known is one in it.</summary>
+        public bool Sized;
+
         /// <summary>The windows in it that are dimmed by their place, without a look, and since when
         /// they do not look like that any more.</summary>
         public List<DialogControl> Views = new List<DialogControl>();
@@ -180,6 +189,9 @@ internal sealed class PreviewWatch : IDisposable
         d.Track.Adapter = found.Adapter; d.Track.Frame = found.Hwnd; d.Track.Pid = found.Pid;
         d.Track.Label = found.Label + " (dialog)";
         d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
+        Native.RECT client = Native.ClientRectOnScreen(found.Hwnd);
+        d.Known = !found.Adapter.PlaceIn(d.Class, client.W, client.H).IsEmpty;
+        d.Sized = d.Known || found.Adapter.HasKnownPreviews(d.Class, style);
         _open[found.Hwnd] = d;
         _dialogs++;
         if (!_timer.Enabled) TickIn(TickMs);
@@ -332,6 +344,8 @@ internal sealed class PreviewWatch : IDisposable
         parts.Sort(StringComparer.Ordinal);
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
+        bool had = !d.Place.IsEmpty;
+        if (d.Known) d.Place = PlaceNow(d, client);
         // What comes back from beyond the edge of a display may never have been painted there.
         if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
@@ -342,11 +356,18 @@ internal sealed class PreviewWatch : IDisposable
         // picture ends. They are sat out, with another look at the next tick. A window that is
         // hidden or gone is uncovered all the same: AddTo asks for that.
         List<DialogControl> views = d.Alone != null ? new List<DialogControl>() : PreviewFinder.ViewsByPlace(controls, dpi);
+        if (d.Alone == null) views.AddRange(controls.FindAll(c => d.Track.Adapter.IsPreview(c, dpi)));
         bool asBefore = d.Alone != null || views.Count > 0 || d.Views.Count == 0;
         if (TrackingRules.Counts(asBefore, ref d.DoubtSince, now) && !asBefore) d.Touched = true;
         else d.Views = views;
         if (d.Covers.Resize(client.W, client.H, now)) d.Quiet = 0;
-        bool other = d.Covers.Layout(shape, controls, Remembered(shape), now);
+        // A preview whose place is known is covered as soon as the dialog opens, unless it was not there
+        // the last time. Later on, only after a look: when such a dialog closes, its text fields go
+        // first, up to 0.7 seconds before it, and it looks like the page with the preview then.
+        List<Native.RECT> places = d.Known && d.Covers.Shape != null ? null : Remembered(shape);
+        if (places == null && d.Covers.Shape == null && !d.Place.IsEmpty && !PreviewFinder.IsOn(d.Place, controls)) places = new List<Native.RECT> { d.Place };
+        bool other = d.Covers.Layout(shape, controls, places, now);
+        if (had && d.Place.IsEmpty) d.Covers.Covers.Clear();
         if (d.Note == null) d.Note = NoteFor(shape);
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
         d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi;
@@ -354,6 +375,19 @@ internal sealed class PreviewWatch : IDisposable
         d.Note.Views = d.Views;
         d.Note.Controls = controls.Count - d.Note.LeftOut.Count;
         return other;
+    }
+
+    /// <summary>Where the preview is in a dialog that is told by its size. One that can be resized
+    /// has another size later on, and its preview grows with it. When any other one does, it is
+    /// searched like one that has never been known.</summary>
+    private static Native.RECT PlaceNow(OpenDialog d, Native.RECT client)
+    {
+        Native.RECT place = d.Track.Adapter.PlaceIn(d.Class, client.W, client.H);
+        uint style = (uint)Native.GetWindowLongPtrW(d.Track.Frame, Native.GWL_STYLE).ToInt64();
+        if (!place.IsEmpty || d.Place.IsEmpty || (style & Native.WS_THICKFRAME) == 0) return place;
+        place = d.Place;
+        place.Right += client.W - d.Client.W; place.Bottom += client.H - d.Client.H;
+        return place;
     }
 
     /// <summary>Remember a place that is not to be read. One inside another is not kept, and of
@@ -377,6 +411,7 @@ internal sealed class PreviewWatch : IDisposable
     private static string WhyNot(OpenDialog d)
     {
         if (d.Alone != null) return d.Alone + ", which is left alone on purpose";
+        if (d.Track.Adapter.HasPreviewWindows) return "its previews are windows, so there is nothing to look for";
         if (d.Track.Adapter.HasOnlyViews(d.Class) && !PreviewFinder.HasView(d.Controls, d.Dpi))
             return "no view with two scroll bars in it, and nothing else is looked for";
         long all = (long)d.Client.W * d.Client.H, read = 0;
@@ -438,9 +473,14 @@ internal sealed class PreviewWatch : IDisposable
         controls.AddRange(leftOut.ConvertAll(r => new DialogControl { Class = "", Rect = r, LeftOut = true }));
         List<Native.RECT> onDisplay = OnDisplay(d.Client);
         d.PartlyAway = onDisplay != null;
-        // Of one that may not have drawn itself yet, only what shows that is copied at first.
-        var steps = new List<List<Native.RECT>> { null };
-        if (isNew && !d.Proven) steps.Insert(0, PreviewFinder.PlacesOfProof(controls, w, height, dpi));
+        // Of one that may not have drawn itself yet, only what shows that is copied at first. And
+        // where the place of the preview is known, nothing but that place besides.
+        var known = new KnownPreview { Place = d.Place, IsSize = d.Sized ? product.IsOfAKnownPreview : (Predicate<Native.RECT>)null };
+        List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi);
+        Native.RECT near = d.Place;
+        near.Left -= PreviewFinder.Around; near.Top -= PreviewFinder.Around; near.Right += PreviewFinder.Around; near.Bottom += PreviewFinder.Around;
+        var steps = new List<List<Native.RECT>> { d.Place.IsEmpty ? null : new List<Native.RECT>(proof) { near } };
+        if (isNew && !d.Proven) steps.Insert(0, proof);
         ThreadPool.QueueUserWorkItem(delegate
         {
             var took = System.Diagnostics.Stopwatch.StartNew();
@@ -453,7 +493,7 @@ internal sealed class PreviewWatch : IDisposable
                     first = took.ElapsedMilliseconds;
                     string failure = DialogPicture.Read(h, pid, product, w, height, leftOut, only, px);
                     found = failure != null ? new PreviewReading { Failure = failure }
-                                            : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only != null);
+                                            : PreviewFinder.Find(px, w, height, controls, dpi, isNew, onDisplay, odd, only == proof, known);
                     if (found.Failure != null) break;
                 }
             }
@@ -540,7 +580,7 @@ internal sealed class PreviewWatch : IDisposable
             string before = Signature(d.Covers);
             d.Covers.Take(found, now);
             changed = Signature(d.Covers) != before;
-            if (d.Covers.Settled && whole) Remember(shape, d.Covers);
+            if (d.Covers.Settled && whole) Remember(shape, d.Covers, d.Known);
             if (found.Failure == null) d.Proven = true;
             if (found.Failure == null && whole) d.Odd = found.OddEdges;
 
@@ -569,13 +609,15 @@ internal sealed class PreviewWatch : IDisposable
         return null;
     }
 
-    private void Remember(string shape, DialogCovers covers)
+    /// <param name="known">There is a preview in it as a rule, so that there was none is worth to
+    /// be remembered as well.</param>
+    private void Remember(string shape, DialogCovers covers, bool known)
     {
         var rects = new List<Native.RECT>();
         foreach (var c in covers.Covers) if (c.Found && !c.Moved && !c.MissingSince.HasValue) rects.Add(c.Rect);
         if (rects.Count == 0 && covers.Covers.Count > 0) return;       // not known yet
         _remembered.RemoveAll(kv => kv.Key == shape);
-        if (rects.Count == 0) return;
+        if (rects.Count == 0 && !known) return;
         _remembered.Add(new KeyValuePair<string, List<Native.RECT>>(shape, rects));
         if (_remembered.Count > MostRemembered) _remembered.RemoveAt(0);
     }
@@ -613,7 +655,7 @@ internal sealed class PreviewWatch : IDisposable
                 "; {0}, the longest {1} ms, the last at {2:HH:mm:ss}", Wording.Count(n.Looks, "look", "looks"), n.Longest, n.Last)));
             foreach (var c in n.LeftOut)
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "        {0,-18} left out: not known to be painted, a {1}{2}", c.Rect, c.Class,
-                    n.Views.Exists(v => v.Window == c.Window) ? "; DIMMED by its place, between two scroll bars" : ""));
+                    n.Views.Exists(v => v.Window == c.Window) ? "; DIMMED by its place" : ""));
             if (n.Found.BackgroundShare > 0) sb.AppendLine(string.Format(
                 CultureInfo.InvariantCulture, "        background {0},{1},{2}, {3} % of the places looked at; {4} seen",
                 n.Found.Background >> 16, n.Found.Background >> 8 & 255, n.Found.Background & 255, n.Found.BackgroundShare,

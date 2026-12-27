@@ -145,6 +145,20 @@ internal enum TargetStatus
     Unsupported,
 }
 
+/// <summary>A dialog that is told by the size of its client area, and where the preview is in
+/// it. Both at 100 %, and with the interface in English.</summary>
+internal struct KnownDialog
+{
+    public readonly int W, H;
+    public readonly Native.RECT Preview;
+
+    public KnownDialog(int w, int h, int left, int top, int width, int height)
+    {
+        W = w; H = h;
+        Preview = new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+    }
+}
+
 // ---------------------------------------------------------------------------
 //  One adapter per Adobe product family
 // ---------------------------------------------------------------------------
@@ -253,10 +267,76 @@ internal abstract class AdobeTarget
     /// client area and one of the windows directly in it.</summary>
     /// <param name="room">The work area of the display it is on.</param>
     /// <param name="at">Where that window is, relative to the client area.</param>
-    public virtual bool IsDialogBy(string cls, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at) { return false; }
+    public virtual bool IsDialogBy(string cls, uint style, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at) { return false; }
 
     /// <summary>Whether it is one then, by one of all the windows in it. It takes both.</summary>
-    public virtual bool IsToldBy(string cls, int w, int h, string inside, Native.RECT at) { return false; }
+    public virtual bool IsToldBy(string cls, int w, int h, int dpi, DialogControl inside) { return false; }
+
+    /// <summary>Whether a window of a common class is a dialog of this product, by all the windows
+    /// in it.</summary>
+    /// <param name="directly">Whether one of them is right in it, and not in another one.</param>
+    public virtual bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)
+    {
+        return inside.Exists(c => directly(c) && IsDialogBy(cls, style, w, h, dpi, room, c.Class, c.Rect)) &&
+               inside.Exists(c => IsToldBy(cls, w, h, dpi, c));
+    }
+
+    /// <summary>
+    /// The dialogs of a common class that are told by their size alone. In InDesign, InCopy, and
+    /// Illustrator, the application draws all of a dialog but its text fields, so there is nothing
+    /// else to tell one by.
+    ///
+    /// The size of a dialog can be another one in another language, because the application makes
+    /// room for its texts. That of a preview is written down in its files, one for all languages.
+    /// So in all other dialogs of that kind, whatever has the size of one of these previews is a
+    /// preview, and nothing else is.
+    /// </summary>
+    public virtual KnownDialog[] KnownDialogs { get { return new KnownDialog[0]; } }
+
+    /// <summary>Whether this dialog is one of that kind.</summary>
+    public bool HasKnownPreviews(string dialogClass, uint style)
+    { return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & Native.WS_THICKFRAME) == 0; }
+
+    /// <summary>Has a rectangle the size of one of the known previews, at any scaling?</summary>
+    public bool IsOfAKnownPreview(Native.RECT r)
+    {
+        foreach (KnownDialog d in KnownDialogs)
+            for (int q = 4; q <= 16; q++)
+            {
+                double k = q / 4.0;
+                if (Math.Abs(d.Preview.W * k - r.W) <= k && Math.Abs(d.Preview.H * k - r.H) <= k) return true;
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// Where the preview is in a dialog of this size, or nowhere: an empty rectangle for all that
+    /// are not known. The interface can be scaled in steps of a quarter, apart from the display.
+    ///
+    /// The width may differ by four pixels: Print in Illustrator had 682 once, and 680 twice. Of
+    /// the 80 sizes of Illustrator's dialogs and the 60 of InDesign's, which were opened one after
+    /// the other, none comes as close as that to another one that is known.
+    /// </summary>
+    public Native.RECT PlaceIn(string dialogClass, int w, int h)
+    {
+        if (IsCommon(dialogClass))
+            foreach (KnownDialog d in KnownDialogs)
+                for (int q = 4; q <= 16; q++)
+                {
+                    double k = q / 4.0;
+                    if (Math.Abs(d.W * k - w) > 4 * k || Math.Abs(d.H * k - h) >= 1) continue;
+                    return new Native.RECT { Left = (int)Math.Round(d.Preview.Left * k), Top = (int)Math.Round(d.Preview.Top * k),
+                                             Right = (int)Math.Round(d.Preview.Right * k), Bottom = (int)Math.Round(d.Preview.Bottom * k) };
+                }
+        return new Native.RECT();
+    }
+
+    /// <summary>Whether a preview is a window of its own in the dialogs of this product. Then it is
+    /// dimmed by its place, and none of its dialogs is ever looked at.</summary>
+    public virtual bool HasPreviewWindows { get { return false; } }
+
+    /// <summary>Whether a window in a dialog is such a preview.</summary>
+    public virtual bool IsPreview(DialogControl window, int dpi) { return false; }
 
     /// <summary>What a dialog with a window of this class in it is, if it is left alone on
     /// purpose: neither dimmed nor looked at. Otherwise null.</summary>
@@ -342,9 +422,12 @@ internal abstract class AdobeTarget
 internal class OwlTarget : AdobeTarget
 {
     private readonly string _id, _family, _proc, _frameClass;
+    private readonly KnownDialog[] _known;
 
-    public OwlTarget(string id, string family, string proc, string frameClass)
-    { _id = id; _family = family; _proc = proc; _frameClass = frameClass; }
+    protected const string Standard = "#32770", Drover = "DroverLord - Window Class";
+
+    public OwlTarget(string id, string family, string proc, string frameClass, params KnownDialog[] known)
+    { _id = id; _family = family; _proc = proc; _frameClass = frameClass; _known = known; }
 
     public override string Id { get { return _id; } }
     public override string Family { get { return _family; } }
@@ -365,6 +448,33 @@ internal class OwlTarget : AdobeTarget
                    "' > ... > OWL.TabGroup > OWL.Document > inner view container";
         }
     }
+
+    /// <summary>
+    /// Every dialog of InDesign, InCopy, and Illustrator is a standard one with a title bar, filled
+    /// by one window of the class DroverLord. Its buttons, lists, and previews are drawn into that
+    /// one, and only a text field is a window of its own. So is a dialog of Photoshop that comes
+    /// from there. The file dialogs of Windows have no such window.
+    ///
+    /// Of those that can be resized, only the ones that are known by their size are taken. New
+    /// Document can be, and it shows somebody's files.
+    /// </summary>
+    public override string[] DialogClasses { get { return _known.Length > 0 ? new[] { Standard } : new string[0]; } }
+    public override KnownDialog[] KnownDialogs { get { return _known; } }
+
+    public override bool IsDialog(string cls, uint style) { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
+    public override bool IsCommon(string cls) { return cls == Standard; }
+
+    public override bool IsDialogBy(string cls, uint style, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
+    {
+        return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h &&
+               (HasKnownPreviews(cls, style) || !PlaceIn(cls, w, h).IsEmpty);
+    }
+
+    public override bool IsToldBy(string cls, int w, int h, int dpi, DialogControl inside) { return inside.Class == Drover; }
+
+    /// <summary>In the document view, the graphics card draws into a window of that class. In the
+    /// dialogs, all of them have been found to be painted.</summary>
+    public override string PaintedClass(string dialogClass) { return dialogClass == Standard ? Drover : null; }
 
     /// <summary>
     /// Every visible OWL.Document whose PARENT is an OWL.TabGroup. The parent check
@@ -501,6 +611,30 @@ internal sealed class AcrobatTarget : AdobeTarget
                Array.IndexOf(SmallPages, Native.TitleOf(window)) >= 0;
     }
 
+    /// <summary>Its dialogs are standard ones, too, but every element in them is a window, a
+    /// preview as well. So nothing in them is looked at. One GroupBox fills each.</summary>
+    public override bool HasPreviewWindows { get { return true; } }
+    public override string[] DialogClasses { get { return new[] { "#32770" }; } }
+    public override bool IsDialog(string cls, uint style) { return (style & Native.WS_CAPTION) == Native.WS_CAPTION; }
+    public override bool IsCommon(string cls) { return true; }
+
+    public override bool IsDialogBy(string cls, uint style, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
+    { return inside == "GroupBox" && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h; }
+
+    public override bool IsToldBy(string cls, int w, int h, int dpi, DialogControl inside) { return IsPreview(inside, dpi); }
+
+    /// <summary>
+    /// A static that is a place to draw in, and says so by having no style of its own: a label
+    /// has several. At 100 %, the one in Print is 248 by 306 pixels, in Set Page Boxes 300 by 300,
+    /// in Background, Watermark, and Flattener Preview larger, and the two in Header and Footer
+    /// are 821 by 105, and 650 at least. By Acrobat's own layouts, the largest that shows
+    /// something else has 185 by 115, with the sample of a barcode.
+    /// </summary>
+    public override bool IsPreview(DialogControl window, int dpi)
+    {
+        int w = window.Rect.W * 96 / dpi, h = window.Rect.H * 96 / dpi;
+        return window.Class == "Static" && (window.Style & 0xFFFF) == 0 && (w >= 200 && h >= 200 || w >= 600 && h >= 100);
+    }
 
     /// <summary>
     /// Same reasoning as the OWL adapter: an AVL_AVView anywhere in the frame
@@ -571,15 +705,27 @@ internal sealed class DetectedDialog
 // ---------------------------------------------------------------------------
 internal static class TargetRegistry
 {
+    /// <summary>The dialogs of InDesign with a preview, the same in 2026 and 2027, and in a dark
+    /// and a light interface. InCopy has some of them.</summary>
+    private static readonly KnownDialog[] InDesignDialogs =
+    {
+        new KnownDialog(568, 579, 15, 311, 140, 170),     // Print
+        new KnownDialog(753, 562, 180, 52, 558, 330),     // Print Booklet, on its page "Preview"
+        new KnownDialog(622, 361, 25, 52, 165, 145),      // Place PDF
+        new KnownDialog(652, 369, 28, 46, 155, 140),      // Place InDesign Document
+        new KnownDialog(621, 455, 15, 40, 130, 130),      // Image Import Options
+        new KnownDialog(721, 466, 385, 41, 320, 345),     // Insert MathML
+    };
+
     /// <summary>
     /// Order matters only for presentation. Photoshop's default-off is a semantic
     /// decision documented on the class; see AdobeTarget.DefaultEnabled.
     /// </summary>
     public static readonly AdobeTarget[] All = new AdobeTarget[]
     {
-        new OwlTarget("indesign",    "Adobe InDesign",    "InDesign",    "indesign"),
-        new OwlTarget("illustrator", "Adobe Illustrator", "Illustrator", "illustrator"),
-        new OwlTarget("incopy",      "Adobe InCopy",      "InCopy",      "incopy"),
+        new OwlTarget("indesign",    "Adobe InDesign",    "InDesign",    "indesign", InDesignDialogs),
+        new IllustratorTarget(),
+        new OwlTarget("incopy",      "Adobe InCopy",      "InCopy",      "incopy", InDesignDialogs),
         new PhotoshopTarget(),
         new AcrobatTarget(),
     };
@@ -802,16 +948,8 @@ internal static class TargetRegistry
             int dpi = (int)Native.DpiOf(h);
             var display = Native.MONITORINFOEX.Create();
             Native.GetMonitorInfoW(Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST), ref display);
-            Func<IntPtr, Native.RECT> at = c =>
-            {
-                Native.RECT r = Native.RectOf(c);
-                r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
-                return r;
-            };
-            List<IntPtr> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible);
-            if (!inside.Exists(c => Native.GetParent(c) == h &&
-                                    t.IsDialogBy(cls, client.W, client.H, dpi, display.rcWork, Native.ClassOf(c), at(c))) ||
-                !inside.Exists(c => t.IsToldBy(cls, client.W, client.H, Native.ClassOf(c), at(c)))) return null;
+            List<DialogControl> inside = Native.Descendants(h).FindAll(Native.IsWindowVisible).ConvertAll(c => DialogControl.Of(c, client));
+            if (!t.IsDialogOf(cls, style, client.W, client.H, dpi, display.rcWork, inside, c => Native.GetParent(c.Window) == h)) return null;
         }
         // Last: every program has standard dialogs, and which one it is, is nobody's business.
         if (!t.OwnsProcess(NameOf(pid))) return null;
@@ -1147,6 +1285,43 @@ internal static class TargetRegistry
 }
 
 // ---------------------------------------------------------------------------
+//  Illustrator, some of whose dialogs come from Photoshop
+// ---------------------------------------------------------------------------
+internal class IllustratorTarget : OwlTarget
+{
+    private static readonly PhotoshopTarget Photoshop = new PhotoshopTarget();
+
+    public IllustratorTarget() : this("illustrator", "Adobe Illustrator", "Illustrator", "illustrator") { }
+
+    /// <summary>The same rules for a window that only looks like Illustrator. See
+    /// GenericTarget.Parse.</summary>
+    public IllustratorTarget(string id, string family, string proc, string frameClass)
+        : base(id, family, proc, frameClass,
+               new KnownDialog(334, 310, 15, 22, 304, 210),      // Free Distort
+               new KnownDialog(551, 400, 11, 91, 530, 213),      // Map Art, of 3D (Classic)
+               new KnownDialog(682, 648, 15, 253, 204, 252),     // Print
+               new KnownDialog(329, 508, 88, 21, 152, 152),      // PDF Import Options
+               new KnownDialog(369, 530, 26, 72, 98, 123),       // Photoshop Import Options
+               new KnownDialog(343, 371, 225, 193, 103, 100),    // Graph Design
+               new KnownDialog(536, 372, 209, 93, 200, 72),      // Calligraphic Brush Options
+               new KnownDialog(607, 613, 15, 256, 289, 279),     // Art Brush Options
+               new KnownDialog(396, 524, 41, 116, 320, 70),      // Bristle Brush Options
+               new KnownDialog(622, 486, 420, 264, 130, 130))    // Scatter Brush Options
+    { }
+
+    /// <summary>The Effect Gallery and the other effects of Photoshop are its own dialogs, down to
+    /// their classes, and so is Save for Web.</summary>
+    public override string[] DialogClasses
+    { get { return new[] { Standard, "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" }; } }
+
+    public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)
+    { return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }
+
+    public override int OddEdges(string dialogClass) { return Photoshop.OddEdges(dialogClass); }
+    public override bool HasOnlyViews(string dialogClass) { return Photoshop.HasOnlyViews(dialogClass); }
+}
+
+// ---------------------------------------------------------------------------
 //  Photoshop, which is the same machinery and a different product question
 // ---------------------------------------------------------------------------
 internal sealed class PhotoshopTarget : OwlTarget
@@ -1203,8 +1378,6 @@ internal sealed class PhotoshopTarget : OwlTarget
     public override string[] DialogClasses
     { get { return new[] { "PSFloatC", "StandardMultiplugin_WindowClass", "PSFilter_WindowClass", Standard }; } }
 
-    private const string Standard = "#32770", Drover = "DroverLord - Window Class";
-
     public override bool IsDialog(string cls, uint style)
     { return (style & Native.WS_CAPTION) == Native.WS_CAPTION && (cls != Standard || (style & Native.WS_THICKFRAME) != 0); }
 
@@ -1225,7 +1398,7 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// large. They show the names and the pictures of files and must never be looked at. They
     /// have no window of that class.
     /// </summary>
-    public override bool IsDialogBy(string cls, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
+    public override bool IsDialogBy(string cls, uint style, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
     {
         return cls == Standard && inside == Drover &&
                w >= Math.Min(800 * dpi / 96, room.W * 4 / 5) && h >= Math.Min(600 * dpi / 96, room.H * 4 / 5) &&
@@ -1247,17 +1420,14 @@ internal sealed class PhotoshopTarget : OwlTarget
     /// 515 on. The size ends 100 below the top, less than a quarter from a height of 400 on: a
     /// small screen with a strong scaling has no more than some 450 for a dialog.
     /// </summary>
-    public override bool IsToldBy(string cls, int w, int h, string inside, Native.RECT at)
+    public override bool IsToldBy(string cls, int w, int h, int dpi, DialogControl inside)
     {
-        return cls == Standard && inside == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h &&
+        Native.RECT at = inside.Rect;
+        return cls == Standard && inside.Class == "Edit" && !at.IsEmpty && at.Left >= 0 && at.Top >= 0 && at.Bottom <= h &&
                5 * at.Right <= w && (4 * at.Bottom <= h || 4 * at.Top >= 3 * h);
     }
 
-    /// <summary>In InDesign and Illustrator, the graphics card draws the document into a window
-    /// of the class DroverLord. In the standard dialogs of Photoshop, all of them have been
-    /// found to be painted.</summary>
-    public override string PaintedClass(string dialogClass)
-    { return dialogClass == "PSFloatC" ? "PSViewC" : dialogClass == Standard ? Drover : null; }
+    public override string PaintedClass(string dialogClass) { return dialogClass == "PSFloatC" ? "PSViewC" : base.PaintedClass(dialogClass); }
 
     /// <summary>Of all dialogs that were recorded, only Export As has something at an edge: a scroll
     /// bar at the right one.</summary>
@@ -1301,11 +1471,11 @@ internal sealed class GenericTarget : AdobeTarget
     { _id = id; _family = family; _proc = proc; _frameClass = frameClass; }
 
     /// <summary>
-    /// Parse an --adapter= value: id:Family:process:frameclass[:owl|:photoshop].
+    /// Parse an --adapter= value: id:Family:process:frameclass[:owl|:photoshop|:illustrator|:indesign|:acrobat].
     /// With the optional trailing "owl" the result is a real OwlTarget, so the
     /// harness exercises the SAME viewport validation the Adobe products use
-    /// rather than a stand-in that always says yes. With "photoshop" it is a real
-    /// PhotoshopTarget, which knows its dialogs as well. Returns null if malformed.
+    /// rather than a stand-in that always says yes. With "photoshop", "illustrator", "indesign",
+    /// or "acrobat" it is a real one, which knows its dialogs as well. Returns null if malformed.
     /// </summary>
     public static AdobeTarget Parse(string spec)
     {
@@ -1317,6 +1487,10 @@ internal sealed class GenericTarget : AdobeTarget
             return new OwlTarget(p[0], p[1], p[2], p[3]);
         if (p.Length >= 5 && p[4].Equals("photoshop", StringComparison.OrdinalIgnoreCase))
             return new PhotoshopTarget(p[0], p[1], p[2], p[3]);
+        if (p.Length >= 5 && p[4].Equals("illustrator", StringComparison.OrdinalIgnoreCase))
+            return new IllustratorTarget(p[0], p[1], p[2], p[3]);
+        if (p.Length >= 5 && p[4].Equals("indesign", StringComparison.OrdinalIgnoreCase))
+            return new OwlTarget(p[0], p[1], p[2], p[3], TargetRegistry.ById("indesign").KnownDialogs);
         if (p.Length >= 5 && p[4].Equals("acrobat", StringComparison.OrdinalIgnoreCase))
             return new AcrobatTarget(p[0], p[1], p[2], p[3]);
         return new GenericTarget(p[0], p[1], p[2], p[3]);

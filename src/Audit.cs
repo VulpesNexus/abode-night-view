@@ -34,7 +34,8 @@
 //                 on it must not stay above the application's own windows.
 //    Floating     a document in a window of its own is covered like one in the
 //                 application's window, and neither overlay lies on the other
-//    Acrobat      small pages are covered by the names of their windows
+//    Acrobat      small pages and the previews in dialogs are covered by the names and
+//                 the styles of their windows
 //    Navigator    the page in that panel is covered by its place, docked or as a
 //                 flyout, and only while the panel is in front.
 //    previews     the preview in a dialog is covered, stays so, and is uncovered
@@ -1474,17 +1475,17 @@ internal static partial class Audit
     }
 
     /// <summary>
-    /// Acrobat, where the small pages are windows with a name. Nothing is read there, by the
+    /// Acrobat, where the small pages and the previews are windows. Nothing is read there, by the
     /// program or by this test.
     /// </summary>
     static void OfAcrobat()
     {
-        Say("  Acrobat: page thumbnails");
+        Say("  Acrobat: page thumbnails, and previews in dialogs");
         Say("  ------------------------------------------------------------------");
         StopNv();
         Pump(200);
         string harness = "--on --products=none --adapter=harness:Harness:Audit:" + StandInAcrobat.FrameClass +
-                         ":acrobat --strength=" + _strength + " --zmode=owned ";
+                         ":acrobat --strength=" + _strength + " --zmode=owned --previews=on ";
         using (var app = new StandInAcrobat(new Rectangle(60, 60, 1240, 760)))
         {
             _nv = Start(harness + "--thumbnails=on", true);
@@ -1530,15 +1531,36 @@ internal static partial class Audit
             }
             Check(turned.AtOnce, "in Organize Pages, the pages in the place of the document are covered at once, and not twice", "8 times, " + turned);
 
+            // --- its dialogs ------------------------------------------------
+            foreach (var layout in MadeUpDialog.OfAcrobat())
+                using (var d = new StandInDialog(app.Frame, layout, 240, null, 180, 90))
+                {
+                    int previews = layout.Name == "Add Header and Footer" ? 2 : 1;
+                    d.Show();
+                    double on = Until(() => { for (int i = 0; i < previews; i++) if (!Covers(d.ControlAt(i))) return false; return true; }, 3000, pageSeen);
+                    var still = new Watcher(() => Overlays().Count == 2 + previews && Covers(d.ControlAt(0)));
+                    Pump(700, still, pageSeen);
+                    IntPtr ov = OverlayOver(d.ControlAt(0));
+                    bool owned = ov != IntPtr.Zero && Native.GetWindow(ov, Native.GW_OWNER) == d.Handle && IsAbove(ov, d.Handle);
+                    d.Hide();
+                    double off = Until(() => Overlays().Count == 2, 2000, pageSeen);
+                    Check(on >= 0 && on <= 300 && still.Missed == 0 && owned && off >= 0 && off <= 100,
+                          "the preview in " + layout.Name + " is covered by its place, and nothing else in it, until the dialog is gone", "after " + Ms(on) + ", gone after " + Ms(off));
+                }
+
             // --- off --------------------------------------------------------
             foreach (string how in new[] { "off", "sure", "" })
             {
                 StopNv();
                 File.WriteAllText(Path.Combine(_sandbox, "AbodeNightView.ini"), "schema=3\r\nthumbnails=" + (how == "" ? "banana" : "on") + "\r\n");
-                _nv = Start(harness + (how == "" ? "" : "--thumbnails=" + how));
+                _nv = Start(harness.Replace("--previews=on ", "") + (how == "" ? "" : "--thumbnails=" + how));
                 Until(() => Covers(app.Page), 15000);
-                Pump(900);
-                Check(Overlays().Count == 1 && Covers(app.Page), "with " + (how == "" ? "thumbnails=banana in the settings" : "--thumbnails=" + how) + ", only the page is covered", AllRects());
+                using (var d = new StandInDialog(app.Frame, MadeUpDialog.OfAcrobat()[0], 240, null, 180, 90))
+                {
+                    d.Show();
+                    Pump(900);
+                    Check(Overlays().Count == 1 && Covers(app.Page), "with " + (how == "" ? "thumbnails=banana in the settings" : "--thumbnails=" + how) + ", and nothing about previews, only the page is covered", AllRects());
+                }
             }
             StopNv();
             File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini"));

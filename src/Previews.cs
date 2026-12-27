@@ -15,6 +15,10 @@
 //  has to be found in the picture of the dialog: a solid rectangle that is not
 //  background, not a control, and not a part of the interface.
 //
+//  Illustrator, InDesign, and InCopy do the same. The sizes of the previews in there
+//  are known, and mostly their places, too, so that there is only to be seen whether
+//  one is there (KnownPreview).
+//
 //  When in doubt, leave it. A preview that stays bright is an annoyance. A color
 //  field that is dimmed shows wrong colors to somebody who is choosing one.
 //
@@ -38,8 +42,18 @@ internal struct DialogControl
     public Native.RECT Rect;
     public string Class;
 
-    /// <summary>Its handle, where it is a real one.</summary>
+    /// <summary>Its handle and its style, where it is a real one.</summary>
     public IntPtr Window;
+    public uint Style;
+
+    /// <summary>One of the windows in a dialog with this client area.</summary>
+    public static DialogControl Of(IntPtr window, Native.RECT client)
+    {
+        Native.RECT r = Native.RectOf(window);
+        r.Left -= client.Left; r.Right -= client.Left; r.Top -= client.Top; r.Bottom -= client.Top;
+        return new DialogControl { Window = window, Class = Native.ClassOf(window), Rect = r,
+                                   Style = (uint)Native.GetWindowLongPtrW(window, Native.GWL_STYLE).ToInt64() };
+    }
 
     public bool ScrollBar { get { return "ScrollBar".Equals(Class, StringComparison.OrdinalIgnoreCase); } }
 
@@ -89,6 +103,24 @@ internal enum PreviewKind
 
     /// <summary>Cells at equal distances: a table of colors.</summary>
     Table,
+
+    /// <summary>In Illustrator or InDesign: not of the size of any preview that is known.</summary>
+    Other,
+}
+
+/// <summary>What is known about the preview in a dialog of Illustrator or InDesign.</summary>
+internal struct KnownPreview
+{
+    /// <summary>Its place, by the size of the dialog. Then nothing is searched for, only whether it
+    /// is there, and nothing but that place, with a few pixels around it, has to be in the picture.
+    /// Empty when the dialog has another size.</summary>
+    public Native.RECT Place;
+
+    /// <summary>Whether a rectangle has the size of a preview that is known. Then nothing else is
+    /// one.</summary>
+    public Predicate<Native.RECT> IsSize;
+
+    public bool IsOne { get { return IsSize != null; } }
 }
 
 /// <summary>A rectangle that was large and solid enough to be asked about.</summary>
@@ -124,6 +156,7 @@ internal sealed class PreviewCandidate
                 case PreviewKind.Picker: return "not dimmed: a bar beside it, as high as itself, like the field in the Color Picker";
                 case PreviewKind.Color: return "not dimmed: colors in even steps, like a gradient";
                 case PreviewKind.Table: return "not dimmed: lines at equal distances, like a table of colors";
+                case PreviewKind.Other: return "not dimmed: no preview of this size is known";
             }
             return "not dimmed";
         }
@@ -145,6 +178,10 @@ internal sealed class PreviewReading
     /// <summary>The edges along which the dialog has another color than its background, as in
     /// <see cref="AdobeTarget.OddEdges"/>.</summary>
     public int OddEdges;
+
+    /// <summary>In the place where the preview should be is something else, so this is another
+    /// dialog, or another page of it.</summary>
+    public bool SomethingElse;
 
     /// <summary>The parts of the dialog that were on a display, or null for all of
     /// it.</summary>
@@ -192,6 +229,11 @@ internal static class PreviewFinder
     private const int FlatCells = 60;        // percent of a table: of cells of 12 pixels with a line between them, 69 are flat
     private const int ManyColors = 40;       // percent: the four most frequent colors of a palette have less, a checkerboard has more
     private const int ThinnestBar = 16;      // pixels, at any scaling: the one in the Color Picker has 19 at least
+    private const int EmptyShare = 20;       // percent: with less than this in it, the place of a preview is empty
+    private const int Slack = 3;             // pixels: an edge of a known place can be as far off, with the rounding of a scaled interface
+    public const int Around = 8;             // pixels: and as far around it is looked for the background of the dialog
+    private const int Whole = 97;            // percent of an edge. In every dialog that was recorded, it is 100
+    private static readonly int[] InterfaceGrays = { 50, 83, 184, 240 };
     private const int Full = 70;             // percent of a column: a bar from black to white has the background color on its
                                              // way, and with web colors only, that is up to a quarter of it
 
@@ -210,11 +252,13 @@ internal static class PreviewFinder
     /// as that is known.</param>
     /// <param name="onlyProof">Stop after that proof. All it takes is in <see cref="PlacesOfProof"/>,
     /// so the rest of the picture need not be there.</param>
+    /// <param name="known">Of a dialog of Illustrator or InDesign. Empty for all others.</param>
     public static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
-                                      IList<Native.RECT> onDisplay = null, int odd = 0, bool onlyProof = false)
+                                      IList<Native.RECT> onDisplay = null, int odd = 0, bool onlyProof = false,
+                                      KnownPreview known = default(KnownPreview))
     {
         var notes = new Notes();
-        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, notes); }
+        try { return Find(px, w, h, InPicture(controls, w, h), dpi, isNew, onDisplay, odd, onlyProof, known, notes); }
         finally { notes.Overwrite(); }
     }
 
@@ -290,7 +334,7 @@ internal static class PreviewFinder
     }
 
     private static PreviewReading Find(int[] px, int w, int h, IList<DialogControl> controls, int dpi, bool isNew,
-                                       IList<Native.RECT> onDisplay, int odd, bool onlyProof, Notes notes)
+                                       IList<Native.RECT> onDisplay, int odd, bool onlyProof, KnownPreview known, Notes notes)
     {
         var found = new PreviewReading { OnDisplay = onDisplay };
         double k = Math.Max(1.0, dpi / 96.0);
@@ -327,6 +371,9 @@ internal static class PreviewFinder
         // Lines of text have something at the place of every control as well. But they do not
         // end where the dialog does, and it has its background all along its edges. That also
         // says whether it has drawn what it has become larger by.
+        //
+        // In a dialog of Illustrator or InDesign without a text field, there is no control, and the
+        // edges are all there is. They have to have one of the four grays of the interface then.
         int asked = 0, onIt = 0;
         foreach (var c in controls)
         {
@@ -337,7 +384,8 @@ internal static class PreviewFinder
             found.ControlsSeen++;
             if (Near(around, found.Background)) onIt++;
         }
-        if (isNew && (asked == 0 || found.ControlsSeen * 4 < asked * 3 || onIt * 2 < asked || Near(found.Background, 0xFFFFFF) ||
+        bool bare = asked == 0 && !(known.IsOne && Array.Exists(InterfaceGrays, g => Near(found.Background, g << 16 | g << 8 | g)));
+        if (isNew && (bare || found.ControlsSeen * 4 < asked * 3 || onIt * 2 < asked || Near(found.Background, 0xFFFFFF) ||
                       (found.OddEdges & ~odd) != 0))
         {
             found.Failure = string.Format(CultureInfo.InvariantCulture,
@@ -346,14 +394,89 @@ internal static class PreviewFinder
             return found;
         }
         if (onlyProof) return found;
+        if (!known.Place.IsEmpty)
+        {
+            PreviewCandidate there = In(known.Place, px, w, h, controls, found.Background, onDisplay);
+            found.Candidates.Add(there);
+            found.SomethingElse = there.Kind == PreviewKind.Panel || there.Kind == PreviewKind.Shape;
+            return found;
+        }
 
         Search(px, w, taken, controls, k, found, new Native.RECT { Right = w, Bottom = h }, found.Background, notes);
+        if (known.IsOne)
+            foreach (var c in found.Candidates)
+                if (c.Kind == PreviewKind.Picture || c.Kind == PreviewKind.Flat && c.Bright >= BrightShare)
+                    c.Kind = known.IsSize(c.Rect) ? PreviewKind.Picture : PreviewKind.Other;
 
         // The Color Picker has no preview. What is as white as a blank page there is the
         // color that has been chosen.
         if (found.IsColorPicker)
             foreach (var c in found.Candidates) if (c.Kind == PreviewKind.Picture) c.Kind = PreviewKind.Flat;
         return found;
+    }
+
+    /// <summary>
+    /// What is in the place where the preview of this dialog is known to be. It need not look like
+    /// a picture, and it can be as white as a list. But it is a box with exactly these edges, and
+    /// with the background of the dialog around it. If that is not there, this is another dialog
+    /// that happens to have the same size, or another page of this one.
+    ///
+    /// A switch such as "Show Preview" can leave the box empty: an outline, with the background of
+    /// the dialog in it. And while a part of it is on no display, the size of the dialog has to do.
+    /// </summary>
+    private static PreviewCandidate In(Native.RECT place, int[] px, int w, int h, IList<DialogControl> controls, int background, IList<Native.RECT> onDisplay)
+    {
+        int n = 0, inside = 0, bright = 0;
+        for (int y = place.Top + Slack; y < place.Bottom - Slack; y++)
+            for (int x = place.Left + Slack; x < place.Right - Slack; x++, n++)
+            {
+                if (!Near(px[y * w + x], background)) inside++;
+                if (Luma(px[y * w + x]) >= BrightLevel) bright++;
+            }
+        int edges = 0, clear = 0;
+        for (int side = 0; side < 4; side++)
+        {
+            if (Exists(-Slack, Slack, d => Content(place, side, d, px, w, h, background) >= Whole)) edges++;
+            if (Exists(Slack + 1, Around, d => Content(place, side, d, px, w, h, background) <= 100 - Whole)) clear++;
+        }
+        return new PreviewCandidate
+        {
+            Rect = place, Inside = 100 * inside / Math.Max(1, n), Bright = 100 * bright / Math.Max(1, n),
+            Numbers = string.Format(CultureInfo.InvariantCulture, "in the place of the preview; {0} of its edges are there, {1} are clear outside", edges, clear),
+            Kind = IsOn(place, controls) ? PreviewKind.Panel
+                 : onDisplay != null && !new List<Native.RECT>(onDisplay).Exists(r => TargetRegistry.Inside(place, r, -Around)) ? PreviewKind.Picture
+                 : edges < 4 || clear < 3 ? PreviewKind.Shape : inside * 100L < EmptyShare * n ? PreviewKind.Frame : PreviewKind.Picture,
+        };
+    }
+
+    private static bool Exists(int from, int to, Predicate<int> ok)
+    {
+        for (int i = from; i <= to; i++) if (ok(i)) return true;
+        return false;
+    }
+
+    /// <summary>How much of a line along one side of a rectangle is not background, in percent.</summary>
+    /// <param name="side">0 is the left one, 1 the top, 2 the right, and 3 the bottom.</param>
+    /// <param name="away">How far outside of it the line is, in pixels.</param>
+    private static int Content(Native.RECT r, int side, int away, int[] px, int w, int h, int background)
+    {
+        bool upright = side % 2 == 0;
+        int at = side == 0 ? r.Left - away : side == 1 ? r.Top - away : side == 2 ? r.Right - 1 + away : r.Bottom - 1 + away;
+        int from = (upright ? r.Top : r.Left) + Slack, to = (upright ? r.Bottom : r.Right) - Slack, other = 0;
+        if (at < 0 || at >= (upright ? w : h) || from >= to) return 50;           // neither there nor clear
+        for (int i = from; i < to; i++) if (!Near(px[upright ? i * w + at : at * w + i], background)) other++;
+        return 100 * other / (to - from);
+    }
+
+    /// <summary>Is there a control in this place?</summary>
+    public static bool IsOn(Native.RECT place, IList<DialogControl> controls)
+    {
+        foreach (var c in controls)
+        {
+            int x = (c.Rect.Left + c.Rect.Right) / 2, y = (c.Rect.Top + c.Rect.Bottom) / 2;
+            if (x >= place.Left && x < place.Right && y >= place.Top && y < place.Bottom) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -1371,7 +1494,7 @@ internal sealed class DialogCovers
             // anew, and one that is only remembered may not have been drawn yet. Not
             // when something else is there, unless the cover has been found in this
             // very layout, and not when a picture has turned up that overlaps it.
-            bool wait = Sure(c) || !Anything(found, c.Rect);
+            bool wait = Sure(c) || !found.SomethingElse && !Anything(found, c.Rect);
             foreach (var r in pictures) if (Common(c.Rect, r) > 0) wait = false;
             if (MissingFor(c, now) >= (c.Moved ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
         }
@@ -1447,8 +1570,8 @@ internal sealed class DialogCovers
             PreviewCover cover = At(c.Rect);
             // A flat box around the covered picture is not the picture.
             bool still = cover != null && !cover.Premature && Fills(c, cover.Rect) &&
-                         (Sure(cover) || c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
-                          c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
+                         (Sure(cover) || !found.SomethingElse && (c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
+                                                                  c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape));
             if (!picture && !still) continue;
 
             Native.RECT place = cover == null ? c.Rect : !IsOnDisplay(cover.Rect) ? cover.Rect
@@ -1497,7 +1620,7 @@ internal sealed class DialogCovers
 
     /// <summary>It lies in this place, and it is more than an outline.</summary>
     private static bool Fills(PreviewCandidate c, Native.RECT place)
-    { return c.Inside >= 50 && 2 * Common(c.Rect, place) >= (long)c.Rect.W * c.Rect.H; }
+    { return (c.Inside >= 50 || c.Kind == PreviewKind.Picture) && 2 * Common(c.Rect, place) >= (long)c.Rect.W * c.Rect.H; }
 
     /// <summary>At least half of the smaller one is common to both, so that a
     /// picture which has become smaller inside its box is still at its place.</summary>
