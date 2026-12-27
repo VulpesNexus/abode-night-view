@@ -18,13 +18,13 @@ body:
         AbodeNightView.exe --diagnostics
         ```
 
-        Neither one records document names, file contents, or any window title other
-        than the application frames.
+        Neither one records document names, file contents, or window titles.
 
-        **Is it a preview in a dialog that stays bright, or the Navigator panel?** Is it
-        ticked through the tray icon, under *Also dim*? Both are off as the program
-        comes, and that is the usual answer. If it is a preview, and it is ticked, open
-        that dialog, and while it is open choose *Diagnostics...* under the tray icon.
+        **Is it a preview in a dialog, the Navigator panel, or the page thumbnails in
+        Acrobat that stays bright?** Is it ticked through the tray icon, under *Also
+        dim*? All three are off as the program comes, and that is the usual answer. If
+        it is a preview, and it is ticked, open that dialog, and while it is open choose
+        *Diagnostics...* under the tray icon.
         That report, unlike the one from the command line, says what was found in the
         dialog and why it was not dimmed, or that the window was not taken for a
         dialog: window class, size, rectangles, and shares in percent, without a title,
@@ -39,7 +39,7 @@ body:
           required: true
         - label: The product is ticked through the tray icon, under *Targets*. Photoshop ships switched off on purpose; the reason is in Design notes.
           required: true
-        - label: If it is a preview in a dialog or the Navigator panel, that is ticked as well, under *Also dim*. Neither is as the program comes.
+        - label: If it is a preview in a dialog, the Navigator panel, or the page thumbnails, that is ticked as well, under *Also dim*. None of them is as the program comes.
           required: false
 
   - type: dropdown

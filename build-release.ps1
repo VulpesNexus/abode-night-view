@@ -354,6 +354,21 @@ $readmeText = [IO.File]::ReadAllText((Join-Path $root 'README.md'))
 if (-not $readmeText.Contains("The whole Win32 surface is $($found.Count) imports")) { throw "README.md does not say that the program imports $($found.Count) functions" }
 Write-Host "  it imports $($found.Count) functions of Windows, all of them known, as the README says" -ForegroundColor DarkGray
 
+# What is read, what is left alone, and what a report contains is said in many places. More
+# than once, a sentence was corrected in one of them and stayed as it was in another. None of
+# these is true any more. tools\package.ps1 asks the same of the README.txt in the ZIP.
+$pages = @('README.md', 'FEASIBILITY.md', 'src\Diagnostics.cs' | ForEach-Object { Get-Item -LiteralPath (Join-Path $root $_) }) +
+         @('docs', 'measurements', '.github' | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File } |
+           Where-Object { '.md', '.yml' -contains $_.Extension })
+foreach ($page in $pages) {
+    $said = [regex]::Replace([IO.File]::ReadAllText($page.FullName), '[\s/#]+', ' ')
+    foreach ($old in 'open Photoshop dialog', 'window rectangles alone', 'to open, place, and save files', 'thumbnails are found by their place',
+                     'other than the application frames', "anything other than the target application's frame") {
+        if ($said.Contains($old)) { throw "$($page.Name) still says '$old', which is not true any more" }
+    }
+}
+Write-Host "  what it reads is said in the same way in $($pages.Count) texts" -ForegroundColor DarkGray
+
 # Then the source. The program sends no message to anybody's window. Only two files look
 # at pixels: DialogPicture.cs copies the picture of one dialog, and Verify_Overlay.cs
 # photographs the screen for --verify, --baseline, or --shot.

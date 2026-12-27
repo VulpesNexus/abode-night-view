@@ -12,8 +12,9 @@
 // ----------------------------------------------------------------------------
 //  What this is
 //      One borderless, click-through, layered window per tracked Adobe document
-//      viewport, and per preview picture in a dialog, filled with a solid color
-//      and blended by DWM.
+//      viewport, and if somebody has switched that on, per preview picture in a
+//      dialog, per Navigator panel, and per view with small pages, filled with a
+//      solid color and blended by DWM.
 //
 //      With a BLACK fill this computes, per pixel, in the compositor:
 //

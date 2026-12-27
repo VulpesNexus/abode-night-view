@@ -16,7 +16,7 @@ The page stays covered while you work, and other places that show it can be dimm
 
   It is off as it comes, and needs Photoshop to be ticked under *Targets*. The first notification after the update says that there is something new. *--previews=on* and `previews=1` in the settings file switch it on as well.
 
-  **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by window rectangles alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
+  **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by windows alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
 
   **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with it by hand yet.
 
@@ -26,7 +26,7 @@ The page stays covered while you work, and other places that show it can be dimm
 
 - **The Navigator panel of Photoshop and Illustrator can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. A script has tried it in Photoshop 2026 and 2027, docked and floating. That of Illustrator has been recorded in 2026, and tried on windows built like it.
 
-- **And so can the page thumbnails of Acrobat**, in the panel of that name and in *Organize Pages*: *Page thumbnails* under *Also dim*, *--thumbnails=on*, or `thumbnails=1`. Off as it comes, and by their place alone.
+- **And so can the page thumbnails of Acrobat**, in the panel of that name and in *Organize Pages*: *Page thumbnails* under *Also dim*, *--thumbnails=on*, or `thumbnails=1`. Off as it comes. They are told by their names and dimmed by their place, without a look.
 
 - *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
 

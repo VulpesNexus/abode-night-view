@@ -65,7 +65,7 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 
 *Navigator panel* dims the page in the *Navigator* of Photoshop and Illustrator with its pasteboard, down to the line over the zoom field, wherever the panel is: docked, floating, or as the flyout of an icon. It goes with its tab, and it is left alone while no document is open. It is found by its place alone, and no picture of it is read.
 
-*Page thumbnails* dims the small pages in Acrobat, in the panel of that name and in *Organize Pages*, down to the edges of these views. They are found by their place alone as well.
+*Page thumbnails* dims the small pages in Acrobat, in the panel of that name and in *Organize Pages*, down to the edges of these views. They are told by the names of their views and dimmed by their place.
 
 **Every checkmark is computed when the menu opens**, from the live state. Nothing stores a tick. The tooltip and the menu are produced by the same two functions from the same values, so they cannot disagree — asserted mechanically in `Audit.exe --selftest`.
 
@@ -277,7 +277,7 @@ Unknown keys are preserved, not discarded: a settings file written by a newer ve
 AbodeNightView.exe --diagnostics
 ```
 
-writes *AbodeNightView-diagnostics.txt*: Windows build, DPI awareness actually applied, which optional APIs this machine has, every monitor with its rectangle and scaling, every recognized Adobe application with its version and resolved viewports, the live overlay slots, and the settings as loaded. No document names, no file contents, no window titles other than the application frames.
+writes *AbodeNightView-diagnostics.txt*: Windows build, DPI awareness actually applied, which optional APIs this machine has, every monitor with its rectangle and scaling, every recognized Adobe application with its version and resolved viewports, the live overlay slots, and the settings as loaded. No document names, no file contents, and no window titles.
 
 ```text
 AbodeNightView.exe --probe

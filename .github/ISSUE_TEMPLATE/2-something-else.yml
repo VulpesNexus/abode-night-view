@@ -15,7 +15,7 @@ body:
         build, the DPI awareness actually applied, every monitor with its rectangle and
         scaling, every recognized Adobe application with its version and resolved
         viewports, the live overlay slots, and the settings as loaded. No document
-        names, no file contents, no window titles other than the application frames.
+        names, no file contents, and no window titles.
 
         If something in a dialog is dimmed that should not be, open that dialog and take
         the report from *Diagnostics...* under the tray icon instead: only the running
