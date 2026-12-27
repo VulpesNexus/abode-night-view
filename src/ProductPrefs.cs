@@ -67,11 +67,12 @@ internal static class ProductPrefs
     /// What the first notification says is new, or null: with settings from a version that dimmed
     /// documents and nothing else, that there is something else to switch on. Only for somebody
     /// who has a product ticked that it is about, and once, because the first save writes the
-    /// setting down.
+    /// setting down. Without any settings, everything is new, and nothing is said. Every version
+    /// has written down the strength.
     /// </summary>
     public static string News(System.Collections.Generic.IEnumerable<AdobeTarget> ticked)
     {
-        if (!Config.Has(PreviewsKey)) foreach (var t in ticked) if (t.HasDialogs) return TrayState.PreviewsAreNew;
+        if (Config.Has("strength") && !Config.Has(PreviewsKey)) foreach (var t in ticked) if (t.HasDialogs) return TrayState.PreviewsAreNew;
         return null;
     }
 }

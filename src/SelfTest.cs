@@ -3246,6 +3246,7 @@ internal static class SelfTest
             Check(Config.SeededFrom == null && Config.Int("strength", 55, 0, 90) == 55,
                   "deleting both settings files returns to defaults, even with 1.4.3's folder next door",
                   Config.SeededFrom);
+            Check(ProductPrefs.News(TargetRegistry.All) == null, "without any settings, as after a fresh install, nothing is news", null);
 
             // The zip's folder dragged out, or extracted "here": two siblings.
             string dragged = Path.Combine(root, "dragged");
@@ -4378,11 +4379,12 @@ internal static class SelfTest
             lines.Add(TrayState.TargetsItem(sel, sel == 0 ? 0 : 1));
         foreach (string some in new[] { "", "Photoshop", "InDesign Photoshop", "Acrobat Illustrator InCopy InDesign Photoshop" })
         {
-            var products = new List<string>(some.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            Func<bool, List<KeyValuePair<string, bool>>> products = ticked =>
+                new List<string>(some.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).ConvertAll(p => new KeyValuePair<string, bool>(p, ticked));
             foreach (string what in new[] { TrayState.PreviewsInDialogs, TrayState.NavigatorPanel, TrayState.PageThumbnails })
             {
-                lines.Add(TrayState.ViewItem(what, products, true));
-                lines.Add(TrayState.ViewItem(what, products, false));
+                lines.Add(TrayState.ViewItem(what, products(true)));
+                lines.Add(TrayState.ViewItem(what, products(false)));
             }
         }
         foreach (bool one in new[] { false, true })
@@ -4461,17 +4463,21 @@ internal static class SelfTest
               TrayState.AlsoDimItem(false, true, false) == "Also dim (Navigator)" && TrayState.AlsoDimItem(false, false, true) == "Also dim (thumbnails)" &&
               TrayState.AlsoDimItem(true, true, true) == "Also dim (previews, Navigator, thumbnails)",
               "the item for everything besides the documents says what is ticked under it", TrayState.AlsoDimItem(true, true, true));
-        var acrobat = new List<string> { "Acrobat" };
-        var two = new List<string> { "Illustrator", "Photoshop" };
-        var all = new List<string> { "Acrobat", "Illustrator", "InCopy", "InDesign", "Photoshop" };
-        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, all, true) == "Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign, Photoshop)" &&
-              TrayState.ViewItem(TrayState.NavigatorPanel, two, true) == "Navigator panel (Illustrator, Photoshop)" &&
-              TrayState.ViewItem(TrayState.PageThumbnails, acrobat, true) == "Page thumbnails (Acrobat)",
-              "each of them names the products it works in", TrayState.ViewItem(TrayState.NavigatorPanel, two, true));
-        Check(TrayState.ViewItem(TrayState.PreviewsInDialogs, all, false) == "Previews in dialogs (needs one of its programs under Targets)" &&
-              TrayState.ViewItem(TrayState.NavigatorPanel, two, false) == "Navigator panel (needs Illustrator or Photoshop under Targets)" &&
-              TrayState.ViewItem(TrayState.PageThumbnails, acrobat, false) == "Page thumbnails (needs Acrobat under Targets)",
-              "and says what it takes while its tick has no effect", TrayState.ViewItem(TrayState.PreviewsInDialogs, all, false));
+        // The products that have it, and those of them that are ticked under Targets.
+        Func<string, string, string, string> item = (what, products, ticked) =>
+            TrayState.ViewItem(what, new List<string>(products.Split(' ')).ConvertAll(p => new KeyValuePair<string, bool>(p, Array.IndexOf(ticked.Split(' '), p) >= 0)));
+        const string all = "Acrobat Illustrator InCopy InDesign Photoshop", two = "Illustrator Photoshop";
+        Check(item(TrayState.PreviewsInDialogs, all, all) == "Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign, Photoshop)" &&
+              item(TrayState.NavigatorPanel, two + " Photoshop", all) == "Navigator panel (Illustrator, Photoshop)" && item(TrayState.PageThumbnails, "Acrobat", all) == "Page thumbnails (Acrobat)",
+              "each of them names the products it works in", item(TrayState.NavigatorPanel, two, all));
+        const string asItComes = "Acrobat Illustrator InCopy InDesign";
+        Check(item(TrayState.PreviewsInDialogs, all, asItComes) == "Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign)" &&
+              item(TrayState.NavigatorPanel, two, asItComes) == "Navigator panel (Illustrator)",
+              "and none that is not ticked under Targets, as Photoshop is not when the program comes", item(TrayState.NavigatorPanel, two, asItComes));
+        Check(item(TrayState.PreviewsInDialogs, all, "") == "Previews in dialogs (needs one of its programs under Targets)" &&
+              item(TrayState.NavigatorPanel, two, "Acrobat InDesign") == "Navigator panel (needs Illustrator or Photoshop under Targets)" &&
+              item(TrayState.PageThumbnails, "Acrobat", two) == "Page thumbnails (needs Acrobat under Targets)",
+              "and says what it takes while its tick has no effect", item(TrayState.PreviewsInDialogs, all, ""));
         Check(TrayState.PreviewsAreNew.Contains("previews can be dimmed") && TrayState.AlsoDimItem(true, false, false).Contains("dim (previews)"),
               "and the first notification after an update says that they can be dimmed, in the same words", TrayState.PreviewsAreNew);
         Check(TrayState.StrengthItem(55) == "Strength (55%)" &&

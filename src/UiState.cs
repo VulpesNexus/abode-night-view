@@ -285,14 +285,22 @@ internal static class TrayState
 
     /// <summary>
     /// One of the three under it: "Navigator panel (Illustrator, Photoshop)". The parenthesis
-    /// names the products it works in, because a bare promise would be broken in every other
-    /// one. If none of them is selected, the tick has no effect yet, and the item says what it
-    /// takes and where that is.
+    /// names the products it works in now, because a bare promise would be broken in every other
+    /// one, and so would one for a product that is not selected. If none of them is, the tick has
+    /// no effect yet, and the item says what it takes and where that is.
     /// </summary>
-    public static string ViewItem(string what, System.Collections.Generic.List<string> products, bool selected)
+    /// <param name="products">All that have such a thing, and whether each is ticked under Targets.
+    /// The same name can be there twice, because two adapters can be for one product.</param>
+    public static string ViewItem(string what, System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, bool>> products)
     {
-        if (selected || products.Count == 0) return Labeled(what, string.Join(", ", products.ToArray()));
-        return Labeled(what, "needs " + (products.Count > 2 ? "one of its programs" : string.Join(" or ", products.ToArray())) + " under Targets");
+        System.Collections.Generic.List<string> names = new System.Collections.Generic.List<string>(), ticked = new System.Collections.Generic.List<string>();
+        foreach (var p in products)
+        {
+            if (!names.Contains(p.Key)) names.Add(p.Key);
+            if (p.Value && !ticked.Contains(p.Key)) ticked.Add(p.Key);
+        }
+        if (ticked.Count > 0 || names.Count == 0) return Labeled(what, string.Join(", ", ticked.ToArray()));
+        return Labeled(what, "needs " + (names.Count > 2 ? "one of its programs" : string.Join(" or ", names.ToArray())) + " under Targets");
     }
 
     /// <summary>

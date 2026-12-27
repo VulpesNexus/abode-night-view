@@ -1790,9 +1790,9 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// Targets.</summary>
     private string ViewText(string what, Predicate<AdobeTarget> has)
     {
-        var names = new List<string>();
-        foreach (var t in Alphabetical()) if (has(t) && !names.Contains(t.ShortName)) names.Add(t.ShortName);
-        return TrayState.ViewItem(what, names, _adapters.Exists(t => has(t) && ProductOn(t)));
+        var products = new List<KeyValuePair<string, bool>>();
+        foreach (var t in Alphabetical()) if (has(t)) products.Add(new KeyValuePair<string, bool>(t.ShortName, ProductOn(t)));
+        return TrayState.ViewItem(what, products);
     }
 
     private void BuildTargetsMenu()

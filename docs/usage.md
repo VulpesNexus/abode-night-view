@@ -35,8 +35,8 @@ Region  >
       InDesign 2026  >   ✓ Canvas only / Document viewport / ...
 
 Also dim (nothing)  >               <- names what is ticked, such as "(previews)"
-      Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign, Photoshop)
-      Navigator panel (Illustrator, Photoshop)
+      Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign)
+      Navigator panel (Illustrator)
       Page thumbnails (Acrobat)     <- "(needs Acrobat under Targets)" while that is not ticked
 
 Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
@@ -59,7 +59,7 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 
 *Strength* puts the setting above the slider and its consequence below it: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it. The percentage is what you chose; k is what the compositor multiplies by.
 
-*Also dim* has what can be dimmed besides the documents. None of the three is ticked as it comes. They follow the same switch, schedule, and strength as the documents, and each works in the products it names, as far as these are ticked under *Targets*.
+*Also dim* has what can be dimmed besides the documents. None of the three is ticked as it comes. They follow the same switch, schedule, and strength as the documents, and each works in the products it names: those of its programs that are ticked under *Targets*.
 
 *Previews in dialogs* dims the preview pictures in dialogs: *Image Size*, the blur filters, and others in Photoshop, and *Print*, the import options, and some more in the other products; [Compatibility](compatibility.md#previews-in-dialogs) has the list. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. In Photoshop, a preview that is dark when the dialog opens is dimmed once it shows something bright. Without the tick, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
 
