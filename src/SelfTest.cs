@@ -2689,13 +2689,14 @@ internal static class SelfTest
     /// That is what 1.4.3 and earlier did, under a comment saying the opposite.
     /// </summary>
     /// <summary>Another program that has this file open for that long, and shares nothing but
-    /// reading. It has it when this returns, and disposing of it waits for the end.</summary>
-    static IDisposable HeldFor(string file, int ms)
+    /// reading, or not even that. It has it when this returns, and disposing of it waits for the
+    /// end.</summary>
+    static IDisposable HeldFor(string file, int ms, FileShare share = FileShare.Read)
     {
         var open = new System.Threading.ManualResetEvent(false);
         var holder = new System.Threading.Thread(delegate()
         {
-            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { open.Set(); System.Threading.Thread.Sleep(ms); }
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, share)) { open.Set(); System.Threading.Thread.Sleep(ms); }
         });
         holder.Start();
         open.WaitOne();
@@ -2822,6 +2823,16 @@ internal static class SelfTest
             }
             Config.Set("strength", 70);
             Config.Save();
+
+            // A launch that finds the file locked for a moment, as a scanner does it.
+            using (HeldFor(ini, 60, FileShare.None)) Config.Load();
+            Check(!Config.LoadFailed && Config.Int("strength", 55, 0, 90) == 70,
+                  "a launch waits for a program that has the file for itself for a moment, instead of running with defaults", Config.LoadFailed ? Config.LastSaveError : null);
+            using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.None)) Config.Load();
+            bool gaveUp = Config.LoadFailed;
+            Config.Load();
+            Check(gaveUp && !Config.LoadFailed && Config.Int("strength", 55, 0, 90) == 70,
+                  "but not forever, and the next launch reads it", null);
 
             // An interrupted save leaves its temporary file. It is never read, and
             // the next save writes over it.

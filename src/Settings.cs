@@ -558,25 +558,31 @@ internal static class Config
     /// not exist is not a failure: it is a first run.</summary>
     private static bool ReadInto(string file)
     {
-        try
+        for (int begun = Environment.TickCount; ; System.Threading.Thread.Sleep(PauseMs))
         {
-            if (!SafeExists(file)) return true;
-            foreach (string raw in File.ReadAllLines(file))
+            try
             {
-                string line = raw.Trim();
-                if (line.Length == 0 || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
-                int eq = line.IndexOf('=');
-                if (eq <= 0) continue;
-                _values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                if (!SafeExists(file)) return true;
+                foreach (string raw in File.ReadAllLines(file))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    _values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                }
+                return true;
             }
-            return true;
-        }
-        catch (Exception e)
-        {
-            // Unreadable settings are not a reason to refuse to start.
-            _values.Clear();
-            LastSaveError = "load failed: " + e.Message;
-            return false;
+            catch (Exception e)
+            {
+                _values.Clear();
+                // A scanner has the file for a moment. To give up on it means defaults until
+                // the next launch, which looks like lost settings.
+                if (unchecked(Environment.TickCount - begun) < PatienceMs) continue;
+                // Unreadable settings are not a reason to refuse to start.
+                LastSaveError = "load failed: " + e.Message;
+                return false;
+            }
         }
     }
 
@@ -742,7 +748,8 @@ internal static class Config
 
     /// <summary>
     /// For how long the first two routes of <see cref="WriteReplacing"/> are tried again while they
-    /// are refused, and how long it waits in between, in milliseconds.
+    /// are refused, and how long it waits in between, in milliseconds. The same for a launch that
+    /// cannot read the file.
     ///
     /// A scanner looks at a file that has just been written. In 2 % of 1,500 saves with a handle of
     /// another program on the file, that got in the way of both routes, and the same call worked 16
