@@ -1473,8 +1473,8 @@ internal static partial class Audit
             Check(sizes.Within(400), "and with the next tick when it is resized", "6 times, " + sizes);
             Check(pageSeen.Missed == 0, "all the while, the overlay in the application's window is not disturbed", pageSeen.ToString());
 
-            // Windows raises everything an application owns when that is activated, also what lies
-            // on its page: over the documents that float, which would be dimmed twice then.
+            // A document that floats can get under what lies on another one, as a dialog does that
+            // opens while its application is in the background. It would be dimmed twice then.
             foreach (var above in new[] { new { Name = "that on the page", Top = page }, new { Name = "that on the other one", Top = OverlayOver(one.Canvas) } })
             {
                 bool over = false;
@@ -1486,6 +1486,7 @@ internal static partial class Audit
                 double ms = HowLongAbove(above.Top, two.Handle);
                 Check(over && ms <= 400, "a document that has got under another overlay, " + above.Name + ", is above it again soon", over ? "after " + Ms(ms) : "it could not be put there");
             }
+            if (!_windowsOnly) ClickingBetween(app, one, two);
             two.Hide();
             Until(() => Overlays().Count == 2, 2000);
 
@@ -1513,6 +1514,57 @@ internal static partial class Audit
         }
         StopNv();
         Pump(300);
+    }
+
+    /// <summary>
+    /// Clicks by turns into the application's window, into two documents that float over it and over
+    /// each other, and into another application. Windows raises everything an application owns
+    /// together, and keeps the order in it. So this is about what the program does at that moment:
+    /// an overlay that it puts too high dims a document that it does not belong to as well.
+    /// </summary>
+    static void ClickingBetween(SyntheticApp app, StandInFloat one, StandInFloat two)
+    {
+        two.SetBounds(new Rectangle(400, 200, 520, 380));
+        Until(() => Covers(two.Canvas) && Covers(one.Canvas) && Covers(app.CanvasRect(0)), 3000);
+        Pump(400);
+        IntPtr[] windows = { app.Frame, one.Handle, two.Handle },
+                 overlays = { OverlayOver(app.CanvasRect(0)), OverlayOver(one.Canvas), OverlayOver(two.Canvas) };
+        Func<bool> right = delegate
+        {
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    if (!IsAbove(overlays[i], windows[i]) || i != j && IsAbove(windows[j], windows[i]) && !IsAbove(windows[j], overlays[i])) return false;
+            return true;
+        };
+        bool before = right(), seesIt = false;
+        for (int i = 0; i < 5 && !seesIt; i++)
+        {
+            Native.SetWindowPos(two.Handle, overlays[0], 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+            seesIt = !right();
+        }
+        double again = Until(right, 2000);
+        Check(before && seesIt && again >= 0, "precondition: each overlay is right over the window of its document, and it is seen when one is not", seesIt ? "put right after " + Ms(again) : "a wrong order was not seen");
+        Native.RECT main = app.ClientRect, first = Native.RectOf(one.Handle), second = Native.RectOf(two.Handle);
+        var wrong = new Times();
+        int there = 0;
+        using (var other = new SyntheticApp("Harness B", new Rectangle(1320, 120, 420, 320), 1))
+        {
+            Native.RECT away = other.ClientRect;
+            Pump(300);
+            foreach (int at in new[] { 0, 3, 0, 1, 2, 3, 1, 0, 3, 2, 1, 3, 0, 2, 3, 0 })
+            {
+                if (at == 0) Click(main.Left + 12, main.Top + 12);
+                else if (at == 1) Click(first.Right - 20, first.Bottom - 14);
+                else if (at == 2) Click(second.Left + 60, second.Top + 12);
+                else Click(away.Left + 12, away.Top + 12);
+                var seen = new Watcher(right);
+                Pump(400, seen);
+                if (Native.GetForegroundWindow() == (at == 3 ? other.Frame : windows[at])) there++;
+                wrong.Add(400.0 * seen.Missed / Math.Max(1, seen.Looks));
+            }
+        }
+        Check(there == 16, "precondition: each click has brought its window to the front", there + " of 16");
+        Check(wrong.AtOnce && right(), "with each click into one of the three, or into another application, no document is dimmed twice for more than a moment", "16 clicks, " + wrong);
     }
 
     /// <summary>
