@@ -1497,6 +1497,21 @@ internal static partial class Audit
             double t = Until(() => On(d) != IntPtr.Zero, 4000);
             Check(t >= 0 && t <= 2500, "on the page with the preview, it is covered", t < 0 ? "want " + d.Preview + ", have " + AllRects() : "after " + Ms(t));
 
+            // On to the last page, and back. No window changes with that.
+            Pump(2600);
+            Times away = new Times(), back = new Times();
+            foreach (var page in new[] { MadeUpDialog.BookletSummary(), WithAList(), MadeUpDialog.BookletSummary() })
+            {
+                d.TurnTo(page, null);
+                double last = LastSeenOn(d, 4000);
+                away.Add(last < 0 ? 0 : last);
+                d.TurnTo(first, Picture.Manga(1200, 900));
+                back.Add(Until(() => On(d) != IntPtr.Zero, 4000));
+                Pump(2600);
+            }
+            Check(away.Within(1100), "on the last page, and on one with a list in that place, it is let go within about a second", "3 times, " + away);
+            Check(back.Within(1100), "and back on the page with the preview, it is covered again as soon as that", "3 times, " + back);
+
             // Its size is all that it was known by.
             Native.RECT c = Native.ClientRectOnScreen(d.Handle);
             d.SetClient(c.W + 90, c.H + 40);
@@ -1537,6 +1552,11 @@ internal static partial class Audit
         StopNv();
         Pump(300);
     }
+
+    /// <summary>A page of Print Booklet that does not exist: a list fills the place of the
+    /// preview but for its lowest part.</summary>
+    static MadeUpDialog WithAList()
+    { return MadeUpDialog.Drawing("Print Booklet with a list", 753, 562, "", default(Native.RECT), MadeUpDialog.Rect(180, 52, 558, 290)); }
 
     /// <summary>When something was last seen on this dialog, from now on: in ms, or -1 for
     /// never.</summary>

@@ -1371,6 +1371,11 @@ internal sealed class DialogCovers
     /// <summary>True once two looks in a row have agreed, until one does not.</summary>
     public bool Settled { get { return _settled; } }
 
+    /// <summary>The place of the preview is known. Then a look copies little more than that place,
+    /// and it is the only way to see that somebody has gone on to another page, so such a dialog
+    /// is looked at as often later on as at first.</summary>
+    public bool Known;
+
     /// <summary>
     /// The client area has this size now. Called on every move of the window, so
     /// that a preview being stretched stays covered in between two looks: its
@@ -1496,7 +1501,7 @@ internal sealed class DialogCovers
             // very layout, and not when a picture has turned up that overlaps it.
             bool wait = Sure(c) || !found.SomethingElse && !Anything(found, c.Rect);
             foreach (var r in pictures) if (Common(c.Rect, r) > 0) wait = false;
-            if (MissingFor(c, now) >= (c.Moved ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
+            if (MissingFor(c, now) >= (c.Moved || found.SomethingElse ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
         }
     }
 
@@ -1525,7 +1530,7 @@ internal sealed class DialogCovers
         bool missing = false;
         foreach (var c in Covers) if (c.MissingSince.HasValue) missing = true;
         if (missing) return Math.Max(EmptyAfterChangeMs / 3, 20 * took);
-        if (age >= NewForMs && unchecked(now - _changedAt) >= SoonForMs) return Math.Max(SeldomMs, 20 * took);
+        if (!Known && age >= NewForMs && unchecked(now - _changedAt) >= SoonForMs) return Math.Max(SeldomMs, 20 * took);
         if (Covers.Count == 0) return Math.Max(Math.Min(LaterMs, Math.Max(SoonMs, age / 4)), 4 * took);
         return Math.Max(LaterMs, 20 * took);
     }
@@ -1551,7 +1556,9 @@ internal sealed class DialogCovers
     /// half of a place that is covered. That was a picture a moment ago, and dark,
     /// flat, or ragged is what it is now. Where the cover is only remembered, or the
     /// layout has changed, a list or a color field in its place is no picture. And where the
-    /// dialog had not drawn itself when the cover was found, nothing else is one, either.
+    /// dialog had not drawn itself when the cover was found, nothing else is one, either. Nor is
+    /// anything in a place that is known, once the box is not there any more: that is another page
+    /// of the dialog, whatever fills it.
     ///
     /// Once it is final, a covered place can grow, but it does not shrink. The box a
     /// preview is shown in stays as it is; the picture in it can become smaller, and so
@@ -1569,9 +1576,9 @@ internal sealed class DialogCovers
             bool picture = c.Kind == PreviewKind.Picture;
             PreviewCover cover = At(c.Rect);
             // A flat box around the covered picture is not the picture.
-            bool still = cover != null && !cover.Premature && Fills(c, cover.Rect) &&
-                         (Sure(cover) || !found.SomethingElse && (c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
-                                                                  c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape));
+            bool still = cover != null && !cover.Premature && !found.SomethingElse && Fills(c, cover.Rect) &&
+                         (Sure(cover) || c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
+                          c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
             if (!picture && !still) continue;
 
             Native.RECT place = cover == null ? c.Rect : !IsOnDisplay(cover.Rect) ? cover.Rect

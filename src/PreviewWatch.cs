@@ -190,7 +190,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Track.Label = found.Label + " (dialog)";
         d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
         Native.RECT client = Native.ClientRectOnScreen(found.Hwnd);
-        d.Known = !found.Adapter.PlaceIn(d.Class, client.W, client.H).IsEmpty;
+        d.Known = d.Covers.Known = !found.Adapter.PlaceIn(d.Class, client.W, client.H).IsEmpty;
         d.Sized = d.Known || found.Adapter.HasKnownPreviews(d.Class, style);
         _open[found.Hwnd] = d;
         _dialogs++;

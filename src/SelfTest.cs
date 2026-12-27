@@ -350,6 +350,26 @@ internal static class SelfTest
         Check(wrong == null, "a known size with a list, text fields, a field of colors, or a few words in that place is let go with the second look", wrong);
         wrong = null;
 
+        // The same when a preview has been there for a while: another page of the dialog, which is
+        // drawn by the same windows, so that nothing but the picture says so.
+        foreach (int theme in MadeUpDialog.Themes)
+            foreach (var turned in new[] { new { From = MadeUpDialog.Booklet(), To = MadeUpDialog.BookletSummary() }, new { From = MadeUpDialog.PlacePdf(), To = MadeUpDialog.OfAKnownSizeByChance()[0] },
+                                           new { From = MadeUpDialog.FreeDistort(), To = MadeUpDialog.OfAKnownSizeByChance()[2] }, new { From = MadeUpDialog.FreeDistort(), To = MadeUpDialog.OfAKnownSizeByChance()[3] } })
+            {
+                Native.RECT at = turned.From.Preview;
+                PreviewReading before = look(turned.From, theme, 1, Picture.Manga(at.W, at.H), false), after = look(turned.To, theme, 1, null, false);
+                var covers = new DialogCovers(false, 0);
+                covers.Resize(turned.From.W, turned.From.H, 0);
+                covers.Layout("one", new List<DialogControl>(), new List<Native.RECT> { at }, 0);
+                foreach (int t in new[] { 100, 130, 530, 930, 1330, 1730, 5000 }) covers.Take(before, t);
+                bool there = covers.Covers.Count == 1 && covers.Covers[0].Rect.Same(at);
+                int gone = 6000;
+                while (covers.Covers.Count > 0 && gone < 12000) { covers.Take(after, gone); if (covers.Covers.Count > 0) gone += Math.Max(DialogCovers.SoonMs, covers.Pause(gone, 2)); }
+                if (!there || gone > 6500) wrong = (wrong == null ? "" : wrong + "; ") + turned.To.Name + " in " + theme + ": " + (there ? (gone - 6000) + " ms" : "not covered before") + ", " + after.Candidates[0].Kind + ", " + after.Candidates[0].Inside + " % inside";
+            }
+        Check(wrong == null, "what comes into a known place later on, with another page of the dialog, is let go within half a second of the first look", wrong);
+        wrong = null;
+
         // Another language: the dialog has another size, and the preview its own one.
         int found = 0, all3 = 0;
         foreach (var d in all)

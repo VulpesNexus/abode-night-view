@@ -986,6 +986,14 @@ internal sealed class StandInDialog : IDisposable
     /// <summary>Let the preview show something else, and draw it now.</summary>
     public void Shows(Picture content) { _content = content; Arrange(); }
 
+    /// <summary>Another page of this dialog, which is drawn by the same windows.</summary>
+    /// <param name="content">What its preview shows, or null if it has none.</param>
+    public void TurnTo(MadeUpDialog page, Picture content)
+    {
+        _plain = page.Paint(_theme, _k, null);
+        Shows(content);
+    }
+
     public void SetClient(int w, int h)
     {
         Native.RECT outer = Native.RectOf(Handle), c = Native.ClientRectOnScreen(Handle);

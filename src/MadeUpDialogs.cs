@@ -1447,16 +1447,19 @@ internal sealed class MadeUpDialog
                        "Edit 423 241 50 16; Edit 423 215 50 16; Edit 358 128 115 16", Rect(180, 52, 558, 330), Rect(14, 14, 152, 486));
     }
 
-    /// <summary>The last page of Print Booklet has nothing but text in the place of the preview.</summary>
+    /// <summary>Its last page has no text field, either. In the place of the preview are a few words
+    /// and a line around them, which ends 50 pixels higher.</summary>
     public static MadeUpDialog BookletSummary()
     {
-        MadeUpDialog d = Booklet();
+        MadeUpDialog d = Drawing("Print Booklet, its last page", 753, 562, "", default(Native.RECT), Rect(14, 14, 152, 486));
         Action<Picture, int, double> rest = d.Drawn;
         d.Drawn = (p, theme, k) =>
         {
             rest(p, theme, k);
             var any = new Random(9);
-            for (int i = 0; i < 15; i++) p.Text((int)(190 * k), (int)((60 + 18 * i) * k), (int)((260 + any.Next(90)) * k), (int)(14 * k), Picture.Gray(theme < 128 ? 214 : 30), any);
+            foreach (Native.RECT group in new[] { Scaled(Rect(180, 52, 558, 280), k), Scaled(Rect(180, 358, 558, 80), k) })
+                p.Outline(group.Left, group.Top, group.W, group.H, Picture.Gray(theme < 128 ? theme - 11 : theme - 20));
+            for (int i = 0; i < 12; i++) p.Text((int)(190 * k), (int)((64 + 20 * i) * k), (int)((160 + any.Next(90)) * k), (int)(14 * k), Picture.Gray(theme < 128 ? 214 : 30), any);
         };
         return d;
     }
