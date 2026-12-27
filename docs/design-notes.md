@@ -113,16 +113,20 @@ The research code is kept, out of the product tree, in [*experiments/ProtoC_Magn
 
 ## Previews in dialogs: why the program looks
 
-Photoshop paints a preview into its dialog, and nothing says where. The routes that were weighed for 1.6.0:
+Photoshop paints a preview into its dialog, as Illustrator and InDesign do, and nothing says where. The routes that were weighed for 1.6.0:
 
 | route | why not |
 |---|---|
-| a table with the rectangle in every dialog | wrong in another release, another language, or another *UI Scaling*, and silent about every dialog that is not in it |
+| a table with the rectangle in every dialog, and no look at them | wrong in another release or another language, and nothing would tell |
 | asking the dialog, through accessibility interfaces or `PrintWindow` | both send messages into the application, which this program does not do |
 | photographing the screen | shows whatever lies over the dialog, the overlay included |
 | dimming the whole dialog | dims the text that has to be read and the colors that are being chosen |
 
 Windows hands out a copy of a window's own picture without asking the application, and a solid rectangle in it is found in a few milliseconds. The price is a promise that would have to be reworded: the program would look at something an Adobe application has drawn. So it is everybody's own choice. As it comes, nothing but documents is dimmed, and nothing that another program has drawn is looked at. Whoever ticks *Previews in dialogs* has it confined to the open dialogs of ticked products, and every text that says what the program reads says this as well. How the search works is in [Internals](internals.md#previews-in-dialogs).
+
+**Illustrator, InDesign, and InCopy have such a table all the same.** Their dialogs are one window with everything painted into it, so nothing else says which one is open, and the search alone missed half of the previews in a light interface and took a list for one. With the table, a preview is covered from the first moment, whatever is in it. The look is still there, to correct the table: it says whether something is in that place that has exactly its edges. What the table does not know is searched, and only a rectangle that has the size of a known preview is dimmed.
+
+**What cannot be told without looking again and again stays bright.** A dialog is open for a moment. A panel is open all day, and most of them, such as *Pages* in InDesign, have neither a window nor a name to go by. So only those are dimmed that have: the *Navigator* and the page thumbnails of Acrobat.
 
 **In doubt, leave it.** The two mistakes are not worth the same. A preview that stays bright is an annoyance. A color field that is dimmed shows wrong colors to somebody who is choosing one, and a list that is dimmed looks broken. Every rule errs on the side of leaving a rectangle alone, and the report under *Diagnostics...* names the rule.
 
@@ -157,9 +161,9 @@ There are four distinct answers to "why is nothing dimmed", and they used to be 
 
 **The global state is given twice**: the item's *word* changes between `Enabled` and `Disabled`, and the enabled state also carries a checkmark. One or the other alone was ambiguous — a lone "Enabled" reads equally as a label and as a button.
 
-**What is dimmed besides the documents is behind one item**, *Also dim*, between *Region* and *Strength*: which applications, how much of their windows, what else, and how strongly. It says how it is set before anybody opens it, as *Schedule* and *Strength* do: `Also dim (nothing)`, or `Also dim (previews, Navigator)`. Both are off as it comes: what is dimmed besides the document is a matter of taste, and nothing somebody did not ask for should turn dark. Two switches on the first level would save a step, but both are for Photoshop alone, which starts unticked under *Targets*, so nearly everybody would have two long lines in front of them that do nothing.
+**What is dimmed besides the documents is behind one item**, *Also dim*, between *Region* and *Strength*: which applications, how much of their windows, what else, and how strongly. It says how it is set before anybody opens it, as *Schedule* and *Strength* do: `Also dim (nothing)`, or `Also dim (previews, Navigator)`. All three are off as it comes: what is dimmed besides the document is a matter of taste, and nothing somebody did not ask for should turn dark. Switches on the first level would save a step, at the price of three long lines in front of everybody. A document that floats has no switch, because it is a document.
 
-**Each of the two names the products it works in**: `Previews in dialogs (Photoshop)`. Without the parenthesis, the tick would promise it for all five and look broken in the dialogs of four. While Photoshop is not ticked, the tick has no effect, so the item says what it takes and where that is: `Previews in dialogs (needs Photoshop under Targets)`. "Not selected", next to a tick, read as a contradiction of it.
+**Each of the three names the products it works in**: `Navigator panel (Illustrator, Photoshop)`. Without the parenthesis, the tick would promise it for all five and look broken in the rest. While none of these is ticked, the tick has no effect, so the item says what it takes and where that is: `Page thumbnails (needs Acrobat under Targets)`. "Not selected", next to a tick, read as a contradiction of it.
 
 **The Strength window puts the setting above the slider and its consequence below it**: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it, in gray. The percentage is what you chose and k is what the compositor multiplies by — one fact in two units, so they stay on one line; the sentence underneath is the only part you can check by looking at the screen, so it sits next to the thing that changes it. All three used to be pipe-separated on a single line above the slider, which asked the eye to do the splitting.
 

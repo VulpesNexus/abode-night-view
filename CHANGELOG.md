@@ -8,7 +8,7 @@ Versions follow [semantic versioning](https://semver.org/). The version is writt
 
 ## 1.6.0
 
-The page stays covered while you work, and two other places where Photoshop shows it can be dimmed along with it.
+The page stays covered while you work, and other places that show it can be dimmed along with it.
 
 ### Added
 
@@ -20,7 +20,13 @@ The page stays covered while you work, and two other places where Photoshop show
 
   **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with it by hand yet.
 
-- **The Navigator panel of Photoshop can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. A script has tried it in Photoshop 2026 and 2027, docked and floating.
+- **So can those in the dialogs of Illustrator, InDesign, InCopy, and Acrobat**, with the same switch: *Print*, *Print Booklet*, *Free Distort*, the options for brushes and for imported and placed files, *Set Page Boxes*, *Watermark*, and some more. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list. In the first three, the program knows the sizes of these dialogs in English. In another language, it goes by the size of the preview, which is the same there. In Acrobat, a preview is a window, and no dialog is looked at. A script has recorded these dialogs in Illustrator 2026, InDesign 2026 and 2027, InCopy 2027, and Acrobat 26.3, and the dimming has been tried on windows built like them.
+
+- **A document that floats in a window of its own is dimmed like any other**, in every product. Until now, it was left out.
+
+- **The Navigator panel of Photoshop and Illustrator can be dimmed as well**, which shows the whole page all the time. It is off as it comes, too: *Navigator panel* under *Also dim*, *--navigator=on*, or `navigator=1` in the settings file switches it on. It is dimmed by its place, docked, floating, or as the flyout of an icon, down to the line over its zoom field; no picture of it is read. A script has tried it in Photoshop 2026 and 2027, docked and floating. That of Illustrator has been recorded in 2026, and tried on windows built like it.
+
+- **And so can the page thumbnails of Acrobat**, in the panel of that name and in *Organize Pages*: *Page thumbnails* under *Also dim*, *--thumbnails=on*, or `thumbnails=1`. Off as it comes, and by their place alone.
 
 - *Diagnostics...* under the tray icon lists the last twenty different dialogs with their size, their controls, and every rectangle that could have been a preview, with the reason why it was dimmed or not. No title, no text, and nothing of a picture is in it. *--probe* names the class of window that is taken for a dialog.
 

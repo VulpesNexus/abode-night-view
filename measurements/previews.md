@@ -2,7 +2,7 @@
 
 Both are off as the program comes. How fast a preview in a dialog is covered and uncovered, what that costs, and what Windows does with windows that are new, hung, tied to each other, or left without an owner. The rules that follow from it are in [Internals](../docs/internals.md#previews-in-dialogs).
 
-**Unless a paragraph says so, no Adobe application was involved.** The dialogs are stand-ins with the window classes, the styles, the sizes, and the controls that were recorded in Photoshop 2027, and a preview that is painted straight into them. Some are made up after what those dialogs look like, *Curves* for example. Tool: `Audit.exe --previews-only`.
+**Unless a paragraph says so, no Adobe application was involved.** The dialogs are stand-ins with the window classes, the styles, the sizes, and the controls that were recorded in Photoshop 2027, or, where it says so, in Illustrator 2026 and InDesign 2027, and a preview that is painted straight into them. Some are made up after what those dialogs look like, *Curves* for example. Tool: `Audit.exe --previews-only`.
 
 Machine: a virtual machine with Windows 10 22H2 (19045), one processor core, 1920x1080, and a desktop that is drawn by the processor instead of a graphics card. Build: AbodeNightView.exe 1.6.0, x64.
 
@@ -95,6 +95,9 @@ From the first look after the call that changed the dialog, with looks about 2.5
 |---|---|---|---|
 | covered after a dialog has appeared, the first time: *Image Size* and a blur | 244 and 146 ms | 275 and 319 ms | 268 and 167 ms |
 | after *Liquify* has appeared, by the place of its picture and without a look, 6 times | 0 ms, at most 10 | 0 ms, at most 0 | 0 ms, at most 4 |
+| after a dialog of Illustrator or InDesign with a known size has appeared, the first time as well, 17 of them in two interface colors | 0 to 9 ms, at most 45 | 0 ms, at most 36 | 0 to 20 ms, at most 35 |
+| after one with another size has appeared, as in another language, 4 times | 112 to 146 ms | 105 to 206 ms | 120 to 186 ms |
+| gone again from a dialog that only happens to have such a size, 2 times | 111 and 112 ms | 86 and 102 ms | 102 and 115 ms |
 | after a dialog that was late to draw itself has done so | 43 ms | 73 ms | 70 ms |
 | after a dialog of a shape seen before has appeared, 8 times | 0 ms, at most 0 | 0 ms, at most 0 | 0 ms, at most 0 |
 | in place again after a move, 20 times | 2 ms, at most 6 | 3 ms, at most 6 | 3 ms, at most 11 |
@@ -175,6 +178,9 @@ The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1),
 | the same over gray and dark pages with photos between the lines | 3,480 | 1; by the controls alone, 867, and a photo was taken for a preview in 583 of them |
 | 67 recorded layouts over made-up windows of other programs, with lines of text, lists, and pictures on 17 background colors, asked for the same | 20,100 | 201; by the controls alone, as in an earlier build, 8,516 |
 | previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 546 | 0 |
+| dialogs of Illustrator and InDesign that are told by their size, with four pictures and with none, in the four interface colors, at 100 and 150 %, asked whether the preview is in its place (the same) | 680 | 0 |
+| the same made wider, as in another language, and searched for a preview of a known size | 384 | 0 |
+| all other sizes of dialogs that were recorded in Illustrator 2026 and in InDesign 2026 and 2027, compared with the known ones | 122 | 0 |
 | pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
 | the recorded *Color Picker* with the field and the bar of each of its nine modes, 27 colors, with *Only Web Colors* ticked and not, in the four interface colors, with the interface at the scaling of the monitor and at another one | 7,776 | 8 |
@@ -208,5 +214,6 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 
 - **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
 - **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it.
+- **Illustrator, InDesign, InCopy, and Acrobat themselves.** Their dialogs, panels, and documents that float were recorded, and the program was tried on windows built like them.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.

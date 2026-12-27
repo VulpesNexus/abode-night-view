@@ -12,6 +12,8 @@ What was tested, on what, how sure — and what is known not to work.
 - [What the Illustrator overlay covers](#what-the-illustrator-overlay-covers)
 - [Previews in dialogs](#previews-in-dialogs)
 - [The Navigator](#the-navigator)
+- [Page thumbnails](#page-thumbnails)
+- [Documents that float](#documents-that-float)
 - [Known limitations](#known-limitations)
 
 ---
@@ -143,9 +145,18 @@ Off as it comes; *Previews in dialogs* under *Also dim* switches it on.
 | product | status | evidence |
 |---|---|---|
 | Photoshop | Tested by a script | **Tested** in 2026 (27.11.2) and 2027 (28.0.1) on Windows 11, at 100 % scaling, with made-up pages: a script opened 86 different dialogs in each, and some of these in the other interface colors, and what was covered was compared with what is in them. Everything else was tested on stand-in windows with the same classes, sizes, and controls |
-| InDesign, Illustrator, InCopy, Acrobat | Not supported | Their dialogs have not been examined, so they are not looked at |
+| Illustrator | Expected | **Structurally expected** from what was recorded in 2026 (30.8.3) on Windows 11, at 100 % scaling, and with the interface in English: a script opened some 110 dialogs with made-up pages, and what the program makes of them was compared with what is in them. The covering was tested on stand-in windows with the same sizes and text fields. 2027 has not been examined |
+| InDesign | Expected | **Structurally expected** from what was recorded in 2026 (21.6.1) and 2027 (22.0.1) in the same way, with some 80 dialogs. The two do not differ in any of them |
+| InCopy | Expected | **Structurally expected** from what was recorded in 2027 (22.0.1) |
+| Acrobat | Expected | **Structurally expected** from what was recorded in 26.3 |
 
 **Covered in Photoshop**, exactly and only there: the preview of *Image Size*, also after a change of its size; of *Color Range* and *Replace Color*; of *Gaussian Blur*, *Motion Blur*, *Surface Blur*, *Box Blur*, *Smart Blur*, *Unsharp Mask*, *Smart Sharpen*, *Add Noise*, *Dust & Scratches*, *Median*, *High Pass*, *Minimum*, *Maximum*, *Emboss*, *Oil Paint*, *Trace Contour*, *Diffuse*, and *Wind*; of the older filters *Twirl*, *Ripple*, *Polar Coordinates*, *Spherize*, *Pinch*, *ZigZag*, *Crystallize*, *Pointillize*, *Mezzotint*, *Lens Flare*, *Wave*, and *Shear*; the large one of the *Filter Gallery*, *Mosaic*, *Lens Blur*, *Lens Correction*, *Adaptive Wide Angle* and its magnifier, *Vanishing Point*, and the print dialog, with the pasteboard around the page; the picture in *Liquify*, which the graphics card draws, and which is not looked at but dimmed by its place, between the two scroll bars; the one in *Save for Web*, without the color table, also with two and with four pictures; and the one in *Export As*, with the dark area around the page. *Sky Replacement* and *Match Color* have no preview, but the picture of the chosen sky and that of the source are dimmed, because they are pictures and glare like one. In *Select and Mask*, the document is still a document view of the main window, and is dimmed as one. In a dark interface, the white squares on which some of the older filters draw what they do in lines are dimmed as well, that of *Radial Blur* among them. **Left alone:** *Camera Raw*, on purpose; the older *Color Picker* with H, S, B, L, a, and b selected, the table of 2 to 256 colors in *Save for Web*, the lists of the *Filter Gallery*, *Layer Style*, *Levels*, *Curves*, *Threshold*, *Fill*, *Stroke*, and every other dialog without a preview that was opened, *Preferences* among them. *New Document*, *File Info*, and the dialogs to open, place, and save files are not looked at.
+
+**Covered in Illustrator:** the preview of *Print*, *Free Distort*, *Map Art* of *3D (Classic)*, *PDF Import Options*, *Photoshop Import Options*, and *Graph Design*, and those of the *Calligraphic*, *Scatter*, *Art*, and *Bristle Brush Options*; and in the dialogs that come from Photoshop, *Save for Web*, the *Effect Gallery*, and effects such as *Crystallize* and *Smart Blur*, the same as there. **In InDesign:** that of *Print*, *Print Booklet* on its page *Preview*, *Place PDF*, *Place InDesign Document*, *Image Import Options*, and *Insert MathML*. **In InCopy:** that of the three dialogs to place files, which are those of InDesign. **In Acrobat:** that of *Print*, *Set Page Boxes*, *Add Watermark*, *Add Background*, and *Flattener Preview*, and both of *Add Header and Footer*.
+
+**Left alone in these four:** every other dialog, among them *Color Picker*, *Stroke Styles*, *Export for Screens*, and the preview strip of *New Stroke Style*. *New Document* and the dialogs to open, place, and save files are not looked at, nor is anything in Acrobat. **Not examined:** *Recolor Artwork*, *Pattern Brush Options*, *SVG Import Options*, *PNG Options*, *Place PDF* in Illustrator, and *Combine Files* with files in it.
+
+**In another language**, the dialogs of Illustrator, InDesign, and InCopy can have other sizes than the ones the program knows, which are those of the English interface. The previews in them keep theirs, because these are fixed numbers in the files of both applications, the same for all languages. So where the size of a dialog is not known, the program searches it for a preview that has the size of a known one, and covers that some 0.2 s after the dialog has opened, instead of at once. This follows from the files, and has been tried with made-up dialogs only. If a preview stays bright, open the dialog and choose *Diagnostics...*: the line with the class and the size of the dialog is all that it takes to add it.
 
 **Not tried in Photoshop:** another scaling than 100 %, a second monitor, the newer *Color Picker* with rounded controls, *Export As* with two pictures, a bent curve in *Curves*, and *Reduce Noise*, which did not open. And nobody has worked with it by hand yet.
 
@@ -160,17 +171,33 @@ Off as it comes; *Navigator panel* under *Also dim* switches it on.
 | product | status | evidence |
 |---|---|---|
 | Photoshop | Tested by a script | **Tested** in 2026 (27.11.2) and 2027 (28.0.1) on Windows 11, at 100 % scaling: docked at three sizes, behind another tab and in front again, with one document, with two, and without any, in full screen mode with the menu bar, floating, and already floating when the program was started. As the flyout of an icon, the windows were only recorded, and the dimming was tested on windows built like them: covered to the pixel, gone and back with the tab, along with every change of size, and never twice |
-| Illustrator | Not supported | It has a *Navigator* as well, which has not been examined |
+| Illustrator | Expected | **Structurally expected** from what was recorded in 2026 (30.8.3), at 100 %, and with its interface at 150 %. Tested on windows built like it: docked, floating, and behind another tab |
+
+---
+
+## Page thumbnails
+
+Off as it comes; *Page thumbnails* under *Also dim* switches it on.
+
+Recorded in Acrobat 26.3, and tested on windows with the same names: the panel opened, closed, and scrolled, and *Organize Pages* in the place of the document and back. The views are covered to their edges, with the gray around the pages.
+
+The panels with small pages in the other products stay bright: *Pages* in InDesign, and *Layers*, *Links*, *Asset Export*, and *Flattener Preview* in Illustrator. No window and no name tells them from any other panel, and the program does not look at panels.
+
+---
+
+## Documents that float
+
+A document that has been taken out of its tabs is in a window of its own. It is dimmed like any other, as it comes. Such a window has been recorded in Illustrator 2026, in InDesign and Photoshop 2026 and 2027, and in InCopy 2027, and it is built in the same way in all of them. The dimming was tested on windows like it: moved, resized, over another one, and over the document in the main window. InDesign's *Story Editor* is such a document as well.
 
 ---
 
 ## Known limitations
 
-**A preview in a dialog can stay bright.** The search leaves alone whatever is not clearly a picture. In a dark interface, that is a preview in flat colors of which less than a quarter is white paper, a comic without shading on a colored background for example; a blur dialog that opens with a radius of some 30 pixels or more, because what is left of the picture then changes as evenly as a gradient does; and a dialog that opens on large square pixels, as on a picture at 800 % or more, because a table of colors looks like that. In a light interface, it is line art in black and white as well, because lists and graphs are drawn the same way there, and a blank page is only recognized in the top left corner of its dialog, where *Image Size* and the blur dialogs have it. In the light colors of Photoshop, the preview of *Color Range* stayed bright, and so did the white squares on which *Twirl* and *Shear* draw their lines. A preview smaller than 40 pixels (at 100 % scaling), a long one less than 100 pixels high, or one with a scroll bar at its right edge and none under it is not recognized either. And one with a gutter in the very gray of the interface near its right edge, and a narrow strip of even color after that, looks like the *Color Picker*. *Diagnostics...* under the tray icon says which rule it was. None of this holds for the older filters and the large ones, such as the *Filter Gallery*: their preview has two scroll bars, and is dimmed whatever is in it.
+**A preview in a dialog can stay bright.** The search leaves alone whatever is not clearly a picture. In a dark interface, that is a preview in flat colors of which less than a quarter is white paper, a comic without shading on a colored background for example; a blur dialog that opens with a radius of some 30 pixels or more, because what is left of the picture then changes as evenly as a gradient does; and a dialog that opens on large square pixels, as on a picture at 800 % or more, because a table of colors looks like that. In a light interface, it is line art in black and white as well, because lists and graphs are drawn the same way there, and a blank page is only recognized in the top left corner of its dialog, where *Image Size* and the blur dialogs have it. In the light colors of Photoshop, the preview of *Color Range* stayed bright, and so did the white squares on which *Twirl* and *Shear* draw their lines. A preview smaller than 40 pixels (at 100 % scaling), a long one less than 100 pixels high, or one with a scroll bar at its right edge and none under it is not recognized either. And one with a gutter in the very gray of the interface near its right edge, and a narrow strip of even color after that, looks like the *Color Picker*. *Diagnostics...* under the tray icon says which rule it was. None of this holds for the older filters and the large ones, such as the *Filter Gallery*: their preview has two scroll bars, and is dimmed whatever is in it. Nor does it matter in Illustrator, InDesign, and InCopy for a dialog that is known by its size.
 
 **One color field can be dimmed.** In the older *Color Picker*, with *Only Web Colors* ticked, S selected, and the color #333333 chosen, half of the bar beside the field has the color of the darkest interface, and the bar is what the field is told by. It is uncovered as soon as another color is chosen.
 
-**A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright, with an earlier build that was some 0.02 s faster. On a machine that was busy with other work, it was 0.1 to 0.5 s, and up to 1.2 s in the large dialogs, such as the *Filter Gallery*: Photoshop takes longer to paint a dialog then, and the program waits for it. The next time, a dialog of the same shape is covered at once.
+**A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright, with an earlier build that was some 0.02 s faster. On a machine that was busy with other work, it was 0.1 to 0.5 s, and up to 1.2 s in the large dialogs, such as the *Filter Gallery*: Photoshop takes longer to paint a dialog then, and the program waits for it. The next time, a dialog of the same shape is covered at once. In Illustrator, InDesign, and InCopy, only a dialog whose size is not known is covered late, and in Acrobat none is.
 
 **A dialog an application raises while it is in the background looks dimmed.** Windows will not let a non-foreground process take the top of the z-order — explicitly raising it does not help either; that was measured. Clicking the dialog fixes it instantly, and the overlay is click-through so the dialog is fully usable meanwhile. Not fixed, because the fix is the adjacency rule already measured as a flicker cause. Photoshop is the exception: with *Previews in dialogs* ticked, the program knows its dialogs, and one that opens in the background is above the overlay a quarter of a second later at most.
 

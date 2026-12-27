@@ -35,8 +35,9 @@ Region  >
       InDesign 2026  >   ✓ Canvas only / Document viewport / ...
 
 Also dim (nothing)  >               <- names what is ticked, such as "(previews)"
-      Previews in dialogs (needs Photoshop under Targets)    <- no effect until that is ticked
-      Navigator panel (needs Photoshop under Targets)
+      Previews in dialogs (Acrobat, Illustrator, InCopy, InDesign, Photoshop)
+      Navigator panel (Illustrator, Photoshop)
+      Page thumbnails (Acrobat)     <- "(needs Acrobat under Targets)" while that is not ticked
 
 Strength (55%)  >   ... ✓ 55% (k = 0.45) ...  Custom... (55%)
 ──────────────────────────
@@ -58,11 +59,13 @@ The tray menu is drawn by Windows into a menu that only exists while a pointer i
 
 *Strength* puts the setting above the slider and its consequence below it: `20% (k = 0.80)` over the control, and `255 (pure white) now displays as 204.` under it. The percentage is what you chose; k is what the compositor multiplies by.
 
-*Also dim* has what can be dimmed besides the documents. Neither is ticked as it comes. Both follow the same switch, schedule, and strength as the documents, and both need the product they name to be ticked under *Targets*, for now Photoshop.
+*Also dim* has what can be dimmed besides the documents. None of the three is ticked as it comes. They follow the same switch, schedule, and strength as the documents, and each works in the products it names, as far as these are ticked under *Targets*.
 
-*Previews in dialogs* dims the preview pictures in Photoshop's dialogs: *Image Size*, the blur filters, and others. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. A preview that is dark when the dialog opens is dimmed once it shows something bright. Without the tick, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
+*Previews in dialogs* dims the preview pictures in dialogs: *Image Size*, the blur filters, and others in Photoshop, and *Print*, the import options, and some more in the other products; [Compatibility](compatibility.md#previews-in-dialogs) has the list. Only the picture is dimmed, and only if it is clearly one; a list, a graph, a swatch, a color field, or a table of colors stays as it is. In Photoshop, a preview that is dark when the dialog opens is dimmed once it shows something bright. Without the tick, no dialog is looked at. [Internals](internals.md#previews-in-dialogs) says how a preview is found, and the README's [Safety check](../README.md#safety-check) what is read for it.
 
-*Navigator panel* dims the page in Photoshop's *Navigator* with its pasteboard, down to the line over the zoom field, wherever the panel is: docked, floating, or as the flyout of an icon. It goes with its tab, and it is left alone while no document is open. It is found by its place alone, and no picture of it is read.
+*Navigator panel* dims the page in the *Navigator* of Photoshop and Illustrator with its pasteboard, down to the line over the zoom field, wherever the panel is: docked, floating, or as the flyout of an icon. It goes with its tab, and it is left alone while no document is open. It is found by its place alone, and no picture of it is read.
+
+*Page thumbnails* dims the small pages in Acrobat, in the panel of that name and in *Organize Pages*, down to the edges of these views. They are found by their place alone as well.
 
 **Every checkmark is computed when the menu opens**, from the live state. Nothing stores a tick. The tooltip and the menu are produced by the same two functions from the same values, so they cannot disagree — asserted mechanically in `Audit.exe --selftest`.
 
@@ -100,9 +103,9 @@ The notification opens with the same state, on a line of its own:
 [OFF]
 ```
 
-Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; the previews in dialogs and the *Navigator* are not counted.
+Under it come how to switch it back on when it is off, the schedule if there is one, what each running product is doing, and how many overlays are active. That is the number of document views; what is ticked under *Also dim* is not counted.
 
-At the first launch after an update from 1.5.1 or earlier, it also says that previews can be dimmed, if Photoshop is ticked. That comes right after the state and is one line long, because Windows 10 shows no more than four lines of a notification, about 36 characters each. With a schedule or several products running, the end is not shown.
+At the first launch after an update from 1.5.1 or earlier, it also says that previews can be dimmed. That comes right after the state and is one line long, because Windows 10 shows no more than four lines of a notification, about 36 characters each. With a schedule or several products running, the end is not shown.
 
 It appears at launch, and whenever the switch is thrown **by hand** — the tray item, a double-click on the icon, or a shortcut. The clock does not raise one: a scheduled change at 03:00 is not worth waking anybody for.
 
@@ -175,8 +178,9 @@ AbodeNightView.exe --strength=55       dim to 55% (k = 0.45)
 AbodeNightView.exe --region=canvas     canvas | document | client | window, all products
 AbodeNightView.exe --region.photoshop=document
 AbodeNightView.exe --products=indesign,illustrator      only these, this run
-AbodeNightView.exe --previews=on       dim the previews in Photoshop's dialogs as well
-AbodeNightView.exe --navigator=on      dim the page in Photoshop's Navigator as well
+AbodeNightView.exe --previews=on       dim the previews in dialogs as well
+AbodeNightView.exe --navigator=on      dim the page in the Navigator panel as well
+AbodeNightView.exe --thumbnails=on     dim the page thumbnails in Acrobat as well
 AbodeNightView.exe --zmode=above       chase the z-order instead of owning the window
 AbodeNightView.exe --capture=exclude   keep the overlays out of screenshots (Win10 2004+)
 AbodeNightView.exe --pid=1234          track one process only
@@ -231,6 +235,7 @@ mode=neutral
 captures=1
 previews=0
 navigator=0
+thumbnails=0
 zmode=owned
 
 schedule=0
@@ -252,11 +257,11 @@ hotkey.darker=
 hotkey.quit=
 ```
 
-A setting that is on or off understands `1`, `on`, `true`, and `yes`, and `0`, `off`, `false`, and `no`, in any case, and so do *--previews=* and *--navigator=*. A value that is none of these gives the default. For `previews` and `navigator`, that is off, so no dialog is looked at because of a typing error.
+A setting that is on or off understands `1`, `on`, `true`, and `yes`, and `0`, `off`, `false`, and `no`, in any case, and so do *--previews=*, *--navigator=*, and *--thumbnails=*. A value that is none of these gives the default. For these three, that is off, so no dialog is looked at because of a typing error.
 
 An empty `hotkey.` value means nothing is bound, which is what ships. See [Shortcuts](#shortcuts) for why, and for what an upgrade from 1.2 does to the four values that used to be there.
 
-Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, the previews in dialogs, the *Navigator*, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
+Everything you change through the tray is written here immediately and is the default next time: enabled state, strength, mode, the schedule, per-product on/off, per-product region, what is ticked under *Also dim*, and the shortcuts. The strength shortcuts save once, half a second after you stop pressing them, rather than on every step. A save flushes the new file to the disk and renames it over the old one, so on an NTFS drive a crash or a power cut leaves the previous settings or the new ones, never a damaged file. FAT and exFAT drives, which many USB sticks use, cannot promise that. If the settings a launch should start from exist but cannot be read — a file another program has locked, a redirected *AppData* that is offline — that launch runs with defaults, says so in its startup notification, and saves nothing, so the defaults never replace the settings on disk. Restart it once the file is readable again.
 
 **Coming from Night View 1.0?** A *NightView.ini* next to the executable is imported automatically on first run, and so is one in *%APPDATA%\NightView* when there is no per-user copy yet and *--portable* is not given. One key changed meaning — `target=` named a *region* back when InDesign was the only product, so it becomes `region.indesign=`. Everything else keeps its name and its value. The old file is left where it is, so downgrading still works.
 
@@ -312,4 +317,6 @@ Attach both to an [issue](https://github.com/VulpesNexus/abode-night-view/issues
 
 A line `left out: not known to be painted` names a window in the dialog whose place is not looked at, and `NOT SEARCHED` says why a dialog as a whole was not. Each other rectangle was large enough to be asked about. The first line says what it was taken for, and the second has the numbers behind that, in percent. There is no title of a dialog, no text of a control, and nothing of a picture in the report.
 
-If the dialog is not in the list, look at the end of it for a line like `Photoshop SomeClass with a title bar, 656x413: not a dialog this build knows`. Those are the other windows that Photoshop has open at that moment, so leave the dialog open while the report is written. Many of them are panels. Under `Navigator panel`, the report lists the panels that are open, with their size and the first control in each, and says which one it takes for the *Navigator*.
+In Illustrator, InDesign, and InCopy, a preview counts only if it has the size of a known one, so a line may say `no preview of this size is known`. With an interface that is not in English, or in another version, that can be a preview all the same. The first line of the dialog, `InDesign #32770 568x579, dpi 96, ...`, and the rectangles under it are what it takes to add it.
+
+If the dialog is not in the list, look at the end of it for a line like `Photoshop SomeClass with a title bar, 656x413: not a dialog this build knows`. Those are the other windows that the application has open at that moment, so leave the dialog open while the report is written. Many of them are panels. Under `Navigator panel`, the report lists the panels that are open, with their size and the first control in each, and says which one it takes for the *Navigator*.

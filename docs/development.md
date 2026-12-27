@@ -64,12 +64,12 @@ Development-tree tools:
 
 ```powershell
 .\Audit.exe               # mechanical checks against windows it owns: about
-                          #   230 on one monitor, more on several
+                          #   300 on one monitor, more on several
 .\Audit.exe --windows-only     # without what reads the screen or needs the
                                #   foreground
 .\Audit.exe --previews-only    # only what is dimmed besides the documents, the
                                #   previews in dialogs above all
-.\Audit.exe --selftest    # 780 checks: hotkeys, settings, migration, adapters,
+.\Audit.exe --selftest    # 800 checks: hotkeys, settings, migration, adapters,
                           #   the schedule, finding previews, the Navigator,
                           #   the notification, restart state, dialog layout,
                           #   text measurement, text spacing, and the license
@@ -78,9 +78,9 @@ Development-tree tools:
 .\Transfer.exe off.png on.png
 ```
 
-*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and panels and dialogs with the classes and controls of Photoshop's — so geometry, photometry, ownership, input transparency, lifecycle, the whole multi-target state machine, the *Navigator*, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
+*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and panels and dialogs with the classes and controls of the real ones — so geometry, photometry, ownership, input transparency, lifecycle, the whole multi-target state machine, the *Navigator*, the page thumbnails, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
 
-Without a switch, it takes over the desktop for about three and a half minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and leaves the previews in dialogs switched off, so that no dialog is looked at: on a desktop that is not shown, Windows may answer that with a picture of the one that is.
+Without a switch, it takes over the desktop for about seven minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and leaves the previews in dialogs switched off, so that no dialog is looked at: on a desktop that is not shown, Windows may answer that with a picture of the one that is.
 
 ---
 
@@ -123,6 +123,8 @@ Already done, and recorded as **manual visual validation** rather than as a meas
 Still outstanding:
 
 - **Working with the previews in Photoshop's dialogs**, with *Previews in dialogs* ticked. A script has opened them, at 100 % scaling, and compared what is covered with what is in them; [Compatibility](compatibility.md#previews-in-dialogs) has the list. It has not worked in them. Drag the picture in the preview, zoom in and out, move the sliders, resize *Image Size*, *Smart Sharpen*, the *Filter Gallery*, and *Liquify* by hand, close them with *OK*, *Cancel*, *Esc*, and the title bar, and look for a preview that stays bright or becomes so, and above all for a dark rectangle that stays behind. Open the tray menu while Photoshop is busy with a filter. Go to *2-Up* in *Export As*, and open *Reduce Noise*, which the script has not. Open a dialog on a picture at 800 % or more; its preview is expected to stay bright. On a scaled monitor, and with a second one. *Diagnostics...* under the tray icon has the reasons.
+- **Working with the dialogs of Illustrator, InDesign, InCopy, and Acrobat**, with *Previews in dialogs* ticked: go through the pages of *Print* and *Print Booklet*, switch *Show Preview* off and on, resize *Map Art*, and look for anything that is dimmed and is no preview. Above all with an interface that is not in English: whether a preview is dimmed there, and if it is not, what *Diagnostics...* says about that dialog.
+- **Working with documents that float.** Take a document out of its tabs and put it back, move it over the one in the main window and over another one that floats, and across two monitors. Look for a page that is dimmed twice or not at all.
 - **Working with the *Navigator*.** Drag the frame in it, zoom with the slider, change its tab group, dock and undock it, collapse it to an icon, resize the dock, and go through the full screen modes with *F*. Look for a dark rectangle where the panel is not, and for a page that is dimmed twice.
 - **What is no preview and has not been looked at yet.** Look for anything that is dimmed in: the newer *Color Picker* with rounded controls, small and enlarged, with H, S, B, L, a, and b selected in turn; the older one with *Only Web Colors* ticked; the *Gradient Editor* and its list of presets; the *Color Table* of an indexed picture; *Color Libraries*; the other pages of *Layer Style*; *New Document* with templates that show photos; *Curves* with a bent curve; and *Levels*, a second time on a picture it has just been applied to.
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
@@ -151,8 +153,7 @@ src/
   DialogPicture.cs        the picture of one dialog, for a moment: the only look
                           at pixels while the program runs
   PreviewWatch.cs         the open dialogs, and what is covered in them
-  Navigator.cs            which panel is Photoshop's Navigator, and where the page
-                          is in it
+  Navigator.cs            which panel is the Navigator, and where the page is in it
   Balloon.cs              the notification, and the artwork on it
   Dialogs.cs              the Schedule and Strength windows, and display scaling
   Hotkeys.cs              parser, manager, live-layout AltGr probe, editor dialog,
