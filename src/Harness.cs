@@ -147,7 +147,7 @@ internal static class HarnessNative
 internal sealed class SyntheticApp : IDisposable
 {
     public const string FrameClass = "NVHarnessFrame";
-    private const string InnerClass = "NVHarnessInner";
+    internal const string InnerClass = "NVHarnessInner";
     private const string PopupClass = "NVHarnessPopup";
 
     public static readonly int[] Levels = { 0, 32, 64, 128, 192, 255 };
@@ -188,7 +188,7 @@ internal sealed class SyntheticApp : IDisposable
                                         StandInDialog.DialogClass, StandInDialog.ViewClass,
                                         "StandardMultiplugin_WindowClass", "PSFilter_WindowClass",
                                         "Liquify_D3D12Window", "CRProxyPane", "CRHistogram", StandInDialog.PaneClass,
-                                        "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView" })
+                                        "OWL.Palette", "OWL.ResizeGripper", "OWL.FrameDrawer", "OWL.ShadowView", "OWL.DocumentWindow" })
         {
             var wc = new HarnessNative.WNDCLASS
             {
@@ -561,6 +561,43 @@ internal sealed class SyntheticApp : IDisposable
         Reveal(h);
         return h;
     }
+}
+
+/// <summary>
+/// A document in a window of its own, as after Float in Window: the application's window owns it,
+/// and it is built the same way inside. Hidden until <see cref="Show"/>.
+/// </summary>
+internal sealed class StandInFloat : IDisposable
+{
+    public readonly IntPtr Handle;
+    private readonly IntPtr[] _inside = new IntPtr[5];
+
+    public StandInFloat(SyntheticApp app, Rectangle r)
+    {
+        const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
+        IntPtr inst = HarnessNative.GetModuleHandleW(null);
+        Handle = HarnessNative.CreateWindowExW(0x00080100, "OWL.DocumentWindow", "", HarnessNative.WS_POPUP | HarnessNative.WS_OVERLAPPEDWINDOW | HarnessNative.WS_CLIPCHILDREN,
+                                               r.X, r.Y, r.Width, r.Height, app.Frame, IntPtr.Zero, inst, IntPtr.Zero);
+        IntPtr parent = Handle;
+        string[] classes = { "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document", SyntheticApp.InnerClass };
+        for (int i = 0; i < 5; i++) parent = _inside[i] = HarnessNative.CreateWindowExW(0, classes[i], "", child, 0, 0, 10, 10, parent, IntPtr.Zero, inst, IntPtr.Zero);
+        SetBounds(r);
+    }
+
+    public void SetBounds(Rectangle r)
+    {
+        HarnessNative.MoveWindow(Handle, r.X, r.Y, r.Width, r.Height, true);
+        Native.RECT c = Native.ClientRectOnScreen(Handle);
+        for (int i = 0; i < 3; i++) HarnessNative.MoveWindow(_inside[i], 0, 0, c.W, c.H, true);
+        HarnessNative.MoveWindow(_inside[3], 1, 1, c.W - 2, c.H - 2, true);
+        HarnessNative.MoveWindow(_inside[4], 16, 16, c.W - 34, c.H - 34, true);
+    }
+
+    public Native.RECT Canvas { get { return Native.RectOf(_inside[4]); } }
+
+    public void Show() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_SHOWNA); }
+    public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
+    public void Dispose() { if (Native.IsWindow(Handle)) HarnessNative.DestroyWindow(Handle); }
 }
 
 /// <summary>

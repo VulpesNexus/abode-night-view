@@ -32,6 +32,8 @@
 //    steadiness   a click, a refused owner link, a second window, and a view that
 //                 is gone for a moment must not uncover the page, and the overlay
 //                 on it must not stay above the application's own windows.
+//    Floating     a document in a window of its own is covered like one in the
+//                 application's window, and neither overlay lies on the other
 //    Navigator    the page in that panel is covered by its place, docked or as a
 //                 flyout, and only while the panel is in front.
 //    previews     the preview in a dialog is covered, stays so, and is uncovered
@@ -272,6 +274,8 @@ internal static partial class Audit
             Steadiness();
             Say("");
             Navigator();
+            Say("");
+            Floating();
             Say("");
             AskingWindows();
             if (!_windowsOnly)
@@ -1361,6 +1365,106 @@ internal static partial class Audit
                 File.Delete(Path.Combine(_sandbox, "AbodeNightView.ini"));
             }
         }
+        Pump(300);
+    }
+
+    /// <summary>
+    /// Documents in windows of their own, beside one in the application's window. Nothing is read
+    /// here, either.
+    /// </summary>
+    static void Floating()
+    {
+        Say("  Documents that float");
+        Say("  ------------------------------------------------------------------");
+        StopNv();
+        Pump(200);
+        string harness = "--on --products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass +
+                         ":photoshop --strength=" + _strength + " --zmode=owned --navigator=on --region=";
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 1))
+        using (var one = new StandInFloat(app, new Rectangle(500, 300, 640, 420)))
+        using (var two = new StandInFloat(app, new Rectangle(700, 180, 520, 380)))
+        {
+            one.Show();
+            _nv = Start(harness + "canvas");
+            Native.RECT docked = app.CanvasRect(0);
+            bool ready = Await(delegate(List<IntPtr> o) { return Covers(docked) && Covers(one.Canvas); }, 15000);
+            Check(ready, "a document that floats is covered exactly, like the one in the application's window",
+                  "want " + one.Canvas + " and " + docked + ", have " + AllRects());
+            if (!ready) return;
+            IntPtr page = OverlayOver(docked), ov = OverlayOver(one.Canvas);
+            Check(Overlays().Count == 2 && Native.GetWindow(ov, Native.GW_OWNER) == one.Handle && IsAbove(ov, one.Handle) &&
+                  Native.GetWindow(page, Native.GW_OWNER) == app.Frame && IsAbove(one.Handle, page) && IsAbove(page, app.Frame),
+                  "each overlay belongs to the window of its document, and the one on the page is under the document that floats", OverlayCount());
+
+            var pageSeen = new Watcher(() => Native.IsWindowVisible(page) && Native.RectOf(page).Same(docked) && IsAbove(page, app.Frame));
+            Times shown = new Times(), hidden = new Times(), moves = new Times(), sizes = new Times();
+            for (int i = 0; i < 6; i++)
+            {
+                two.Show();
+                shown.Add(Until(() => Covers(two.Canvas), 2000, pageSeen));
+                Pump(120, pageSeen);
+                two.Hide();
+                hidden.Add(Until(() => Overlays().Count == 2, 2000, pageSeen));
+                Pump(120, pageSeen);
+            }
+            Check(shown.AtOnce && hidden.AtOnce, "taken out of its tabs, one is covered at once, and closed, it takes its overlay along", "6 times, " + shown + ", and " + hidden);
+            two.Show();
+            Until(() => Covers(two.Canvas), 2000);
+            for (int i = 1; i <= 10; i++)
+            {
+                two.SetBounds(new Rectangle(700 - 14 * i, 180 + 9 * i, 520, 380));
+                moves.Add(Until(() => Covers(two.Canvas), 1000, pageSeen));
+            }
+            Check(moves.AtOnce, "it follows that window at once when it is moved", "10 times, " + moves);
+            // The canvas gets its size last, and it has no event that is waited for, as in the
+            // application's window: the next tick sees it.
+            for (int i = 1; i <= 6; i++)
+            {
+                two.SetBounds(new Rectangle(560, 270, 520 + 6 * i, 380 + 5 * i));
+                sizes.Add(Until(() => Covers(two.Canvas), 1000, pageSeen));
+            }
+            Check(sizes.Within(400), "and with the next tick when it is resized", "6 times, " + sizes);
+            Check(pageSeen.Missed == 0, "all the while, the overlay in the application's window is not disturbed", pageSeen.ToString());
+
+            // Windows raises everything an application owns when that is activated, also what lies
+            // on its page: over the documents that float, which would be dimmed twice then.
+            foreach (var above in new[] { new { Name = "that on the page", Top = page }, new { Name = "that on the other one", Top = OverlayOver(one.Canvas) } })
+            {
+                bool over = false;
+                for (int i = 0; i < 5 && !over; i++)
+                {
+                    Native.SetWindowPos(two.Handle, above.Top, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+                    over = IsAbove(above.Top, two.Handle);
+                }
+                double ms = HowLongAbove(above.Top, two.Handle);
+                Check(over && ms <= 400, "a document that has got under another overlay, " + above.Name + ", is above it again soon", over ? "after " + Ms(ms) : "it could not be put there");
+            }
+            two.Hide();
+            Until(() => Overlays().Count == 2, 2000);
+
+            // The Navigator is there for whatever document there is.
+            app.PanelWidth = 420;
+            app.SetViewportCount(0);
+            Native.RECT c = app.ClientRect;
+            using (var panel = new StandInPanels(app, false, new Rectangle(c.W - 410, 40, 380, 520)))
+            {
+                foreach (string region in new[] { Region.Canvas, Region.Client })
+                {
+                    if (region == Region.Client) { StopNv(); _nv = Start(harness + region); }
+                    using (var fly = region == Region.Canvas ? null : new StandInPanels(app, true, new Rectangle(140, 160, 260, 330)))
+                    {
+                        if (fly != null) fly.Show();
+                        double t = Until(() => fly == null ? Covers(panel.Page) && Covers(one.Canvas) : Covers(fly.Page) && Covers(Native.ClientRectOnScreen(one.Handle)), 8000);
+                        Check(t >= 0, "with a document that floats and none in the application's window, the Navigator is covered, with the region " + region, AllRects());
+                        one.Hide();
+                        t = Until(() => !Covers(fly == null ? panel.Page : fly.Page), 5000);
+                        Check(t >= 0, "and is not when that has closed as well", t < 0 ? AllRects() : Ms(t));
+                        one.Show();
+                    }
+                }
+            }
+        }
+        StopNv();
         Pump(300);
     }
 

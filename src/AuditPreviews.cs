@@ -1513,7 +1513,8 @@ internal static partial class Audit
         int _never;
         public void Add(double ms) { if (ms < 0) _never++; else _ms.Add(ms); _ms.Sort(); }
         double Median { get { return _ms.Count == 0 ? double.MaxValue : _ms[_ms.Count / 2]; } }
-        public bool AtOnce { get { return _never == 0 && Median <= 40 && _ms[_ms.Count - 1] <= 300; } }
+        public bool AtOnce { get { return Median <= 40 && Within(300); } }
+        public bool Within(double ms) { return _never == 0 && _ms[_ms.Count - 1] <= ms; }
         public override string ToString()
         {
             return (_never > 0 ? "NEVER in " + _never + " of " + (_never + _ms.Count) + "; " : "") +

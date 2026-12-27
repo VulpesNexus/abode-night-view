@@ -342,7 +342,13 @@ internal class OwlTarget : AdobeTarget
     public override string Id { get { return _id; } }
     public override string Family { get { return _family; } }
     public override string[] ProcessNames { get { return new[] { _proc }; } }
-    public override string[] FrameClasses { get { return new[] { _frameClass }; } }
+
+    /// <summary>
+    /// The application's window, and that of a document that floats: a top-level window of its
+    /// own, which the first one owns, and which is built the same way inside. In Illustrator,
+    /// InDesign, and Photoshop 2026 and 2027, and in InCopy 2027, it has this class.
+    /// </summary>
+    public override string[] FrameClasses { get { return new[] { _frameClass, "OWL.DocumentWindow" }; } }
 
     public override string ExpectedStructure
     {

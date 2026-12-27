@@ -293,6 +293,9 @@ internal sealed class FrameTrack
     public AdobeTarget Adapter;
     public IntPtr Frame;
     public uint Pid;
+
+    /// <summary>It is no main window, but that of a document which floats.</summary>
+    public bool Floats;
     public string Label = "";
     public string Version = "";
 
@@ -740,7 +743,8 @@ internal sealed class AbodeNvContext : ApplicationContext
                 // and re-scanning on it is what made editing flicker. But a new
                 // top-level window of a class we recognize IS how a product being
                 // launched, or a second document being tiled, first becomes visible.
-                if (Native.GetParent(hwnd) == IntPtr.Zero) { Sync(true); return; }
+                // So is that of a document taken out of its tabs, which is owned.
+                if (Native.GetParent(hwnd) == IntPtr.Zero || IsFrame(hwnd)) { Sync(true); return; }
 
                 // A dialog is not one of those: for a window that is owned,
                 // GetParent gives the owner.
@@ -790,6 +794,14 @@ internal sealed class AbodeNvContext : ApplicationContext
     {
         foreach (var ft in _tracks.Values)
             if (ft.Viewports.Contains(viewport)) ft.SinceFullScan = int.MaxValue;
+    }
+
+    /// <summary>Is this a window that an application which is tracked shows documents in?</summary>
+    private bool IsFrame(IntPtr hwnd)
+    {
+        string cls = Native.ClassOf(hwnd);
+        uint pid; Native.GetWindowThreadProcessId(hwnd, out pid);
+        return _detected.Exists(f => f.Pid == pid && f.Adapter.OwnsFrameClass(cls));
     }
 
     /// <summary>The dialog this window is, if it belongs to an application that is
@@ -944,7 +956,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         {
             uint pid; Native.GetWindowThreadProcessId(place.Top, out pid);
             FrameTrack ft = null;
-            foreach (var t in _tracks.Values) if (t.Pid == pid && (ft == null || t.Frame == place.Top)) ft = t;
+            foreach (var t in _tracks.Values) if (t.Pid == pid && !t.Floats && (ft == null || t.Frame == place.Top)) ft = t;
             if (ft == null) continue;
 
             bool docked = ft.Frame == place.Top, document = false, dimmed = false;
@@ -954,14 +966,16 @@ internal sealed class AbodeNvContext : ApplicationContext
                 Native.RECT r = wanted[i].Value;
                 if (wanted[i].Key.Pid != pid) continue;
                 document = true;
-                if (x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) dimmed = true;
+                // Not by a document that floats over the panel. It need not hide all of that.
+                if (wanted[i].Key == ft && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) dimmed = true;
             }
             string region = RegionFor(ft.Adapter);
             if (region == Region.Window || region == Region.Client)
             {
                 // While a view is rebuilt, and between two documents of one tab group, there is
                 // none for a moment.
-                bool has = ViewportsOf(ft).Count > 0;
+                bool has = false;
+                foreach (var t in _tracks.Values) if (t.Pid == pid && ViewportsOf(t).Count > 0) has = true;
                 ft.HadDocument |= has;
                 document = ft.HadDocument && TrackingRules.Counts(has, ref ft.NoDocumentSince, Environment.TickCount);
             }
@@ -1024,6 +1038,7 @@ internal sealed class AbodeNvContext : ApplicationContext
                 _tracks[d.Frame] = ft;
             }
             ft.Adapter = d.Adapter; ft.Frame = d.Frame; ft.Pid = d.Pid;
+            ft.Floats = Native.GetWindow(d.Frame, Native.GW_OWNER) != IntPtr.Zero;
             ft.Label = d.Label; ft.Version = d.ProductVersion ?? "";
         }
 
@@ -1211,7 +1226,8 @@ internal sealed class AbodeNvContext : ApplicationContext
             // Four separate conditions, and they are not the same question:
             //   - not above the owner at all      -> the burial defect
             //   - a FOREIGN window in between     -> we are dimming somebody else
-            //   - a dialog we follow in between   -> we are dimming a dialog, or a panel
+            //   - a dialog we follow in between   -> we are dimming a dialog, a panel, or a
+            //                                        document that floats
             //   - just activated                  -> re-seat below the owner's own
             //                                        floating panels, once
             // What is deliberately NOT here is "not adjacent to the owner", checked
@@ -1347,7 +1363,8 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// flyouts, in-canvas editors -- constantly appear between the two, and
     /// correcting for each of them is a visible flash on every click. Windows
     /// belonging to the owner, and our own overlays, are therefore ignored here;
-    /// only a foreign window is a fault, and a dialog that is followed. There are few
+    /// only a foreign window is a fault, and one that has overlays of its own: a dialog
+    /// that is followed, a panel, or a document that floats. There are few
     /// of those, and they stay for a while. Windows leaves one under the overlay on the
     /// page when its application is not in front, and tells nobody, because it is the
     /// dialog that has been moved.
@@ -1370,7 +1387,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             if (Native.IsCloaked(h)) continue;             // in the z-order, not on the screen
             if (Native.RectOf(h).IsEmpty) continue;
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
-            if (pid == _selfPid || pid == framePid && !_previews.IsOpen(h) && !_drawers.ContainsKey(h)) continue;
+            if (pid == _selfPid || pid == framePid && !_previews.IsOpen(h) && !_drawers.ContainsKey(h) && !_tracks.ContainsKey(h)) continue;
             return true;
         }
         return false;   // owner not found below us; IsAbove already covers that case
@@ -2038,7 +2055,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         if (_dimNavigator)
             foreach (var d in _detected)
             {
-                if (!d.Adapter.HasPanels) continue;
+                if (!d.Adapter.HasPanels || Native.GetWindow(d.Frame, Native.GW_OWNER) != IntPtr.Zero) continue;
                 var windows = new List<IntPtr> { d.Frame };
                 foreach (IntPtr h in _panelWindows) { uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == d.Pid) windows.Add(h); }
                 sb.Append(NavigatorWatch.Describe(d.Adapter.ShortName, windows));
