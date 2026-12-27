@@ -475,7 +475,7 @@ internal sealed class PreviewWatch : IDisposable
         d.PartlyAway = onDisplay != null;
         // Of one that may not have drawn itself yet, only what shows that is copied at first. And
         // where the place of the preview is known, nothing but that place besides.
-        var known = new KnownPreview { Place = d.Place, IsSize = d.Sized ? product.IsOfAKnownPreview : (Predicate<Native.RECT>)null };
+        var known = new KnownPreview { Place = d.Place, IsSize = d.Sized ? r => product.IsOfAKnownPreview(r, controls) : (Predicate<Native.RECT>)null };
         List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi);
         Native.RECT near = d.Place;
         near.Left -= PreviewFinder.Around; near.Top -= PreviewFinder.Around; near.Right += PreviewFinder.Around; near.Bottom += PreviewFinder.Around;

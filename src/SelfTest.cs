@@ -332,7 +332,7 @@ internal static class SelfTest
             looks++;
             AdobeTarget t = placeIn(ai, d, p.W, p.H).IsEmpty ? id : ai;
             return PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)Math.Round(96 * k), isNew, null, 0, false,
-                                      new KnownPreview { Place = placeIn(t, d, p.W, p.H), IsSize = t.IsOfAKnownPreview });
+                                      new KnownPreview { Place = placeIn(t, d, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, d.ControlsAt(k)) });
         };
         Func<PreviewReading, Native.RECT, bool> has = (r, at) =>
             r.Failure == null && r.Candidates.Count == 1 && r.Candidates[0].Kind == PreviewKind.Picture && r.Candidates[0].Rect.Same(at);
@@ -376,7 +376,7 @@ internal static class SelfTest
         // Without a text field, the edges have to prove that the dialog has drawn itself.
         MadeUpDialog bare = MadeUpDialog.FreeDistort();
         Func<Picture, PreviewReading> asNew = p => PreviewFinder.Find(p.Px, p.W, p.H, new List<DialogControl>(), 96, true, null, 0, false,
-                                                                      new KnownPreview { Place = bare.Preview, IsSize = ai.IsOfAKnownPreview });
+                                                                      new KnownPreview { Place = bare.Preview, IsSize = r => ai.IsOfAKnownPreview(r, nothing) });
         Picture under = bare.Paint(83, 1, Picture.Manga(bare.Preview.W, bare.Preview.H));
         under.Fill(bare.W - 5, 40, 5, 200, 0xFFFFFF);
         bool grays = true;
@@ -422,27 +422,52 @@ internal static class SelfTest
         Check(wrong == null, "what comes into a known place later on, with another page of the dialog, is let go within half a second of the first look", wrong);
         wrong = null;
 
-        // Another language: the dialog has another size, and the preview its own one.
-        int found = 0, all3 = 0;
+        // Another language: the dialog has another size, and the preview its own one. The scroll bar of
+        // Print Booklet comes along with that.
+        int found = 0, tries = 0;
         foreach (var d in all)
             foreach (int theme in MadeUpDialog.Themes)
                 foreach (int wider in new[] { 24, 70 })
                 {
                     if (d.Resizable) continue;
+                    double k = wider == 70 && d.H < 600 ? 1.5 : 1;
                     MadeUpDialog other = d.InAnotherLanguage(wider, wider / 2);
                     AdobeTarget t = Array.Exists(ai.KnownDialogs, x => x.H == d.H && x.Preview.Same(d.Preview)) ? ai : id;
-                    foreach (Picture content in new[] { Picture.Manga(d.Preview.W, d.Preview.H), new Picture(d.Preview.W, d.Preview.H, 0xFFFFFF), Picture.Photo(d.Preview.W, d.Preview.H) })
+                    Native.RECT at = MadeUpDialog.Scaled(other.Preview, k), allowed = at;
+                    allowed.Bottom += d.Bar > 0 ? (int)(13 * k) : 0;
+                    var misses = new List<string>();
+                    foreach (Picture content in new[] { Picture.Manga(at.W, at.H), new Picture(at.W, at.H, 0xFFFFFF), Picture.Photo(at.W, at.H) })
                     {
-                        Picture p = other.Paint(theme, 1, content);
-                        PreviewReading read = PreviewFinder.Find(p.Px, p.W, p.H, other.ControlsAt(1), 96, true, null, 0, false,
-                                                                 new KnownPreview { Place = placeIn(t, other, p.W, p.H), IsSize = t.IsOfAKnownPreview });
+                        Picture p = other.Paint(theme, k, content);
+                        PreviewReading read = PreviewFinder.Find(p.Px, p.W, p.H, other.ControlsAt(k), (int)(96 * k), true, null, 0, false,
+                                                                 new KnownPreview { Place = placeIn(t, other, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, other.ControlsAt(k)) });
                         List<PreviewCandidate> pictures = read.Candidates.FindAll(c => c.Kind == PreviewKind.Picture);
-                        all3++;
-                        if (pictures.Exists(c => !TargetRegistry.Inside(c.Rect, other.Preview, 2))) wrong = wrong ?? d.Name + " in " + theme + ": " + pictures[0].Rect;
-                        if (pictures.Count == 1 && TargetRegistry.Inside(other.Preview, pictures[0].Rect, 2)) found++;
+                        tries++;
+                        if (pictures.Exists(c => !TargetRegistry.Inside(c.Rect, allowed, 2))) wrong = wrong ?? d.Name + " in " + theme + ": " + pictures[0].Rect;
+                        if (pictures.Count == 1 && TargetRegistry.Inside(at, pictures[0].Rect, 2)) found++;
+                        else misses.Add(read.Failure ?? (read.Candidates.Count == 0 ? "nothing" : read.Candidates[0].Kind + " " + read.Candidates[0].Rect));
                     }
+                    if (misses.Count == 3) wrong = wrong ?? d.Name + " in " + theme + " at " + 100 * k + " %: " + misses[0];
                 }
-        Check(wrong == null && found * 10 >= all3 * 9, "in a dialog that is wider, as in another language, the preview is found by its own size, and nothing else is", wrong ?? found + " of " + all3);
+        Check(wrong == null && found * 10 >= tries * 9, "in a dialog that is wider, as in another language, the preview is found by its own size, and nothing else is", wrong ?? found + " of " + tries);
+        wrong = null;
+
+        // At which scaling a size counts. All of these were recorded, or are a recorded box at another scaling.
+        foreach (var x in new[] {
+            new { T = ai, Size = "130x130", Field = 16, Known = true, What = "Scatter Brush Options" }, new { T = ai, Size = "193x193", Field = 23, Known = true, What = "the same at 150 %" },
+            new { T = ai, Size = "130x130", Field = 40, Known = false, What = "the angles of Smart Guides at 250 %" }, new { T = ai, Size = "195x195", Field = 60, Known = false, What = "the same at 375 %" },
+            new { T = id, Size = "130x130", Field = 32, Known = false, What = "a grid for transparency at 200 %" }, new { T = id, Size = "195x195", Field = 48, Known = false, What = "the same at 300 %" },
+            new { T = ai, Size = "98x123", Field = 123, Known = true, What = "Photoshop Import Options, whose text field has several lines" }, new { T = ai, Size = "147x184", Field = 184, Known = true, What = "the same at 150 %" },
+            new { T = ai, Size = "304x210", Field = 0, Known = true, What = "Free Distort, without a text field" }, new { T = ai, Size = "456x315", Field = 0, Known = true, What = "the same at 150 %" },
+            new { T = id, Size = "558x343", Field = 0, Known = true, What = "Print Booklet with its scroll bar" }, new { T = id, Size = "558x330", Field = 0, Known = true, What = "the same without it" },
+            new { T = id, Size = "837x515", Field = 0, Known = true, What = "the same at 150 %" }, new { T = id, Size = "277x310", Field = 0, Known = false, What = "the list in Stroke Styles" } })
+        {
+            var inside = new List<DialogControl>();
+            if (x.Field > 0) foreach (int more in new[] { 200, 0, 1 }) inside.Add(new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(300, 40, 80, x.Field + more) });
+            string[] f = x.Size.Split('x');
+            if (x.T.IsOfAKnownPreview(MadeUpDialog.Rect(20, 30, int.Parse(f[0]), int.Parse(f[1])), inside) != x.Known) wrong = wrong ?? x.What + ": " + x.Size;
+        }
+        Check(wrong == null, "a size counts only at the scaling that the text fields of the dialog have, where it has any", wrong);
         wrong = null;
         string taken = "", kinds = "";
         foreach (int theme in MadeUpDialog.Themes)
@@ -451,7 +476,7 @@ internal static class SelfTest
             Func<KnownPreview, PreviewReading> read = known => PreviewFinder.Find(p.Px, p.W, p.H, new List<DialogControl>(), 96, false, null, 0, false, known);
             if (Dims(read(default(KnownPreview)))) taken += " " + theme;
             foreach (var c in read(default(KnownPreview)).Candidates) kinds += "; " + theme + ": " + c.Kind + " " + c.Rect + ", " + c.Numbers;
-            if (Dims(read(new KnownPreview { IsSize = id.IsOfAKnownPreview }))) wrong = wrong ?? theme.ToString(CultureInfo.InvariantCulture);
+            if (Dims(read(new KnownPreview { IsSize = r => id.IsOfAKnownPreview(r, nothing) }))) wrong = wrong ?? theme.ToString(CultureInfo.InvariantCulture);
         }
         Check(wrong == null && taken != "", "the list in Stroke Styles, which is a picture to a mere search, has no such size", wrong ?? "a search takes it for one in" + (taken == "" ? " no interface" + kinds : taken));
     }

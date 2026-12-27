@@ -635,6 +635,10 @@ internal sealed class MadeUpDialog
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
 
+    /// <summary>How wide the scroll bar is that hangs on its lower right corner, 13 pixels high.
+    /// Zero for none.</summary>
+    public int Bar;
+
     /// <summary>Paints whatever else the application draws by itself. Gets the
     /// picture to paint into, the gray level of the theme, and the scaling.</summary>
     public Action<Picture, int, double> Drawn = delegate { };
@@ -1448,8 +1452,10 @@ internal sealed class MadeUpDialog
     /// Both have the same size.</summary>
     public static MadeUpDialog Booklet(bool preview = true)
     {
-        return Drawing("Print Booklet", 753, 562, preview ? "" : "Edit 670 365 50 16; Edit 670 339 50 16; Edit 423 365 50 16; Edit 423 339 50 16; Edit 649 215 50 16;" +
-                       "Edit 423 241 50 16; Edit 423 215 50 16; Edit 358 128 115 16", Rect(180, 52, 558, 330), Rect(14, 14, 152, 486));
+        MadeUpDialog d = Drawing("Print Booklet", 753, 562, preview ? "" : "Edit 670 365 50 16; Edit 670 339 50 16; Edit 423 365 50 16; Edit 423 339 50 16; Edit 649 215 50 16;" +
+                                 "Edit 423 241 50 16; Edit 423 215 50 16; Edit 358 128 115 16", Rect(180, 52, 558, 330), Rect(14, 14, 152, 486));
+        if (preview) d.Bar = 270;
+        return d;
     }
 
     /// <summary>Its last page has no text field, either. In the place of the preview are a few words
@@ -1491,7 +1497,9 @@ internal sealed class MadeUpDialog
     {
         string fields = "";
         foreach (var c in Controls) if (c.Class == "Edit") fields += "Edit " + (c.Rect.Left + moved) + " " + c.Rect.Top + " " + c.Rect.W + " " + c.Rect.H + ";";
-        return Drawing(Name, W + wider, H, fields, Rect(Preview.Left + moved, Preview.Top, Preview.W, Preview.H));
+        MadeUpDialog d = Drawing(Name, W + wider, H, fields, Rect(Preview.Left + moved, Preview.Top, Preview.W, Preview.H));
+        d.Bar = Bar;
+        return d;
     }
 
     /// <summary>Dialogs that have the size of Place PDF and Free Distort by chance, with something
@@ -1587,6 +1595,12 @@ internal sealed class MadeUpDialog
             line = Picture.Gray(dark ? theme + 28 : theme - 50);
         var p = new Picture((int)Math.Round(W * k), (int)Math.Round(H * k), Picture.Gray(theme));
         Drawn(p, theme, k);
+        if (Bar > 0)
+        {
+            Native.RECT bar = Scaled(Rect(Preview.Right - Bar, Preview.Bottom, Bar, 13), k);
+            p.Fill(bar.Left, bar.Top, bar.W, bar.H, Picture.Gray(dark ? theme - 8 : theme + 11));
+            p.Fill(bar.Left + bar.H, bar.Top + 2, 2 * bar.H, bar.H - 4, Picture.Gray(dark ? theme + 19 : theme - 30));
+        }
         if (preview != null) p.Put(preview, Scaled(Preview, k).Left, Scaled(Preview, k).Top);
         foreach (var c in Controls)
         {

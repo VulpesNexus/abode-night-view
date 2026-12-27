@@ -156,9 +156,13 @@ internal struct KnownDialog
     /// can be dragged to its size, but have no text field there.</summary>
     public readonly Native.RECT Field;
 
-    public KnownDialog(int w, int h, int left, int top, int width, int height, Native.RECT field = default(Native.RECT))
+    /// <summary>The height of a scroll bar that hangs on the lower edge of the preview, so that a
+    /// search finds both as one.</summary>
+    public readonly int Bar;
+
+    public KnownDialog(int w, int h, int left, int top, int width, int height, Native.RECT field = default(Native.RECT), int bar = 0)
     {
-        W = w; H = h; Field = field;
+        W = w; H = h; Field = field; Bar = bar;
         Preview = new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
     }
 
@@ -312,14 +316,27 @@ internal abstract class AdobeTarget
     public bool HasKnownPreviews(string dialogClass, uint style)
     { return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & (Native.WS_THICKFRAME | Native.WS_SYSMENU)) == 0; }
 
-    /// <summary>Has a rectangle the size of one of the known previews, at any scaling?</summary>
-    public bool IsOfAKnownPreview(Native.RECT r)
+    /// <summary>
+    /// Has a rectangle the size of one of the known previews, in a dialog with these windows in it?
+    ///
+    /// The interface can be scaled from 100 to 400 % in steps of a quarter, apart from the display.
+    /// A text field of one line says by how much: it is 16 pixels high at 100 %, and 23 or 24 at
+    /// 150 %. Only sizes at that scaling count then, because another box can have the size of a
+    /// preview at a smaller one, as the angles of Smart Guides at 250 % have that of a brush at
+    /// 100 %. They may be off by three pixels, as two of them are by two at 150 %. Without
+    /// such a field, every scaling counts, but no more than a pixel at 100 %.
+    /// </summary>
+    public bool IsOfAKnownPreview(Native.RECT r, List<DialogControl> inside)
     {
+        int line = 0;
+        foreach (var c in inside) if (c.Class == "Edit" && (line == 0 || c.Rect.H < line)) line = c.Rect.H;
+        int only = line >= 14 && line <= 66 ? (int)Math.Round(line / 4.0) : 0;         // in quarters
         foreach (KnownDialog d in KnownDialogs)
             for (int q = 4; q <= 16; q++)
             {
-                double k = q / 4.0;
-                if (Math.Abs(d.Preview.W * k - r.W) <= k && Math.Abs(d.Preview.H * k - r.H) <= k) return true;
+                double k = q / 4.0, off = only > 0 ? 3 : k;
+                if (only > 0 && q != only || Math.Abs(d.Preview.W * k - r.W) > off) continue;
+                if (Math.Abs(d.Preview.H * k - r.H) <= off || Math.Abs((d.Preview.H + d.Bar) * k - r.H) <= off) return true;
             }
         return false;
     }
@@ -744,7 +761,7 @@ internal static class TargetRegistry
     private static readonly KnownDialog[] InDesignDialogs =
     {
         new KnownDialog(568, 579, 15, 311, 140, 170),     // Print
-        new KnownDialog(753, 562, 180, 52, 558, 330),     // Print Booklet, on its page "Preview"
+        new KnownDialog(753, 562, 180, 52, 558, 330, bar: 13),    // Print Booklet, on its page "Preview"
         new KnownDialog(622, 361, 25, 52, 165, 145),      // Place PDF
         new KnownDialog(652, 369, 28, 46, 155, 140),      // Place InDesign Document
         new KnownDialog(621, 455, 15, 40, 130, 130),      // Image Import Options
