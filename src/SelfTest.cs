@@ -205,11 +205,14 @@ internal static class SelfTest
         AdobeTarget ai = TargetRegistry.ById("illustrator"), id = TargetRegistry.ById("indesign"), ic = TargetRegistry.ById("incopy"), acro = TargetRegistry.ById("acrobat");
         Native.RECT room = MadeUpDialog.Rect(0, 0, 2560, 1392);
         const uint fixedSize = 0x96C00084, sized = 0x96C40084, newDocument = 0x96CC0084;
-        Func<AdobeTarget, MadeUpDialog, int, int, Native.RECT> placeIn = (t, d, w, h) => t.PlaceIn(standard, d.Resizable ? sized : fixedSize, w, h);
-        Func<AdobeTarget, uint, int, int, string, Native.RECT, bool> takes = (t, style, w, h, inside, at) =>
+        var nothing = new List<DialogControl>();
+        // At the scaling that its size has.
+        Func<AdobeTarget, MadeUpDialog, int, int, Native.RECT> placeIn = (t, d, w, h) => t.PlaceIn(standard, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt((double)h / d.H));
+        Func<AdobeTarget, uint, int, int, List<DialogControl>, string, Native.RECT, bool> takesOne = (t, style, w, h, fields, inside, at) =>
             t.OwnsDialogClass(standard) && t.IsDialog(standard, style) && !t.IsDialog(standard, 0x96000084) && t.IsCommon(standard) &&
-            t.IsDialogOf(standard, style, w, h, 96, room, new List<DialogControl> { new DialogControl { Class = inside, Rect = at }, new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(70, h - 48, 560, 16) } },
-                         c => c.Class == inside);
+            t.IsDialogOf(standard, style, w, h, 96, room, new List<DialogControl>(fields) { new DialogControl { Class = inside, Rect = at } }, c => c.Class == inside);
+        Func<AdobeTarget, uint, int, int, string, Native.RECT, bool> takes = (t, style, w, h, inside, at) =>
+            takesOne(t, style, w, h, new List<DialogControl> { new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(70, h - 48, 560, 16) } }, inside, at);
 
         string wrong = null;
         double[] scalings = { 1, 1.25, 1.5, 1.75, 2, 2.5, 3 };
@@ -218,7 +221,7 @@ internal static class SelfTest
                 foreach (double k in scalings)
                 {
                     int w = (int)Math.Round(d.W * k), h = (int)Math.Round(d.H * k);
-                    if (!takes(set.Key, d.Resizable ? sized : fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) || !placeIn(set.Key, d, w, h).Same(MadeUpDialog.Scaled(d.Preview, k)))
+                    if (!takesOne(set.Key, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt(k), pane, MadeUpDialog.Rect(0, 0, w, h)) || !placeIn(set.Key, d, w, h).Same(MadeUpDialog.Scaled(d.Preview, k)))
                         wrong = wrong ?? set.Key.Id + ", " + d.Name + " at " + 100 * k + " %: " + placeIn(set.Key, d, w, h);
                 }
         Check(wrong == null, "the dialogs of Illustrator, InDesign, and InCopy with a preview are told by their size, and where it is", wrong);
@@ -232,21 +235,60 @@ internal static class SelfTest
                 others++;
                 // One of a fixed size is searched for a preview of a known size. One that can be
                 // resized is not, as New Document, which shows somebody's files.
-                if (!set.Key.PlaceIn(standard, fixedSize, w, h).IsEmpty || !set.Key.PlaceIn(standard, sized, w, h).IsEmpty || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
+                if (!set.Key.PlaceIn(standard, fixedSize, w, h, nothing).IsEmpty || !set.Key.PlaceIn(standard, sized, w, h, nothing).IsEmpty || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
                     takes(set.Key, sized, w, h, pane, MadeUpDialog.Rect(0, 0, w, h))) wrong = wrong ?? set.Key.Id + " " + size;
             }
         Check(wrong == null && others > 100, "no other dialog of both has such a size, and one that can be resized is left alone", wrong ?? Wording.Count(others, "size", "sizes"));
         wrong = null;
-        // Somebody can drag it to any size, and another version might not let anybody do that.
-        foreach (uint style in new[] { newDocument, newDocument & ~0x40000u })
-            foreach (AdobeTarget t in new[] { ai, id, ic })
-            {
-                var sizes = new List<int[]> { new[] { 1064, 651 }, new[] { 1080, 690 } };
-                foreach (KnownDialog d in t.KnownDialogs) foreach (double k in scalings) sizes.Add(new[] { (int)Math.Round(d.W * k), (int)Math.Round(d.H * k) });
-                foreach (int[] s in sizes) if (takes(t, style, s[0], s[1], pane, MadeUpDialog.Rect(0, 0, s[0], s[1]))) wrong = wrong ?? t.Id + " " + s[0] + "x" + s[1] + " with the style " + style.ToString("X8");
-            }
-        foreach (KnownDialog d in ai.KnownDialogs) if (!d.Sizable && takes(ai, sized, d.W, d.H, pane, MadeUpDialog.Rect(0, 0, d.W, d.H))) wrong = wrong ?? d.W + "x" + d.H + ", resizable";
-        Check(wrong == null, "New Document is never looked at, neither that of Illustrator nor that of InDesign, not even at the size of a known dialog", wrong);
+        // Somebody can drag it to any size. Its system menu keeps it out. If another version had none,
+        // its text fields would: it has nine in Illustrator, and twelve in InDesign and InCopy.
+        int tried = 0;
+        foreach (AdobeTarget t in new[] { ai, id, ic })
+        {
+            var near = new bool[2561, 1393];             // only there can the size say yes
+            foreach (KnownDialog d in t.KnownDialogs)
+                for (double k = 1; k <= 4; k += 0.25)
+                    for (int w = (int)(d.W * k - 4 * k) - 2; w <= d.W * k + 4 * k + 2; w++)
+                        for (int h = (int)(d.H * k) - 2; h <= d.H * k + 3; h++) if (w < 2561 && h < 1393) near[w, h] = true;
+            for (int w = 500; w <= 2560; w++)
+                for (int h = 400; h <= 1392; h++, tried++)
+                {
+                    if (!t.PlaceIn(standard, newDocument, w, h, nothing).IsEmpty) wrong = wrong ?? t.Id + " " + w + "x" + h;
+                    if (!near[w, h]) continue;
+                    foreach (double k in new[] { 1, 1.5, 2 })
+                    {
+                        var inside = new List<DialogControl> { new DialogControl { Class = pane, Rect = MadeUpDialog.Rect(0, 0, w, h) } };
+                        for (int i = 0; i < (t == ai ? 9 : 12); i++)
+                            inside.Add(new DialogControl { Class = "Edit", Rect = MadeUpDialog.Scaled(MadeUpDialog.Rect((int)(w / k) - 285 + 110 * (i % 2), 98 + 46 * (i / 2), i == 0 ? 234 : 84, 16), k) });
+                        foreach (uint style in new[] { newDocument, newDocument & ~0x40000u, sized })
+                            if (t.IsDialogOf(standard, style, w, h, (int)(96 * k), room, inside, c => c.Class == pane)) wrong = wrong ?? t.Id + " " + w + "x" + h + " with the style " + style.ToString("X8");
+                    }
+                }
+        }
+        Check(wrong == null, "New Document is never looked at, neither that of Illustrator nor that of InDesign, at whatever size somebody gives it", wrong ?? Wording.Count(tried, "size", "sizes"));
+        wrong = null;
+        // Neither is anything else that can be resized: Map Art is known by its text field as well.
+        foreach (AdobeTarget t in new[] { ai, id })
+            foreach (KnownDialog d in t.KnownDialogs)
+                foreach (double k in scalings)
+                {
+                    int w = (int)Math.Round(d.W * k), h = (int)Math.Round(d.H * k);
+                    if (takes(t, sized, w, h, pane, MadeUpDialog.Rect(0, 0, w, h))) wrong = wrong ?? t.Id + " " + w + "x" + h;
+                    MadeUpDialog web = MadeUpDialog.SaveForWeb(w, h);
+                    if (!ai.PlaceIn(standard, sized, w, h, web.ControlsAt(1)).IsEmpty) wrong = wrong ?? web.Name + " " + w + "x" + h;
+                }
+        Check(wrong == null, "nor is any other one that can be resized known by its size, such as Find Font, Export for Screens, or Save for Web", wrong);
+        wrong = null;
+        // Map Art grows to the right and downward, and its preview with it. Its text field stays where
+        // it is, so the size alone never says that the interface has another scaling.
+        MadeUpDialog map = MadeUpDialog.MapArt();
+        for (int w = 547; w <= 555; w++)
+            if (!ai.PlaceIn(standard, sized, w, 400, map.ControlsAt(1)).Same(MadeUpDialog.Rect(11, 91, w - 21, 213))) wrong = wrong ?? w + "x400: " + ai.PlaceIn(standard, sized, w, 400, map.ControlsAt(1));
+        for (int w = 556; w <= 1600; w++)
+            for (int h = 400; h <= 1200; h++)
+                if (!ai.PlaceIn(standard, sized, w, h, map.ControlsAt(1)).IsEmpty) wrong = wrong ?? w + "x" + h + ": " + ai.PlaceIn(standard, sized, w, h, map.ControlsAt(1));
+        Check(wrong == null && ai.PlaceIn(standard, sized, 827, 600, new List<DialogControl> { new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(495, 20, 126, 23) } }).Same(MadeUpDialog.Rect(16, 136, 797, 320)),
+              "Map Art is known by its text field as well, at 100 and 150 % as recorded, and at no other size on the way", wrong);
         wrong = null;
         foreach (string inside in new[] { "DUIViewWndClassName", "DirectUIHWND", "Edit", "Button", "ComboBoxEx32", "Static", "" })
             if (takes(ai, fixedSize, 334, 310, inside, MadeUpDialog.Rect(0, 0, 334, 310))) wrong = wrong ?? inside;
@@ -262,8 +304,8 @@ internal static class SelfTest
             inside.Add(new DialogControl { Class = pane, Rect = MadeUpDialog.Rect(0, 0, d.W, d.H) });
             return ai.IsDialogOf(standard, sized, d.W, d.H, 96, room, inside, c => c.Class == pane);
         };
-        Check(shares(MadeUpDialog.SaveForWeb()) && shares(MadeUpDialog.SaveForWeb(2504, 1313)) && !shares(MadeUpDialog.NewDocument()) && !shares(MadeUpDialog.StrokeStyles()) &&
-              ai.PlaceIn(standard, sized, 2504, 1313).IsEmpty && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
+        Check(shares(MadeUpDialog.SaveForWeb()) && shares(MadeUpDialog.SaveForWeb(2504, 1313)) && shares(MadeUpDialog.SaveForWeb(1102, 800)) && !shares(MadeUpDialog.NewDocument()) && !shares(MadeUpDialog.StrokeStyles()) &&
+              ai.PlaceIn(standard, sized, 2504, 1313, nothing).IsEmpty && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
               ai.HasOnlyViews("PSFilter_WindowClass"), "Save for Web and the effects of Photoshop are told in Illustrator as they are there", null);
 
         // In Acrobat, by the window that the preview is.

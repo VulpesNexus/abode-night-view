@@ -1464,17 +1464,23 @@ internal static partial class Audit
             d.Show();
             Until(() => On(d) != IntPtr.Zero, 3000);
             Pump(400);
+            // Not all of these steps can be told from another dialog by the size alone: at the first
+            // one, this could still be the dialog as it opens, and at a quarter more in both
+            // directions, it could be one at 125 %.
             Native.RECT c = Native.ClientRectOnScreen(d.Handle);
             var times = new Times();
-            for (int i = 1; i <= 10; i++)
+            string wrong = null;
+            foreach (int[] more in new[] { new[] { 2, 0 }, new[] { 12, 9 }, new[] { 60, 40 }, new[] { 90, 80 }, new[] { c.W / 4, c.H / 4 }, new[] { 170, 120 }, new[] { 190, 130 }, new[] { 60, 40 }, new[] { 3, 0 } })
             {
-                d.SetClient(c.W + 12 * i, c.H + 9 * i);
-                times.Add(Until(() => On(d) != IntPtr.Zero, 1000));
-                Pump(100);
+                d.SetClient(c.W + more[0], c.H + more[1]);
+                double t = Until(() => On(d) != IntPtr.Zero, 1000);
+                times.Add(t);
+                if (t < 0) wrong = wrong ?? more[0] + " and " + more[1] + " pixels more: want " + d.Preview + ", have " + AllRects();
+                Pump(more[0] == c.W / 4 ? 1500 : 100);
             }
             var on = new Watcher(() => On(d) != IntPtr.Zero);
             Pump(1500, on);
-            Check(times.AtOnce && on.Missed == 0, "the preview in Map Art stays covered while the dialog is resized, and grows with it", "10 steps, " + times);
+            Check(wrong == null && times.AtOnce && on.Missed == 0, "the preview in Map Art stays covered while the dialog is resized, and grows with it", wrong ?? "9 steps, " + times);
         }
     }
 

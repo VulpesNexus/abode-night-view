@@ -190,7 +190,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Track.Label = found.Label + " (dialog)";
         d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
         Native.RECT client = Native.ClientRectOnScreen(found.Hwnd);
-        d.Known = d.Covers.Known = !found.Adapter.PlaceIn(d.Class, style, client.W, client.H).IsEmpty;
+        d.Known = d.Covers.Known = !found.Adapter.PlaceIn(d.Class, style, client.W, client.H, DialogPicture.WindowsIn(found.Hwnd, client, found.Adapter)).IsEmpty;
         d.Sized = d.Known || found.Adapter.HasKnownPreviews(d.Class, style);
         _open[found.Hwnd] = d;
         _dialogs++;
@@ -345,7 +345,7 @@ internal sealed class PreviewWatch : IDisposable
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
         bool had = !d.Place.IsEmpty;
-        if (d.Known) d.Place = PlaceNow(d, client);
+        if (d.Known) d.Place = PlaceNow(d, client, dpi, controls);
         // What comes back from beyond the edge of a display may never have been painted there.
         if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
@@ -378,13 +378,13 @@ internal sealed class PreviewWatch : IDisposable
     }
 
     /// <summary>Where the preview is in a dialog that is told by its size. One that can be resized
-    /// has another size later on, and its preview grows with it. When any other one does, it is
-    /// searched like one that has never been known.</summary>
-    private static Native.RECT PlaceNow(OpenDialog d, Native.RECT client)
+    /// has another size later on, and its preview grows with it. When any other one does, or when a
+    /// display has another scaling, it is searched like one that has never been known.</summary>
+    private static Native.RECT PlaceNow(OpenDialog d, Native.RECT client, int dpi, List<DialogControl> controls)
     {
         uint style = (uint)Native.GetWindowLongPtrW(d.Track.Frame, Native.GWL_STYLE).ToInt64();
-        Native.RECT place = d.Track.Adapter.PlaceIn(d.Class, style, client.W, client.H);
-        if (!place.IsEmpty || d.Place.IsEmpty || (style & Native.WS_THICKFRAME) == 0) return place;
+        Native.RECT place = d.Track.Adapter.PlaceIn(d.Class, style, client.W, client.H, controls);
+        if (!place.IsEmpty || d.Place.IsEmpty || dpi != d.Dpi || (style & Native.WS_THICKFRAME) == 0) return place;
         place = d.Place;
         place.Right += client.W - d.Client.W; place.Bottom += client.H - d.Client.H;
         return place;

@@ -447,18 +447,21 @@ Assert-Text 'Targets.cs' ('List<DialogControl> inside = Native.Descendants(h).Fi
 Assert-Lines '\bIsDialogOf\s*\(' @('if (!t.IsDialogOf(cls, style, client.W, client.H, dpi, display.rcWork, inside, c => Native.GetParent(c.Window) == h)) return null;',
     'public virtual bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
     'public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
+    'return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) &&',
+    'public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
     '{ return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }') $early
 Assert-Text 'Targets.cs' ('return inside.Exists(c => directly(c) && IsDialogBy(cls, style, w, h, dpi, room, c.Class, c.Rect)) && ' +
     'inside.Exists(c => IsToldBy(cls, w, h, dpi, c));') $early
 # New Document of InDesign and Illustrator, which shows somebody's files, can be resized, and
-# has a system menu. Of those that can be, only the one that is known by its size is looked
-# at, and none that has a system menu, whatever its size is.
-Assert-Text 'Targets.cs' ('return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h && ' +
-    '(HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h).IsEmpty);') $early
+# has a system menu. Of those that can be, only the one that is known by its size and by its
+# text field is looked at, and none that has a system menu, whatever its size is.
+Assert-Text 'Targets.cs' '{ return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h; }' $early
+Assert-Text 'Targets.cs' '(KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h, inside).IsEmpty);' $early
 Assert-Text 'Targets.cs' ('public bool HasKnownPreviews(string dialogClass, uint style) ' +
     '{ return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & (Native.WS_THICKFRAME | Native.WS_SYSMENU)) == 0; }') $early
 Assert-Text 'Targets.cs' 'if (IsCommon(dialogClass) && (style & Native.WS_SYSMENU) == 0) foreach (KnownDialog d in KnownDialogs)' $early
-Assert-Text 'Targets.cs' '|| d.Sizable != ((style & Native.WS_THICKFRAME) != 0)) continue;' $early
+Assert-Text 'Targets.cs' 'if (sizable ? !d.HasField(inside, k) : !d.Field.IsEmpty) continue;' $early
+Assert-Text 'Targets.cs' 'return !f.IsEmpty && inside.Exists(c => c.Class == "Edit" && Math.Abs(c.Rect.Left - f.Left * k) <= 2 && Math.Abs(c.Rect.Top - f.Top * k) <= 2 &&' $early
 Assert-Lines '\bAsDialog\s*\(' @('DetectedDialog d = AsDialog(h, cls, pid, t, open != null && open(h));',
     'public static DetectedDialog AsDialog(IntPtr h, string cls, uint pid, AdobeTarget t, bool open = false)', 'if (AsDialog(h, cls, pid, t) != null) continue;',
     'DetectedDialog d = TargetRegistry.AsDialog(hwnd, Native.ClassOf(hwnd), pid, f.Adapter);') $early

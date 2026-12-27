@@ -152,13 +152,23 @@ internal struct KnownDialog
     public readonly int W, H;
     public readonly Native.RECT Preview;
 
-    /// <summary>It can be resized by hand.</summary>
-    public readonly bool Sizable;
+    /// <summary>The text field of one that can be resized by hand, and empty for any other. Others
+    /// can be dragged to its size, but have no text field there.</summary>
+    public readonly Native.RECT Field;
 
-    public KnownDialog(int w, int h, int left, int top, int width, int height, bool sizable = false)
+    public KnownDialog(int w, int h, int left, int top, int width, int height, Native.RECT field = default(Native.RECT))
     {
-        W = w; H = h; Sizable = sizable;
+        W = w; H = h; Field = field;
         Preview = new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+    }
+
+    /// <summary>Whether one of these windows is that field at this scaling, give or take two
+    /// pixels.</summary>
+    public bool HasField(List<DialogControl> inside, double k)
+    {
+        Native.RECT f = Field;
+        return !f.IsEmpty && inside.Exists(c => c.Class == "Edit" && Math.Abs(c.Rect.Left - f.Left * k) <= 2 && Math.Abs(c.Rect.Top - f.Top * k) <= 2 &&
+                                                Math.Abs(c.Rect.W - f.W * k) <= 2 && Math.Abs(c.Rect.H - f.H * k) <= 2);
     }
 }
 
@@ -320,20 +330,27 @@ internal abstract class AdobeTarget
     ///
     /// The width may differ by four pixels: Print in Illustrator had 682 once, and 680 twice. Of
     /// the 80 sizes of Illustrator's dialogs and the 60 of InDesign's, which were opened one after
-    /// the other, none comes as close as that to another one that is known. But somebody can give
-    /// New Document any size, so the size counts only without a system menu, and in a dialog that
-    /// can be resized only if the known one can be.
+    /// the other, none comes as close as that to another one that is known.
+    ///
+    /// But a dialog that can be resized can be given any size. Of those, New Document, which shows
+    /// somebody's files, has a system menu, and none that has one is known. For the others, such
+    /// as Save for Web or Find Font, the size counts only together with a text field, and only for
+    /// the one that is known and can be resized as well. The preview of that one grows with it.
     /// </summary>
-    public Native.RECT PlaceIn(string dialogClass, uint style, int w, int h)
+    /// <param name="inside">The windows in it, relative to its client area.</param>
+    public Native.RECT PlaceIn(string dialogClass, uint style, int w, int h, List<DialogControl> inside)
     {
+        bool sizable = (style & Native.WS_THICKFRAME) != 0;
         if (IsCommon(dialogClass) && (style & Native.WS_SYSMENU) == 0)
             foreach (KnownDialog d in KnownDialogs)
                 for (int q = 4; q <= 16; q++)
                 {
                     double k = q / 4.0;
-                    if (Math.Abs(d.W * k - w) > 4 * k || Math.Abs(d.H * k - h) >= 1 || d.Sizable != ((style & Native.WS_THICKFRAME) != 0)) continue;
+                    if (Math.Abs(d.W * k - w) > 4 * k || Math.Abs(d.H * k - h) >= 1) continue;
+                    if (sizable ? !d.HasField(inside, k) : !d.Field.IsEmpty) continue;
+                    int wider = sizable ? w - (int)Math.Round(d.W * k) : 0;
                     return new Native.RECT { Left = (int)Math.Round(d.Preview.Left * k), Top = (int)Math.Round(d.Preview.Top * k),
-                                             Right = (int)Math.Round(d.Preview.Right * k), Bottom = (int)Math.Round(d.Preview.Bottom * k) };
+                                             Right = (int)Math.Round(d.Preview.Right * k) + wider, Bottom = (int)Math.Round(d.Preview.Bottom * k) };
                 }
         return new Native.RECT();
     }
@@ -467,8 +484,9 @@ internal class OwlTarget : AdobeTarget
     /// one, and only a text field is a window of its own. So is a dialog of Photoshop that comes
     /// from there. The file dialogs of Windows have no such window.
     ///
-    /// Of those that can be resized, only the one that is known by its size is taken, and none that
-    /// has a system menu. New Document can be resized and has one, and it shows somebody's files.
+    /// Of those that can be resized, only one that is known by its size and by its text field is
+    /// taken, and none that has a system menu. New Document can be resized and has one, and it shows
+    /// somebody's files.
     /// </summary>
     public override string[] DialogClasses { get { return _known.Length > 0 ? new[] { Standard } : new string[0]; } }
     public override KnownDialog[] KnownDialogs { get { return _known; } }
@@ -477,12 +495,16 @@ internal class OwlTarget : AdobeTarget
     public override bool IsCommon(string cls) { return cls == Standard; }
 
     public override bool IsDialogBy(string cls, uint style, int w, int h, int dpi, Native.RECT room, string inside, Native.RECT at)
-    {
-        return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h &&
-               (HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h).IsEmpty);
-    }
+    { return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h; }
 
     public override bool IsToldBy(string cls, int w, int h, int dpi, DialogControl inside) { return inside.Class == Drover; }
+
+    /// <summary>Photoshop has none that are known by their size, and rules of its own.</summary>
+    public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)
+    {
+        return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) &&
+               (KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h, inside).IsEmpty);
+    }
 
     /// <summary>In the document view, the graphics card draws into a window of that class. In the
     /// dialogs, all of them have been found to be painted.</summary>
@@ -1310,7 +1332,8 @@ internal class IllustratorTarget : OwlTarget
     public IllustratorTarget(string id, string family, string proc, string frameClass)
         : base(id, family, proc, frameClass,
                new KnownDialog(334, 310, 15, 22, 304, 210),      // Free Distort
-               new KnownDialog(551, 400, 11, 91, 530, 213, true),    // Map Art, of 3D (Classic)
+               new KnownDialog(551, 400, 11, 91, 530, 213,       // Map Art, of 3D (Classic)
+                               new Native.RECT { Left = 330, Top = 13, Right = 414, Bottom = 29 }),
                new KnownDialog(682, 648, 15, 253, 204, 252),     // Print
                new KnownDialog(329, 508, 88, 21, 152, 152),      // PDF Import Options
                new KnownDialog(369, 530, 26, 72, 98, 123),       // Photoshop Import Options
