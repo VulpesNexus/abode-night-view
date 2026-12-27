@@ -1508,6 +1508,15 @@ internal static partial class Audit
                         if (fly != null) fly.Show();
                         double t = Until(() => fly == null ? Covers(panel.Page) && Covers(one.Canvas) : Covers(fly.Page) && Covers(Native.ClientRectOnScreen(one.Handle)), 8000);
                         Check(t >= 0, "with a document that floats and none in the application's window, the Navigator is covered, with the region " + region, AllRects());
+                        // Minimized, it is still open. The panel stays, because the application's window does.
+                        Func<bool> still = () => Covers(fly == null ? panel.Page : fly.Page);
+                        HarnessNative.ShowWindow(one.Handle, 7 /*SW_SHOWMINNOACTIVE*/);
+                        var seen = new Watcher(still);
+                        Pump(2600, seen);
+                        bool small = Native.IsIconic(one.Handle);
+                        HarnessNative.ShowWindow(one.Handle, 4 /*SW_SHOWNOACTIVATE*/);
+                        t = Until(() => fly == null ? Covers(one.Canvas) : Covers(Native.ClientRectOnScreen(one.Handle)), 3000);
+                        Check(small && seen.Missed == 0 && t >= 0 && still(), "and stays covered while that is minimized", seen + ", and the document is covered again after " + Ms(t));
                         one.Hide();
                         t = Until(() => !Covers(fly == null ? panel.Page : fly.Page), 5000);
                         Check(t >= 0, "and is not when that has closed as well", t < 0 ? AllRects() : Ms(t));

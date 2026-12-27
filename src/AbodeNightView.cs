@@ -1022,6 +1022,9 @@ internal sealed class AbodeNvContext : ApplicationContext
                 ft.HadDocument |= has;
                 document = ft.HadDocument && TrackingRules.Counts(has, ref ft.NoDocumentSince, Environment.TickCount);
             }
+            // One in a window of its own that is minimized is still open. It has no rectangle to be
+            // dimmed, but it is in this panel.
+            foreach (var t in _tracks.Values) if (!document && t.Pid == pid && Native.IsIconic(t.Frame) && ViewportsOf(t).Count > 0) document = true;
             if (!document || docked && (dimmed || ft.HasLeft)) continue;
             if (!docked)
             {

@@ -80,6 +80,7 @@ internal static class HarnessNative
     }
 
     [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr h, IntPtr parent);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassW(ref WNDCLASS c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -215,6 +216,7 @@ internal sealed class SyntheticApp : IDisposable
             dialog.Clicks++;
             if (dialog.Clicked != null) dialog.Clicked();
         }
+        if (dialog == null && msg == HarnessNative.WM_LBUTTONDOWN) StandInFloat.Clicked(h);
         if (dialog != null && msg == HarnessNative.WM_SIZE && h == dialog.Handle) dialog.Arrange();
         if (msg == HarnessNative.WM_HANG) System.Threading.Thread.Sleep(wp.ToInt32());
         if (dialog != null && msg == HarnessNative.WM_BUSY)
@@ -629,7 +631,7 @@ internal sealed class StandInFloat : IDisposable
     {
         const uint child = HarnessNative.WS_CHILD | HarnessNative.WS_VISIBLE | HarnessNative.WS_CLIPCHILDREN | HarnessNative.WS_CLIPSIBLINGS;
         IntPtr inst = HarnessNative.GetModuleHandleW(null);
-        Handle = HarnessNative.CreateWindowExW(0x00080100, "OWL.DocumentWindow", "", HarnessNative.WS_POPUP | HarnessNative.WS_OVERLAPPEDWINDOW | HarnessNative.WS_CLIPCHILDREN,
+        Handle = HarnessNative.CreateWindowExW(0x080C0100, "OWL.DocumentWindow", "", HarnessNative.WS_POPUP | HarnessNative.WS_OVERLAPPEDWINDOW | HarnessNative.WS_CLIPCHILDREN,
                                                r.X, r.Y, r.Width, r.Height, app.Frame, IntPtr.Zero, inst, IntPtr.Zero);
         IntPtr parent = Handle;
         string[] classes = { "OWL.Dock", "OWL.TabPane", "OWL.TabGroup", "OWL.Document", SyntheticApp.InnerClass };
@@ -655,6 +657,14 @@ internal sealed class StandInFloat : IDisposable
     public void Show() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_SHOWNA); }
     public void Hide() { HarnessNative.ShowWindow(Handle, HarnessNative.SW_HIDE); }
     public void Dispose() { if (Native.IsWindow(Handle)) HarnessNative.DestroyWindow(Handle); }
+
+    /// <summary>One of its styles, WS_EX_NOACTIVATE, says that Windows does not bring it to the
+    /// front when it is clicked. So the application has to.</summary>
+    internal static void Clicked(IntPtr window)
+    {
+        IntPtr top = Native.GetAncestor(window, Native.GA_ROOT);
+        if (Native.ClassOf(top) == "OWL.DocumentWindow") HarnessNative.SetForegroundWindow(top);
+    }
 }
 
 /// <summary>
