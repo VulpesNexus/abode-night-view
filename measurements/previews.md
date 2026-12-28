@@ -225,13 +225,13 @@ On December 28, 2026, a script worked in the programs, with the build of that da
 | InCopy 2027 (22.0.1) | 3 | the known place in all three |
 | Acrobat 26.3 (26.3.22210.0) | 6 | the preview in all six, both in *Add Header and Footer* |
 
-Without the ticks, nothing was covered in any of them. From the moment a dialog appeared, a known place in it was covered after 0.06 s in the median and 0.2 s at most in Illustrator, InDesign, and InCopy (57 dialogs), and after 0.06 s in the median and 1 s at most in Acrobat (81 dialogs), which was so busy that it took up to 12 s to open one.
+Without the ticks, nothing was covered in any of them. With them, a known place was covered 0.06 s after the dialog had appeared in the median, and after 0.2 s at most, in Illustrator, InDesign, and InCopy (57 dialogs; *Print Booklet* is left out, because it opens on another page). In Acrobat, it was 0.06 s and 1 s (81 dialogs), because that was so busy at times that it took 12 s to open one.
 
 | how long a page was not covered exactly, at most | Illustrator | InDesign | InCopy | Photoshop | Acrobat |
 |---|---|---|---|---|---|
 | another document in front, also with one that floats | 0.02 s | 0.03 s | 0 | 0 | not tried |
 | a document opened or closed | 0.08 s | 0.08 s | 0 | 0 | 0 |
-| a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.15 s | 0.16 s | |
+| a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.15 s | 0.16 s | not tried |
 | a panel opened or closed, zoomed, scrolled | 0.21 s | 0 | 0 | 0.03 s | 0.06 s |
 
 While a window that floats is resized, its overlay is one step behind, for up to 0.26 s on this busy computer.

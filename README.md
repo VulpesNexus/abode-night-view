@@ -26,7 +26,7 @@ tray icon's Enabled item    on / off
 tray icon's Schedule item   on and off by the clock, on a range you set
 ```
 
-One file, 475 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
+One file, 478 KB — no installer, no admin rights, no runtime to download. Settings land beside the executable, so the folder is portable, and a copy in your profile carries them over to a new version run from another folder; see [Settings](docs/usage.md#settings). It is unsigned, so SmartScreen will warn on first run: *More info* > *Run anyway*.
 
 **No keyboard shortcut is bound out of the box**, on purpose — a global hotkey is taken from every program on the machine, not just from Adobe, and no combination is free of AltGr, free inside Adobe, and present on every keyboard at once. Set your own through the tray icon, under *Shortcuts*; the editor tells you what each one would cost you on *your* keyboard. See [Shortcuts](docs/usage.md#shortcuts).
 
@@ -92,7 +92,7 @@ You do not have to take any of that on trust either — [*--verify*](docs/develo
 
 ## Compatibility
 
-InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and measured** on Windows 11; the Windows floor is Windows 10 21H2. InDesign, Illustrator, and Photoshop **2027 were tested by hand**, without measurements, and behaved the same. There is no version whitelist anywhere in the source — a product is recognized by structure, so a future Adobe release attaches normally if it still looks the same, and *--probe* says exactly which step failed if it does not.
+InDesign, Illustrator, InCopy, Photoshop, and Acrobat **2026 are tested and measured** on Windows 11; the Windows floor is Windows 10 21H2. InDesign, Illustrator, and Photoshop **2027 were tested by hand and with a script**, InCopy 2027 with the script, without measuring the light, and behaved the same. There is no version whitelist anywhere in the source — a product is recognized by structure, so a future Adobe release attaches normally if it still looks the same, and *--probe* says exactly which step failed if it does not.
 
 Full matrices, evidence levels, and known limitations: [docs/compatibility.md](docs/compatibility.md).
 
