@@ -581,6 +581,14 @@ internal sealed class SyntheticApp : IDisposable
         HarnessNative.MoveWindow(Frame, r.Left, r.Top, r.W, r.H, false);
     }
 
+    /// <summary>Move one of its document views by one pixel and back.</summary>
+    public void NudgeDocument(int i)
+    {
+        const uint only = Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
+        Native.SetWindowPos(Documents[i], IntPtr.Zero, 2, 24, 0, 0, only);
+        Native.SetWindowPos(Documents[i], IntPtr.Zero, 1, 24, 0, 0, only);
+    }
+
     public void Minimize() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_MINIMIZE); }
     public void Restore() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_RESTORE); Layout(); }
     public void HideFrame() { HarnessNative.ShowWindow(Frame, HarnessNative.SW_HIDE); }

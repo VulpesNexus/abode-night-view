@@ -1174,25 +1174,22 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private List<IntPtr> ViewportsOf(FrameTrack ft)
     {
-        bool ok = ft.Viewports.Count > 0;
-        if (ok)
-        {
-            foreach (IntPtr h in ft.Viewports)
-            {
-                // A document that is taken out of its tabs can take its view along. Then it is
-                // still valid, but one of another window, and the one in front here is unknown.
-                if (Native.IsWindow(h) && Native.IsWindowVisible(h) && !Native.RectOf(h).IsEmpty &&
-                    Native.GetAncestor(h, Native.GA_ROOT) == ft.Frame) continue;
-                ok = false; break;
-            }
-        }
+        // A document that is taken out of its tabs can take its view along. Then it is
+        // still valid, but one of another window, and the one in front here is unknown.
+        List<IntPtr> still = ft.Viewports.FindAll(h => Native.IsWindow(h) && Native.IsWindowVisible(h) &&
+            !Native.RectOf(h).IsEmpty && Native.GetAncestor(h, Native.GA_ROOT) == ft.Frame);
+        bool ok = still.Count > 0 && still.Count == ft.Viewports.Count;
 
         // Compared before it is counted: whoever wants a search now sets it to the largest number.
         if (ok && ft.SinceFullScan < FullScanEvery - 1) { ft.SinceFullScan++; return ft.Viewports; }
 
         ft.SinceFullScan = 0;
         var fresh = ft.Adapter.Viewports(ft.Frame);
-        if (fresh.Count > 0 || !ok) ft.Viewports = fresh;
+        // The search asks for its place as well. While a window with two documents side by side is
+        // made smaller, one has its new place already, and the other one still sticks out. Without
+        // this, that page would be bright until the next search. So what is still there stays.
+        foreach (IntPtr h in still) if (!fresh.Contains(h)) fresh.Add(h);
+        ft.Viewports = fresh;
         return ft.Viewports;
     }
 

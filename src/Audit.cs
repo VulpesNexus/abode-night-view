@@ -1735,6 +1735,34 @@ internal static partial class Audit
         }
         StopNv();
         Pump(200);
+
+        // One view gets its new place, and the others still stick out of a window that has been made
+        // smaller. Meanwhile, the program searches the window again, which it does at every eighth look.
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 3))
+        {
+            _nv = Start(harness);
+            Func<bool> two = () => Covers(app.CanvasRect(0)) && Covers(app.CanvasRect(1));
+            bool ready = Until(() => two() && Covers(app.CanvasRect(2)), 15000) >= 0;
+            Pump(600);
+            IntPtr second = OverlayOver(app.CanvasRect(1));
+            var seen = new Watcher(() => Native.IsWindowVisible(second));
+            var follows = new Times();
+            for (int i = 1; i <= 6; i++)
+            {
+                int parts = 0;
+                app.SetBounds(new Rectangle(60, 60, 1240, i % 2 == 1 ? 660 : 760), delegate
+                {
+                    // At last, the third one is closed in the same moment.
+                    if (i == 5 && parts++ == 0) HarnessNative.ShowWindow(app.Documents[2], HarnessNative.SW_HIDE);
+                    for (int k = 0; k < 12; k++) { app.NudgeDocument(0); Pump(8, seen); }
+                });
+                follows.Add(Until(two, 4000, seen));
+                Pump(100, seen);
+            }
+            Check(ready && seen.Missed == 0 && follows.Within(400), "of documents side by side, all stay covered while the window is made smaller and larger, also when one is closed meanwhile", seen + "; " + follows);
+        }
+        StopNv();
+        Pump(200);
     }
 
     /// <summary>As with the shortcut for it, whose number in the program is 4.</summary>
