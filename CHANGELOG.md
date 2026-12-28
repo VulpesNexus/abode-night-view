@@ -34,6 +34,8 @@ The page stays covered while you work, and other places that show it can be dimm
 
 ### Fixed
 
+- **A window of an application can no longer stay hidden because of this program.** An application may hide its window and show it again within a few milliseconds, as to change something about it. If an overlay on that window was destroyed in the same moment, Windows left the window hidden: the whole application was gone from the screen, with its documents in it, although it went on running. Exiting this program at the wrong moment could do the same. 1.5.1 has this fault as well. It was found with windows made up for it, and whether an Adobe application ever does this so quickly is not known. Overlays are now kept until the exit, and destroyed one second after they have been taken off their windows.
+
 - **A change in the tray is no longer lost when another program reads the settings file at that moment.** Most programs let nobody write to a file while they read it, if only for a few milliseconds. The save failed then, and nothing tried it again, so the next launch had the old setting unless something else had been changed in the meantime. A save now waits for up to 0.2 s, and if that is not enough, it is tried again during the next minute and on exit. A launch that finds the file locked waits for as long, instead of running with defaults at once.
 
 - **While one Adobe application is busy, the others no longer wait for it.** The tie that keeps an overlay on top of its application window also joined the mouse and keyboard input of all applications that had one. While one of them was computing, a click into another one arrived only when it was done, and after a click on the tray icon, the dimming stood still everywhere until then.
@@ -43,6 +45,8 @@ The page stays covered while you work, and other places that show it can be dimm
 - **No bright edge runs along any more while a window or a dock of panels is made wider or narrower.** The application gives the page its new place after everything else, and the dimming followed up to a quarter of a second later, at every step. It follows within a few hundredths of a second now.
 
 - **Opening another document or application no longer uncovers the page you are on.** The new window could be given the overlay that lay on another page, which stayed bright until it got a new one.
+
+- **Two documents side by side both stay dimmed while the window is made smaller.** One of the two pages could be bright for two seconds or more.
 
 - **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.
 

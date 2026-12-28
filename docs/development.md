@@ -78,7 +78,7 @@ Development-tree tools:
 .\Transfer.exe off.png on.png
 ```
 
-*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and panels and dialogs with the classes and controls of the real ones — so geometry, photometry, ownership, input transparency, lifecycle, the whole multi-target state machine, the *Navigator*, the page thumbnails, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
+*Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and panels and dialogs with the classes and controls of the real ones — so geometry, photometry, ownership, input transparency, lifecycle, windows that are hidden and shown again, the exit, the whole multi-target state machine, the *Navigator*, the page thumbnails, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
 
 Without a switch, it takes over the desktop for about seven minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and no dialog is looked at: the previews in dialogs are switched off, but for Acrobat, where they are windows and nothing is read. On a desktop that is not shown, Windows may answer a look with a picture of the one that is.
 

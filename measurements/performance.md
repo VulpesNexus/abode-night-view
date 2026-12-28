@@ -77,6 +77,8 @@ One overlay per *visible document viewport*, not per product and not per applica
 * Illustrator with one document open → 1
 * an application showing two documents side by side (*Window > Arrange*) → 2
 * four applications, one document each → 4
-* nothing open → 0, and the pool keeps at most one spare window
+* nothing open → 0
+
+What is not needed any more stays in a pool, hidden, until the exit; see [*docs/internals.md*](../docs/internals.md#z-order). So that has as many windows as were ever needed at once. Each costs 4 USER and 6 GDI objects, and no memory that could be measured with ten documents, neither of the program nor of the compositor of Windows.
 
 Measured mechanically in `Audit.exe` (Multiple targets), where opening and closing documents and applications moves the count up and down and back to zero.
