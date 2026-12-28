@@ -80,7 +80,7 @@ internal sealed class TintOverlay : Form
     private const int WS_EX_LAYERED = 0x00080000, WS_EX_TRANSPARENT = 0x00000020,
                       WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x00000080,
                       WS_EX_APPWINDOW = 0x00040000;
-    private const int WM_NCHITTEST = 0x0084, WM_MOUSEACTIVATE = 0x0021, WM_WINDOWPOSCHANGED = 0x0047;
+    private const int WM_NCHITTEST = 0x0084, WM_MOUSEACTIVATE = 0x0021, WM_WINDOWPOSCHANGED = 0x0047, WM_CLOSE = 0x0010;
     private const int HTTRANSPARENT = -1, MA_NOACTIVATE = 3;
 
     private Color _tint = Color.Black;
@@ -152,6 +152,9 @@ internal sealed class TintOverlay : Form
         // "not mine" so hit testing falls straight through to the application.
         if (m.Msg == WM_NCHITTEST) { m.Result = (IntPtr)HTTRANSPARENT; return; }
         if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
+        // Nobody else closes it, such as taskkill, which asks every window of a program. It must not
+        // go while it belongs to a window of an application: see OverlaySlot.Destroy.
+        if (m.Msg == WM_CLOSE) return;
         base.WndProc(ref m);
 
         if (m.Msg == WM_WINDOWPOSCHANGED && !Placing && Reordered != null &&
@@ -275,13 +278,19 @@ internal sealed class OverlaySlot
             Native.SWP_NOACTIVATE | Native.SWP_HIDEWINDOW);
     }
 
+    /// <summary>
+    /// Only for one that is gone already, or that has long been let go of. An application puts a
+    /// window that it shows or raises in order together with everything it owns. If one of those is destroyed in that
+    /// moment, Windows drops the window itself from the order: it stays hidden, and if it is the
+    /// main window, the whole application is gone from the screen, with its documents in it. One
+    /// that is only hidden and has no owner any more does no harm. (Measured on Windows 11 with
+    /// a window that was hidden and shown again within 2 ms.)
+    /// </summary>
     public void Destroy()
     {
-        // Before Close(), not after: once the window is gone the handle cannot be
-        // used to take the link back off, and closing a window that is still owned
-        // by a foreign frame is the one ordering that leaves the link behind.
+        // Before the window goes, not after: once it is gone, the handle cannot be used to take
+        // the link back off.
         Disown();
-        try { if (Alive) Window.Close(); } catch { }
         try { Window.Dispose(); } catch { }
         Hwnd = IntPtr.Zero;
     }
@@ -408,8 +417,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
     private const int FullScanEvery = 8;        // ~2 s; events do the real work
 
-    public AbodeNvContext(string[] argv)
+    /// <param name="left">Called at the exit, from when on another copy can be started.</param>
+    public AbodeNvContext(string[] argv, Action left = null)
     {
+        _left = left;
         _save = new DeferredSave(WriteConfig);
         _adapters.AddRange(TargetRegistry.All);
 
@@ -894,6 +905,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private void Sync(bool rediscover)
     {
+        if (_leaving) return;
         if (!_enabled) { _previews.Clear(); _navigators.Clear(); ReleaseAll(); RefreshTrayIfChanged(); return; }
 
         if (rediscover) Rediscover();
@@ -1244,6 +1256,7 @@ internal sealed class AbodeNvContext : ApplicationContext
     }
 
     private bool _seating, _leaving;
+    private readonly Action _left;
     private readonly System.Threading.SynchronizationContext _here = new WindowsFormsSynchronizationContext();
 
     private void Assign(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> viewports)
@@ -1280,18 +1293,9 @@ internal sealed class AbodeNvContext : ApplicationContext
         for (int i = 0; i < wanted.Count; i++)
             Place(chosen[i], wanted[i].Key, viewports[i], wanted[i].Value);
 
+        // What is not needed any more stays in the pool, which so has as many windows as were ever
+        // needed at once. None is destroyed before the exit: see OverlaySlot.Destroy.
         foreach (var s in _slots) if (!s.InUse) s.Release();
-
-        // Keep the pool proportional to what is actually in use. One spare absorbs
-        // the common churn (a dialog, a tab switch) without a create/destroy cycle;
-        // beyond that the windows go away.
-        int keep = Math.Max(1, chosen.Length + 1);
-        for (int i = _slots.Count - 1; i >= 0 && _slots.Count > keep; i--)
-        {
-            if (_slots[i].InUse) continue;
-            _slots[i].Destroy();
-            _slots.RemoveAt(i);
-        }
     }
 
     private void Place(OverlaySlot slot, FrameTrack ft, IntPtr viewport, Native.RECT r)
@@ -2430,6 +2434,8 @@ internal sealed class AbodeNvContext : ApplicationContext
         return Config.Saved;
     }
 
+    private const int LetGoMs = 1000;
+
     private void Quit()
     {
         _leaving = true;
@@ -2448,6 +2454,15 @@ internal sealed class AbodeNvContext : ApplicationContext
         _previews.Dispose();
         _hotkeys.Dispose();
         _tray.Visible = false; _tray.Dispose();
+        // The tray menu also answers while a window of this program is open.
+        for (int i = 0; i < Application.OpenForms.Count; i++)
+            if (!(Application.OpenForms[i] is TintOverlay)) Application.OpenForms[i].Hide();
+        foreach (var s in _slots) s.Release();
+        if (_left != null) _left();
+        // From here on, there is nothing to be seen of this program. But an application may be showing
+        // one of its windows just now, together with an overlay that belonged to it until a moment ago.
+        // What it asks that overlay meanwhile is answered here, and nothing else is.
+        System.Threading.Thread.CurrentThread.Join(LetGoMs);
         foreach (var s in _slots) s.Destroy();
         _slots.Clear();
         ExitThread();
@@ -2991,7 +3006,7 @@ Disable the dimming for color-critical visual judgment.
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }
-            Application.Run(new AbodeNvContext(argv));
+            Application.Run(new AbodeNvContext(argv, single.Dispose));
         }
         return 0;
     }

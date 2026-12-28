@@ -277,6 +277,8 @@ internal static partial class Audit
             Say("");
             Steadiness();
             Say("");
+            ComingAndGoing();
+            Say("");
             Navigator();
             Say("");
             Floating();
@@ -1643,6 +1645,107 @@ internal static partial class Audit
         }
         StopNv();
         Pump(200);
+    }
+
+    /// <summary>
+    /// Windows that go and come back, and overlays that are not needed any more.
+    ///
+    /// An application puts a window that it shows in order together with everything the window
+    /// owns. If an overlay is destroyed in that moment, Windows drops the window from the order,
+    /// and it stays hidden: a whole application is gone from the screen, with its documents in it.
+    /// </summary>
+    static void ComingAndGoing()
+    {
+        Say("  Windows that go and come back");
+        Say("  ------------------------------------------------------------------");
+        StopNv();
+        Pump(200);
+        string harness = "--on --products=none --adapter=harness:Harness:Audit:" + SyntheticApp.FrameClass + ":owl --region=canvas --strength=" + _strength + " --zmode=owned";
+        using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 1240, 760), 2))
+        {
+            Func<bool> both = () => Covers(app.CanvasRect(0)) && Covers(app.CanvasRect(1));
+            // Hidden and shown at once, as to change its style, with a moment between the two or none.
+            Func<int, bool> back = ms =>
+            {
+                HarnessNative.ShowWindow(app.Frame, HarnessNative.SW_HIDE);
+                var gap = Stopwatch.StartNew();
+                while (gap.Elapsed.TotalMilliseconds < ms) { }
+                HarnessNative.ShowWindow(app.Frame, HarnessNative.SW_SHOW);
+                if (Native.IsWindowVisible(app.Frame)) return true;
+                Pump(100);
+                SyntheticApp.Reveal(app.Frame);
+                return false;
+            };
+            _nv = Start(harness);
+            bool ready = Until(both, 15000) >= 0;
+            int gone = 0;
+            var again = new Times();
+            for (int i = 0; i < 24; i++)
+            {
+                Pump(30);
+                if (!back(i % 4)) gone++;
+                again.Add(Until(both, 3000));
+            }
+            Check(ready && gone == 0, "a window with two documents that is hidden and shown again at once is there each time", "missing afterward " + gone + " of 24 times");
+            Check(again.Within(1000), "and both documents are covered again", "24 times, " + again);
+
+            IntPtr spare = OverlayOver(app.CanvasRect(1));
+            app.SetViewportCount(1);
+            Until(() => Overlays().Count == 1 && Covers(app.CanvasRect(0)), 3000);
+            Pump(300);
+            Check(Native.IsWindow(spare) && !Native.IsWindowVisible(spare) && Native.GetWindow(spare, Native.GW_OWNER) == IntPtr.Zero,
+                  "an overlay that is not needed any more is hidden and belongs to nobody, and is not destroyed", OverlayCount());
+            app.SetViewportCount(2);
+            Until(both, 3000);
+
+            // As taskkill does, which posts this to every window of a program.
+            IntPtr first = OverlayOver(app.CanvasRect(0));
+            PostMessageW(first, HarnessNative.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            Pump(400);
+            Check(first != IntPtr.Zero && Native.IsWindow(first) && Covers(app.CanvasRect(0)), "an overlay that is asked to close stays", OverlayCount());
+
+            // The exit, while the application hides and shows its window all the time.
+            List<IntPtr> overlays = Overlays();
+            TellToExit(_nv);
+            var sw = Stopwatch.StartNew();
+            double letGo = -1, destroyed = -1, left = -1;
+            gone = 0;
+            while (sw.ElapsedMilliseconds < 5000 && left < 0)
+            {
+                double at = sw.Elapsed.TotalMilliseconds;
+                if (letGo < 0 && overlays.TrueForAll(o => !Native.IsWindowVisible(o) && Native.GetWindow(o, Native.GW_OWNER) == IntPtr.Zero)) letGo = at;
+                if (destroyed < 0 && overlays.Exists(o => !Native.IsWindow(o))) destroyed = at;
+                if (_nv.HasExited) left = at;
+                if (!back((int)at % 3)) gone++;
+                Pump(3);
+            }
+            Check(gone == 0 && overlays.Count == 2 && letGo >= 0 && letGo <= 500 && destroyed - letGo >= 500 && left >= 0,
+                  "at the exit, all overlays are let go of at once and destroyed later, and the window is there all the while",
+                  "let go of after " + Ms(letGo) + ", destroyed after " + Ms(destroyed) + ", exited after " + Ms(left) + ", missing " + gone + " times");
+
+            // And another copy can be started before that is over.
+            Process last = _nv = Start(harness);
+            Until(both, 15000);
+            TellToExit(last);
+            Until(() => Overlays().Count == 0, 3000);
+            _nv = Start(harness);
+            bool still = !last.HasExited;
+            double t = Until(both, 8000);
+            Check(still && t >= 0, "another copy can be started as soon as they are gone", still ? "covered after " + Ms(t) : "the first one had exited already");
+        }
+        StopNv();
+        Pump(200);
+    }
+
+    /// <summary>As with the shortcut for it, whose number in the program is 4.</summary>
+    static void TellToExit(Process program)
+    {
+        Native.EnumWindows((h, lp) =>
+        {
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == (uint)program.Id) PostMessageW(h, 0x0312 /*WM_HOTKEY*/, new IntPtr(4), IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
     }
 
     /// <summary>
