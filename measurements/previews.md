@@ -234,7 +234,7 @@ Without the ticks, nothing was covered in any of them. With them, a known place 
 | a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.21 s | 0.16 s | not tried |
 | a panel opened or closed, zoomed, scrolled | 0.23 s | 0 | 0 | 0.03 s | 0.06 s |
 
-While a window that floated was resized, its overlay was one step behind in these sessions, for up to 0.26 s. That has been cured since. Tried again, it was 0.03 s at most in Illustrator 2026 and 0.05 s in InDesign 2027, and on windows built like these, it was 3 ms in the median, where it had been 185.
+While a window that floated was resized, its overlay was one step behind in these sessions, for up to 0.26 s. That has been cured since. Tried again, it was 0.03 s at most in Illustrator 2026 and 0.05 s in InDesign 2027, and on windows built like these, it was 3 ms in the median, where it had been 185. The 0.23 s with a panel in Illustrator had the same cause, and that has been cured as well: see [*performance.md*](performance.md#while-a-window-or-a-dock-is-made-wider-or-narrower).
 
 **After an application has hung, a page can be bright for longer.** It was for 0.7 and 2.0 s in Acrobat, when *Add Header and Footer* and *Add Watermark* came up after it had been busy with them for up to ten seconds, and once for 0.6 s in Illustrator, which had been busy with two brush dialogs. Whoever has not answered for five seconds counts as hung. When Acrobat came back, Windows put its windows in order again and had the thread of this program do the part for the overlays, and the thread had to wait for Acrobat in turn. Meanwhile, an overlay can lie under its window, and none of them moves.
 
