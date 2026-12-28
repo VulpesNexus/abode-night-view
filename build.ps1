@@ -122,6 +122,8 @@ function Build($name, $target, $sources, $useRefs, $unsafe, $outDir, $extra) {
 
 # Shared by everything: the Win32 layer and the Adobe target adapters.
 $common = @('src\Common.cs', 'src\Targets.cs')
+# The adapters say how a dialog and a Navigator are told, so whatever has them needs these three.
+$adapters = $common + @('src\Previews.cs', 'src\Navigator.cs', 'src\Tracking.cs')
 
 # The shipping application. One file: overlay engine, target adapters, tray,
 # configurable hotkeys, diagnostics, the Adobe probe, and the verifier reachable
@@ -153,10 +155,10 @@ if ($Release) {
 Write-Host "Building Abode Night View..." -ForegroundColor Cyan
 Build 'AbodeNightView.exe' 'winexe' $appSources $true $true $root (@("-win32icon:$ico") + $resources)
 Build 'ProtoA.exe'     'exe' @('src\ProtoA_HwndInspector.cs')                    $false $false $root $null
-Build 'ProtoC.exe'     'exe' ($common + @('experiments\ProtoC_MagnifierOverlay.cs')) $true $false $root $null
-Build 'Verify.exe'     'exe' ($common + @('src\Verify_Overlay.cs','src\VerifyMain.cs')) $true $true $root $null
+Build 'ProtoC.exe'     'exe' ($adapters + @('experiments\ProtoC_MagnifierOverlay.cs')) $true $false $root $null
+Build 'Verify.exe'     'exe' ($adapters + @('src\Verify_Overlay.cs','src\VerifyMain.cs')) $true $true $root $null
 Build 'Transfer.exe'   'exe' @('src\Transfer_Curve.cs')                          $true  $true  $root $null
-Build 'TestTarget.exe' 'exe' ($common + @('src\TestTarget.cs'))                  $true  $false $root $null
+Build 'TestTarget.exe' 'exe' ($adapters + @('src\TestTarget.cs'))                  $true  $false $root $null
 Build 'Audit.exe'      'exe' ($common + @('src\Settings.cs','src\ProductPrefs.cs','src\UiState.cs','src\Schedule.cs','src\Tracking.cs','src\Previews.cs','src\DialogPicture.cs','src\Navigator.cs','src\Balloon.cs','src\Dialogs.cs','src\Hotkeys.cs','src\MadeUpDialogs.cs','src\Harness.cs','src\SelfTest.cs','src\Audit.cs','src\AuditPreviews.cs')) $true $false $root $resources
 
 Write-Host @"
