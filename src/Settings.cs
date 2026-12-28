@@ -113,6 +113,14 @@ internal static class Config
     /// <summary>Why the per-user copy was not written on the last attempt, or null.</summary>
     public static string LastUserCopyError;
 
+    /// <summary>Another program had the per-user copy open, and the last change is not in it. Only then
+    /// is it worth another try: a folder that is out of reach stays so for longer.</summary>
+    private static bool _userCopyInUse;
+
+    /// <summary>Is there nothing left to save? If not, <see cref="DeferredSave"/> tries it again.
+    /// What could not be read at launch is not written over, however often that is tried.</summary>
+    public static bool Saved { get { return LoadFailed || LastSaveOk && !_userCopyInUse; } }
+
     /// <summary>Set when the last save could not rename the settings file into place
     /// and had to take a route a power cut can interrupt: which route, and why. For
     /// --diagnostics; <see cref="LastUserCopyFallback"/> is the same for the copy.</summary>
@@ -721,11 +729,13 @@ internal static class Config
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(user));
             WriteReplacing(user, Render(UserCopyHeader), patient, out LastUserCopyFallback);
-            LastUserCopyError = null;
+            LastUserCopyError = null; _userCopyInUse = false;
         }
         catch (Exception e)
         {
             LastUserCopyError = e.Message;
+            int error = Marshal.GetHRForException(e) & 0xFFFF;
+            _userCopyInUse = error == 32 || error == 33;     // a sharing violation, or a lock
         }
     }
 

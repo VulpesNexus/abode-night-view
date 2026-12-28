@@ -3059,6 +3059,33 @@ internal static class SelfTest
             Check(File.ReadAllText(user).Contains("strength=45"),
                   "a change is written to the per-user copy as well", null);
 
+            // Another program has that one open, and not the file beside the executable. An update
+            // starts from the copy, so the change is not saved before it is there as well.
+            using (var save = new DeferredSave(patient => { Config.Save(patient); return Config.Saved; }, 20))
+            {
+                bool waits;
+                using (new FileStream(user, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Config.Set("strength", 30);
+                    save.Now();
+                    waits = save.Pending && File.ReadAllText(newIni).Contains("strength=30") && File.ReadAllText(user).Contains("strength=45");
+                }
+                PumpFor(5000, () => !save.Pending);
+                Check(waits && !save.Pending && File.ReadAllText(user).Contains("strength=30") && Config.LastUserCopyError == null,
+                      "a change that could not be written to it, because another program has it open, is tried again until it is there", (waits ? "" : "it was not waiting; ") + Config.LastUserCopyError);
+
+                // No other trouble with it is worth that, or a profile that is out of reach would be
+                // asked for again and again. Here a file is in the place of its folder.
+                File.WriteAllText(Path.Combine(root, "blocked"), "");
+                Config.UseFiles(newIni, Path.Combine(root, "blocked", "AbodeNightView.ini"));
+                Config.Load();
+                Config.Set("strength", 35);
+                save.Now();
+                Check(!save.Pending && Config.LastSaveOk && Config.LastUserCopyError != null, "but not if its folder cannot be reached", Config.LastUserCopyError);
+                Config.UseFiles(newIni, user);
+                Config.Load();
+            }
+
             // A settings file beside the executable always wins.
             Config.UseFiles(oldIni, user);
             Config.Load();

@@ -2409,8 +2409,7 @@ internal sealed class AbodeNvContext : ApplicationContext
         return live;
     }
 
-    /// <returns>False if it is to be tried again. What could not be read at launch is not written
-    /// over, however often that is tried.</returns>
+    /// <returns>False if it is to be tried again.</returns>
     private bool WriteConfig(bool patient)
     {
         foreach (var kv in LiveValues()) Config.Set(kv.Key, _launch.ToSave(kv.Key, kv.Value));
@@ -2421,7 +2420,7 @@ internal sealed class AbodeNvContext : ApplicationContext
             foreach (var b in _hotkeys.Bindings)
                 Config.Set(b.Key, b.Spec.IsEmpty ? "" : b.Spec.ToString());
         Config.Save(patient);
-        return Config.LastSaveOk || Config.LoadFailed;
+        return Config.Saved;
     }
 
     private void Quit()
