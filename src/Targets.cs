@@ -156,18 +156,21 @@ internal struct KnownDialog
     /// for, because a swatch can be as small.</summary>
     public readonly Native.RECT Also;
 
-    /// <summary>The text field of one that can be resized by hand, and empty for any other. Others
-    /// can be dragged to its size, but have no text field there.</summary>
+    /// <summary>One of its text fields, where the size is not enough to know it by. Empty for most.</summary>
     public readonly Native.RECT Field;
+
+    /// <summary>It can be resized by hand. So can others, up to the same size, but they have no text
+    /// field there.</summary>
+    public readonly bool Sizable;
 
     /// <summary>The height of a scroll bar that hangs on the lower edge of the preview, so that a
     /// search finds both as one.</summary>
     public readonly int Bar;
 
     public KnownDialog(int w, int h, int left, int top, int width, int height,
-                       Native.RECT field = default(Native.RECT), Native.RECT also = default(Native.RECT), int bar = 0)
+                       Native.RECT field = default(Native.RECT), bool sizable = false, Native.RECT also = default(Native.RECT), int bar = 0)
     {
-        W = w; H = h; Field = field; Also = also; Bar = bar;
+        W = w; H = h; Field = field; Sizable = sizable; Also = also; Bar = bar;
         Preview = At(left, top, width, height);
     }
 
@@ -354,9 +357,11 @@ internal abstract class AdobeTarget
     /// for all that are not known. The interface can be scaled in steps of a quarter, apart from the
     /// display.
     ///
-    /// The width may differ by four pixels: Print in Illustrator had 682 once, and 680 twice. Of
-    /// the 80 sizes of Illustrator's dialogs and the 60 of InDesign's, which were opened one after
-    /// the other, none comes as close as that to another one that is known.
+    /// The width may differ by four pixels. Of the 80 sizes of Illustrator's dialogs and the 60 of
+    /// InDesign's, which were opened one after the other, none comes as close as that to another one
+    /// that is known. Only Print in Illustrator is not always as wide: 17 times of 20, it had 680
+    /// pixels, and once each 682, 733, and 824. It is known by a text field then, and grows to the
+    /// right of its preview.
     ///
     /// But a dialog that can be resized can be given any size. Of those, New Document, which shows
     /// somebody's files, has a system menu, and none that has one is known. For the others, such
@@ -373,8 +378,8 @@ internal abstract class AdobeTarget
                 for (int q = 4; q <= 16; q++)
                 {
                     double k = q / 4.0;
-                    if (Math.Abs(d.W * k - w) > 4 * k || Math.Abs(d.H * k - h) >= 1) continue;
-                    if (sizable ? !d.HasField(inside, k) : !d.Field.IsEmpty) continue;
+                    bool asWide = Math.Abs(d.W * k - w) <= 4 * k || !sizable && w > d.W * k && d.HasField(inside, k);
+                    if (!asWide || Math.Abs(d.H * k - h) >= 1 || d.Sizable != sizable || sizable && !d.HasField(inside, k)) continue;
                     int wider = sizable ? w - (int)Math.Round(d.W * k) : 0;
                     foreach (Native.RECT p in new[] { d.Preview, d.Also })
                         if (!p.IsEmpty)
@@ -494,8 +499,8 @@ internal class OwlTarget : AdobeTarget
 
     /// <summary>
     /// The application's window, and that of a document that floats: a top-level window of its
-    /// own, which the first one owns, and which is built the same way inside. In Illustrator 2026,
-    /// in InDesign and Photoshop 2026 and 2027, and in InCopy 2027, it has this class.
+    /// own, which the first one owns, and which is built the same way inside. In Illustrator,
+    /// InDesign, and Photoshop 2026 and 2027, and in InCopy 2027, it has this class.
     /// </summary>
     public override string[] FrameClasses { get { return new[] { _frameClass, "OWL.DocumentWindow" }; } }
 
@@ -1364,8 +1369,8 @@ internal class IllustratorTarget : OwlTarget
     public IllustratorTarget(string id, string family, string proc, string frameClass)
         : base(id, family, proc, frameClass,
                new KnownDialog(334, 310, 15, 22, 304, 210),      // Free Distort
-               new KnownDialog(551, 400, 11, 91, 530, 213, field: KnownDialog.At(330, 13, 84, 16)),      // Map Art, of 3D (Classic)
-               new KnownDialog(682, 648, 15, 253, 204, 252),     // Print
+               new KnownDialog(551, 400, 11, 91, 530, 213, field: KnownDialog.At(330, 13, 84, 16), sizable: true),      // Map Art, of 3D (Classic)
+               new KnownDialog(682, 648, 15, 253, 204, 252, field: KnownDialog.At(63, 513, 109, 16)),    // Print, or wider
                new KnownDialog(329, 508, 88, 21, 152, 152),      // PDF Import Options
                new KnownDialog(369, 530, 26, 72, 98, 123),       // Photoshop Import Options
                new KnownDialog(343, 371, 225, 193, 103, 100),    // Graph Design

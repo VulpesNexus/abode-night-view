@@ -1440,6 +1440,7 @@ internal sealed class MadeUpDialog
             Drawing("Print", 682, 648, "Edit 395 536 101 16; Edit 568 506 73 16; Edit 585 475 60 16; Edit 395 506 73 16; Edit 445 444 59 16; Edit 356 444 59 16;" +
                     "Edit 446 279 73 16; Edit 315 279 73 16; Edit 426 190 137 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
             Drawing("Print, in a light interface", 680, 648, "Edit 393 536 101 16; Edit 315 279 73 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
+            Drawing("Print, as wide as it was once", 824, 648, "Edit 395 536 101 16; Edit 315 279 73 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
             Drawing("PDF Import Options", 329, 508, "Edit 95 271 84 16; Edit 131 186 67 16", Rect(88, 21, 152, 152), Rect(15, 340, 299, 110)),
             Drawing("Graph Design", 343, 371, "", Rect(225, 193, 103, 100), Rect(15, 40, 196, 253)),
             Calligraphic(),

@@ -300,6 +300,22 @@ internal static class SelfTest
               "nor is one of that size that no such window fills, or any other window", wrong);
         wrong = null;
 
+        // Print in Illustrator has another width now and then. One of its text fields has to be there: at
+        // 150 % and 1244 pixels, it is as large as Scatter Brush Options at 200 %.
+        MadeUpDialog print = Array.Find(MadeUpDialog.OfIllustrator(), d => d.Name == "Print");
+        foreach (double k in scalings)
+            for (int wide = (int)(660 * k); wide <= 1400 * k; wide++)
+            {
+                int high = (int)Math.Round(648 * k);
+                bool near = Math.Abs(682 * k - wide) <= 4 * k;
+                Func<uint, int, List<DialogControl>, bool> there = (style, h, fields) =>
+                    ai.PlacesIn(standard, style, wide, h, fields).Exists(p => p.Same(MadeUpDialog.Scaled(print.Preview, k)));
+                if (there(fixedSize, high, print.ControlsAt(k)) != (near || wide > 682 * k) || there(fixedSize, high, nothing) != near ||
+                    there(sized, high, print.ControlsAt(k)) || there(fixedSize, high + 2, print.ControlsAt(k))) wrong = wrong ?? wide + "x" + high + " at " + 100 * k + " %";
+            }
+        Check(wrong == null, "Print in Illustrator is known at whatever width it has, by its height and a text field", wrong);
+        wrong = null;
+
         // What Illustrator has from Photoshop.
         Func<MadeUpDialog, bool> shares = d =>
         {
