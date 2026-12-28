@@ -4619,8 +4619,8 @@ internal static class SelfTest
               "the Schedule item carries the state, so the submenu does not have to",
               TrayState.ScheduleItem(false, "20:00 – 07:00"));
         Check(TrayState.AlsoDimItem(false, false, false) == "Also dim (nothing)" && TrayState.AlsoDimItem(true, false, false) == "Also dim (previews)" &&
-              TrayState.AlsoDimItem(false, true, false) == "Also dim (Navigator)" && TrayState.AlsoDimItem(false, false, true) == "Also dim (thumbnails)" &&
-              TrayState.AlsoDimItem(true, true, true) == "Also dim (previews, Navigator, thumbnails)",
+              TrayState.AlsoDimItem(false, true, false) == "Also dim (navigator)" && TrayState.AlsoDimItem(false, false, true) == "Also dim (thumbnails)" &&
+              TrayState.AlsoDimItem(true, true, true) == "Also dim (previews, navigator, thumbnails)",
               "the item for everything besides the documents says what is ticked under it", TrayState.AlsoDimItem(true, true, true));
         // The products that have it, and those of them that are ticked under Targets.
         Func<string, string, string, string> item = (what, products, ticked) =>

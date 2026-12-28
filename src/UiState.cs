@@ -278,7 +278,7 @@ internal static class TrayState
     {
         var on = new System.Collections.Generic.List<string>();
         if (previews) on.Add("previews");
-        if (navigator) on.Add("Navigator");
+        if (navigator) on.Add("navigator");
         if (thumbnails) on.Add("thumbnails");
         return Labeled("Also dim", on.Count == 0 ? "nothing" : string.Join(", ", on.ToArray()));
     }
