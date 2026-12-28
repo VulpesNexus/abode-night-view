@@ -214,7 +214,7 @@ On December 28, 2026, a script worked in the programs, with the build of that da
 
 | | dialogs | what was covered in them |
 |---|---|---|
-| Illustrator 2026 (30.8.3) and 2027 (31.0.1) | 19 each | the known place in all ten that have one, and nothing else in them; the previews of *Save for Web* and two effects; nothing in the other six |
+| Illustrator 2026 (30.8.3) and 2027 (31.0.1) | 20 each | the known place in all eleven that have one, and nothing else in them; the previews of *Save for Web* and two effects; nothing in the other six |
 | Illustrator 2026, interface at 150 % | 10 | the known place in all eight, and nothing in the other two |
 | InDesign 2026 (21.6.1) and 2027 (22.0.1) | 10 each | the known place in all six, and nothing in the other four |
 | InDesign 2027, interface at 150 % | 8 | the known place in all six, and nothing in the other two |
