@@ -1845,7 +1845,8 @@ internal static partial class Audit
     static string Ms(double ms) { return ms.ToString("0", CultureInfo.InvariantCulture) + " ms"; }
 
     /// <summary>The overlay that is exactly on this dialog's preview.</summary>
-    static IntPtr On(StandInDialog d) { return On(d.Preview); }
+    /// <summary>What is on its preview, if there is something on the second one as well where it has two.</summary>
+    static IntPtr On(StandInDialog d) { return d.Also.IsEmpty || On(d.Also) != IntPtr.Zero ? On(d.Preview) : IntPtr.Zero; }
 
     static IntPtr On(Native.RECT r) { return r.IsEmpty ? IntPtr.Zero : OverlayOver(r); }
 
@@ -1909,14 +1910,15 @@ internal static partial class Audit
     static void Compare(StandInDialog d, out int inside, out int outside, double k = 0)
     {
         if (k == 0) k = 1 - Math.Round(_strength * 2.55) / 255;
-        Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview;
+        Native.RECT c = Native.ClientRectOnScreen(d.Handle), r = d.Preview, also = d.Also;
         inside = outside = 0;
         int[] seen;
         using (Bitmap b = Photo(c)) seen = Pixels(b);
         for (int y = 0; y < c.H; y++)
             for (int x = 0; x < c.W; x++)
             {
-                bool here = x + c.Left >= r.Left && x + c.Left < r.Right && y + c.Top >= r.Top && y + c.Top < r.Bottom;
+                bool here = x + c.Left >= r.Left && x + c.Left < r.Right && y + c.Top >= r.Top && y + c.Top < r.Bottom ||
+                            x + c.Left >= also.Left && x + c.Left < also.Right && y + c.Top >= also.Top && y + c.Top < also.Bottom;
                 int a = seen[y * c.W + x], b = d.Face.Px[y * c.W + x], off = 0;
                 for (int s = 0; s <= 16; s += 8)
                     off = Math.Max(off, Math.Abs(((a >> s) & 255) - (int)Math.Round(((b >> s) & 255) * (here ? k : 1))));

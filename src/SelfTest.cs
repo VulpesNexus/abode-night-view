@@ -207,7 +207,8 @@ internal static class SelfTest
         const uint fixedSize = 0x96C00084, sized = 0x96C40084, newDocument = 0x96CC0084;
         var nothing = new List<DialogControl>();
         // At the scaling that its size has.
-        Func<AdobeTarget, MadeUpDialog, int, int, Native.RECT> placeIn = (t, d, w, h) => t.PlaceIn(standard, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt((double)h / d.H));
+        Func<AdobeTarget, MadeUpDialog, int, int, List<Native.RECT>> placesIn = (t, d, w, h) => t.PlacesIn(standard, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt((double)h / d.H));
+        Func<List<Native.RECT>, string> told = places => places.Count == 0 ? "nowhere" : string.Join(" and ", places.ConvertAll(p => p.ToString()).ToArray());
         Func<AdobeTarget, uint, int, int, List<DialogControl>, string, Native.RECT, bool> takesOne = (t, style, w, h, fields, inside, at) =>
             t.OwnsDialogClass(standard) && t.IsDialog(standard, style) && !t.IsDialog(standard, 0x96000084) && t.IsCommon(standard) &&
             t.IsDialogOf(standard, style, w, h, 96, room, new List<DialogControl>(fields) { new DialogControl { Class = inside, Rect = at } }, c => c.Class == inside);
@@ -221,8 +222,10 @@ internal static class SelfTest
                 foreach (double k in scalings)
                 {
                     int w = (int)Math.Round(d.W * k), h = (int)Math.Round(d.H * k);
-                    if (!takesOne(set.Key, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt(k), pane, MadeUpDialog.Rect(0, 0, w, h)) || !placeIn(set.Key, d, w, h).Same(MadeUpDialog.Scaled(d.Preview, k)))
-                        wrong = wrong ?? set.Key.Id + ", " + d.Name + " at " + 100 * k + " %: " + placeIn(set.Key, d, w, h);
+                    var want = new List<Native.RECT> { MadeUpDialog.Scaled(d.Preview, k) };
+                    if (!d.Also.IsEmpty) want.Add(MadeUpDialog.Scaled(d.Also, k));
+                    if (!takesOne(set.Key, d.Resizable ? sized : fixedSize, w, h, d.ControlsAt(k), pane, MadeUpDialog.Rect(0, 0, w, h)) || told(placesIn(set.Key, d, w, h)) != told(want))
+                        wrong = wrong ?? set.Key.Id + ", " + d.Name + " at " + 100 * k + " %: " + told(placesIn(set.Key, d, w, h));
                 }
         Check(wrong == null, "the dialogs of Illustrator, InDesign, and InCopy with a preview are told by their size, and where it is", wrong);
         wrong = null;
@@ -235,7 +238,7 @@ internal static class SelfTest
                 others++;
                 // One of a fixed size is searched for a preview of a known size. One that can be
                 // resized is not, as New Document, which shows somebody's files.
-                if (!set.Key.PlaceIn(standard, fixedSize, w, h, nothing).IsEmpty || !set.Key.PlaceIn(standard, sized, w, h, nothing).IsEmpty || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
+                if (set.Key.PlacesIn(standard, fixedSize, w, h, nothing).Count > 0 || set.Key.PlacesIn(standard, sized, w, h, nothing).Count > 0 || !takes(set.Key, fixedSize, w, h, pane, MadeUpDialog.Rect(0, 0, w, h)) ||
                     takes(set.Key, sized, w, h, pane, MadeUpDialog.Rect(0, 0, w, h))) wrong = wrong ?? set.Key.Id + " " + size;
             }
         Check(wrong == null && others > 100, "no other dialog of both has such a size, and one that can be resized is left alone", wrong ?? Wording.Count(others, "size", "sizes"));
@@ -253,7 +256,7 @@ internal static class SelfTest
             for (int w = 500; w <= 2560; w++)
                 for (int h = 400; h <= 1392; h++, tried++)
                 {
-                    if (!t.PlaceIn(standard, newDocument, w, h, nothing).IsEmpty) wrong = wrong ?? t.Id + " " + w + "x" + h;
+                    if (t.PlacesIn(standard, newDocument, w, h, nothing).Count > 0) wrong = wrong ?? t.Id + " " + w + "x" + h;
                     if (!near[w, h]) continue;
                     foreach (double k in new[] { 1, 1.5, 2 })
                     {
@@ -275,7 +278,7 @@ internal static class SelfTest
                     int w = (int)Math.Round(d.W * k), h = (int)Math.Round(d.H * k);
                     if (takes(t, sized, w, h, pane, MadeUpDialog.Rect(0, 0, w, h))) wrong = wrong ?? t.Id + " " + w + "x" + h;
                     MadeUpDialog web = MadeUpDialog.SaveForWeb(w, h);
-                    if (!ai.PlaceIn(standard, sized, w, h, web.ControlsAt(1)).IsEmpty) wrong = wrong ?? web.Name + " " + w + "x" + h;
+                    if (ai.PlacesIn(standard, sized, w, h, web.ControlsAt(1)).Count > 0) wrong = wrong ?? web.Name + " " + w + "x" + h;
                 }
         Check(wrong == null, "nor is any other one that can be resized known by its size, such as Find Font, Export for Screens, or Save for Web", wrong);
         wrong = null;
@@ -283,11 +286,11 @@ internal static class SelfTest
         // it is, so the size alone never says that the interface has another scaling.
         MadeUpDialog map = MadeUpDialog.MapArt();
         for (int w = 547; w <= 555; w++)
-            if (!ai.PlaceIn(standard, sized, w, 400, map.ControlsAt(1)).Same(MadeUpDialog.Rect(11, 91, w - 21, 213))) wrong = wrong ?? w + "x400: " + ai.PlaceIn(standard, sized, w, 400, map.ControlsAt(1));
+            if (told(ai.PlacesIn(standard, sized, w, 400, map.ControlsAt(1))) != MadeUpDialog.Rect(11, 91, w - 21, 213).ToString()) wrong = wrong ?? w + "x400: " + told(ai.PlacesIn(standard, sized, w, 400, map.ControlsAt(1)));
         for (int w = 556; w <= 1600; w++)
             for (int h = 400; h <= 1200; h++)
-                if (!ai.PlaceIn(standard, sized, w, h, map.ControlsAt(1)).IsEmpty) wrong = wrong ?? w + "x" + h + ": " + ai.PlaceIn(standard, sized, w, h, map.ControlsAt(1));
-        Check(wrong == null && ai.PlaceIn(standard, sized, 827, 600, new List<DialogControl> { new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(495, 20, 126, 23) } }).Same(MadeUpDialog.Rect(16, 136, 797, 320)),
+                if (ai.PlacesIn(standard, sized, w, h, map.ControlsAt(1)).Count > 0) wrong = wrong ?? w + "x" + h + ": " + told(ai.PlacesIn(standard, sized, w, h, map.ControlsAt(1)));
+        Check(wrong == null && told(ai.PlacesIn(standard, sized, 827, 600, new List<DialogControl> { new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(495, 20, 126, 23) } })) == MadeUpDialog.Rect(16, 136, 797, 320).ToString(),
               "Map Art is known by its text field as well, at 100 and 150 % as recorded, and at no other size on the way", wrong);
         wrong = null;
         foreach (string inside in new[] { "DUIViewWndClassName", "DirectUIHWND", "Edit", "Button", "ComboBoxEx32", "Static", "" })
@@ -305,7 +308,7 @@ internal static class SelfTest
             return ai.IsDialogOf(standard, sized, d.W, d.H, 96, room, inside, c => c.Class == pane);
         };
         Check(shares(MadeUpDialog.SaveForWeb()) && shares(MadeUpDialog.SaveForWeb(2504, 1313)) && shares(MadeUpDialog.SaveForWeb(1102, 800)) && !shares(MadeUpDialog.NewDocument()) && !shares(MadeUpDialog.StrokeStyles()) &&
-              ai.PlaceIn(standard, sized, 2504, 1313, nothing).IsEmpty && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
+              ai.PlacesIn(standard, sized, 2504, 1313, nothing).Count == 0 && ai.OwnsDialogClass("PSFilter_WindowClass") && ai.OwnsDialogClass("StandardMultiplugin_WindowClass") &&
               ai.HasOnlyViews("PSFilter_WindowClass"), "Save for Web and the effects of Photoshop are told in Illustrator as they are there", null);
 
         // In Acrobat, by the window that the preview is.
@@ -330,23 +333,24 @@ internal static class SelfTest
         {
             Picture p = d.Paint(theme, k, content);
             looks++;
-            AdobeTarget t = placeIn(ai, d, p.W, p.H).IsEmpty ? id : ai;
+            AdobeTarget t = placesIn(ai, d, p.W, p.H).Count == 0 ? id : ai;
             return PreviewFinder.Find(p.Px, p.W, p.H, d.ControlsAt(k), (int)Math.Round(96 * k), isNew, null, 0, false,
-                                      new KnownPreview { Place = placeIn(t, d, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, d.ControlsAt(k)) });
+                                      new KnownPreview { Places = placesIn(t, d, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, d.ControlsAt(k)) });
         };
-        Func<PreviewReading, Native.RECT, bool> has = (r, at) =>
-            r.Failure == null && r.Candidates.Count == 1 && r.Candidates[0].Kind == PreviewKind.Picture && r.Candidates[0].Rect.Same(at);
+        Func<PreviewReading, Native.RECT, Native.RECT, bool> has = (r, at, also) =>
+            r.Failure == null && r.Candidates.Count == (also.IsEmpty ? 1 : 2) && r.Candidates[0].Rect.Same(at) && (also.IsEmpty || r.Candidates[1].Rect.Same(also)) &&
+            r.Candidates.TrueForAll(c => c.Kind == PreviewKind.Picture && !c.SomethingElse);
         var all = new List<MadeUpDialog>(MadeUpDialog.OfIllustrator());
         all.AddRange(MadeUpDialog.OfInDesign());
         foreach (var d in all)
             foreach (int theme in MadeUpDialog.Themes)
                 foreach (double k in new[] { 1, 1.5 })
                 {
-                    Native.RECT at = MadeUpDialog.Scaled(d.Preview, k);
+                    Native.RECT at = MadeUpDialog.Scaled(d.Preview, k), also = MadeUpDialog.Scaled(d.Also, k);
                     foreach (var content in new Dictionary<string, Picture> { { "a blank page", new Picture(at.W, at.H, 0xFFFFFF) }, { "a photo", Picture.Photo(at.W, at.H) },
                                                                               { "a page on gray", Picture.Of(at.W, at.H, (x, y) => Math.Abs(2 * x - at.W) < at.W / 2 ? 0xFFFFFF : Picture.Gray(149)) }, { "a black page", new Picture(at.W, at.H, 0) } })
-                        if (!has(look(d, theme, k, content.Value, false), at)) wrong = wrong ?? d.Name + " in " + theme + ", " + content.Key;
-                    if (!look(d, theme, k, null, false).Candidates.TrueForAll(c => c.Kind != PreviewKind.Picture)) wrong = wrong ?? d.Name + " in " + theme + ", empty";
+                        if (!has(look(d, theme, k, content.Value, false), at, also)) wrong = wrong ?? d.Name + " in " + theme + ", " + content.Key;
+                    if (look(d, theme, k, null, false).Candidates[0].Kind == PreviewKind.Picture) wrong = wrong ?? d.Name + " in " + theme + ", empty";
                 }
         Check(wrong == null, "whatever the preview shows is found in its place, in every interface, and an empty place is not a preview",
               wrong ?? Wording.Count(looks, "dialog", "dialogs"));
@@ -363,12 +367,14 @@ internal static class SelfTest
             Picture whole = d.Paint(83, 1, new Picture(d.Preview.W, d.Preview.H, 0xFFFFFF)), part = new Picture(d.W, d.H, 0);
             var places = PreviewFinder.PlacesOfProof(d.ControlsAt(1), d.W, d.H, 96);
             const int around = PreviewFinder.Around;
-            places.Add(MadeUpDialog.Rect(d.Preview.Left - around, d.Preview.Top - around, d.Preview.W + 2 * around, d.Preview.H + 2 * around));
+            var known = new List<Native.RECT> { d.Preview };
+            if (!d.Also.IsEmpty) known.Add(d.Also);
+            foreach (Native.RECT p in known) places.Add(MadeUpDialog.Rect(p.Left - around, p.Top - around, p.W + 2 * around, p.H + 2 * around));
             foreach (Native.RECT r in places)
                 for (int y = Math.Max(0, r.Top); y < Math.Min(d.H, r.Bottom); y++)
                     for (int x = Math.Max(0, r.Left); x < Math.Min(d.W, r.Right); x++) part.Px[y * d.W + x] = whole.Px[y * d.W + x];
-            PreviewReading read = PreviewFinder.Find(part.Px, d.W, d.H, d.ControlsAt(1), 96, true, null, 0, false, new KnownPreview { Place = d.Preview, IsSize = r => true });
-            if (!has(read, d.Preview)) wrong = wrong ?? d.Name + ": " + (read.Failure ?? "not found");
+            PreviewReading read = PreviewFinder.Find(part.Px, d.W, d.H, d.ControlsAt(1), 96, true, null, 0, false, new KnownPreview { Places = known, IsSize = r => true });
+            if (!has(read, d.Preview, d.Also)) wrong = wrong ?? d.Name + ": " + (read.Failure ?? "not found");
         }
         Check(wrong == null, "and it takes nothing of the dialog but its edges, its text fields, and that place with a few pixels around it", wrong);
         wrong = null;
@@ -376,7 +382,7 @@ internal static class SelfTest
         // Without a text field, the edges have to prove that the dialog has drawn itself.
         MadeUpDialog bare = MadeUpDialog.FreeDistort();
         Func<Picture, PreviewReading> asNew = p => PreviewFinder.Find(p.Px, p.W, p.H, new List<DialogControl>(), 96, true, null, 0, false,
-                                                                      new KnownPreview { Place = bare.Preview, IsSize = r => ai.IsOfAKnownPreview(r, nothing) });
+                                                                      new KnownPreview { Places = new[] { bare.Preview }, IsSize = r => ai.IsOfAKnownPreview(r, nothing) });
         Picture under = bare.Paint(83, 1, Picture.Manga(bare.Preview.W, bare.Preview.H));
         under.Fill(bare.W - 5, 40, 5, 200, 0xFFFFFF);
         bool grays = true;
@@ -392,12 +398,12 @@ internal static class SelfTest
                 PreviewReading read = look(d, theme, 1, null, true);
                 var covers = new DialogCovers(false, 1000);
                 covers.Resize(d.W, d.H, 1000);
-                AdobeTarget t = placeIn(ai, d, d.W, d.H).IsEmpty ? id : ai;
-                covers.Layout("one", d.ControlsAt(1), new List<Native.RECT> { placeIn(t, d, d.W, d.H) }, 1000);
+                AdobeTarget t = placesIn(ai, d, d.W, d.H).Count == 0 ? id : ai;
+                covers.Layout("one", d.ControlsAt(1), placesIn(t, d, d.W, d.H), 1000);
                 int before = covers.Covers.Count;
                 covers.Take(read, 1100);
                 covers.Take(read, 1100 + DialogCovers.SoonMs);
-                if (!read.SomethingElse || before != 1 || covers.Covers.Count != 0) wrong = wrong ?? d.Name + " in " + theme + ": " + (read.Failure ?? read.Candidates[0].Kind + ", " + read.Candidates[0].Numbers);
+                if (!read.Candidates[0].SomethingElse || before != 1 || covers.Covers.Count != 0) wrong = wrong ?? d.Name + " in " + theme + ": " + (read.Failure ?? read.Candidates[0].Kind + ", " + read.Candidates[0].Numbers);
             }
         Check(wrong == null, "a known size with a list, text fields, a field of colors, or a few words in that place is let go with the second look", wrong);
         wrong = null;
@@ -422,6 +428,31 @@ internal static class SelfTest
         Check(wrong == null, "what comes into a known place later on, with another page of the dialog, is let go within half a second of the first look", wrong);
         wrong = null;
 
+        // Two in one dialog, each judged by itself: the second one was still missing in one of the recorded
+        // pictures. Without the first one, it is another dialog, whatever is in the other place.
+        MadeUpDialog brush = MadeUpDialog.Calligraphic();
+        foreach (int theme in MadeUpDialog.Themes)
+        {
+            Picture both = brush.Paint(theme, 1, new Picture(brush.Preview.W, brush.Preview.H, 0xFFFFFF)), none = brush.Paint(theme, 1, null), late = brush.Paint(theme, 1, new Picture(brush.Preview.W, brush.Preview.H, 0xFFFFFF));
+            late.Fill(brush.Also.Left, brush.Also.Top, brush.Also.W, brush.Also.H, Picture.Gray(theme));
+            none.Fill(brush.Preview.Left - 4, brush.Preview.Top - 4, brush.Preview.W + 8, brush.Preview.H + 8, Picture.Gray(theme));
+            var covers = new DialogCovers(false, 0);
+            covers.Resize(brush.W, brush.H, 0);
+            covers.Layout("one", brush.ControlsAt(1), placesIn(ai, brush, brush.W, brush.H), 0);
+            string course = covers.Covers.Count.ToString(CultureInfo.InvariantCulture);
+            int now = 0;
+            foreach (Picture p in new[] { both, late, both, none })
+            {
+                PreviewReading r = PreviewFinder.Find((int[])p.Px.Clone(), p.W, p.H, brush.ControlsAt(1), 96, false, null, 0, false,
+                                                      new KnownPreview { Places = placesIn(ai, brush, brush.W, brush.H), IsSize = x => ai.IsOfAKnownPreview(x, brush.ControlsAt(1)) });
+                for (int i = 0; i < 5; i++) covers.Take(r, now += DialogCovers.LaterMs);
+                course += " " + covers.Covers.Count + (covers.Covers.Count == 1 && covers.Covers[0].Rect.Same(brush.Preview) ? "a" : "");
+            }
+            if (course != "2 2 1a 2 0") wrong = wrong ?? theme + ": " + course;
+        }
+        Check(wrong == null && !ai.IsOfAKnownPreview(brush.Also, nothing), "the brush tip beside the strokes is covered as well, stays by itself, and is nothing to search for", wrong);
+        wrong = null;
+
         // Another language: the dialog has another size, and the preview its own one. The scroll bar of
         // Print Booklet comes along with that.
         int found = 0, tries = 0;
@@ -440,7 +471,7 @@ internal static class SelfTest
                     {
                         Picture p = other.Paint(theme, k, content);
                         PreviewReading read = PreviewFinder.Find(p.Px, p.W, p.H, other.ControlsAt(k), (int)(96 * k), true, null, 0, false,
-                                                                 new KnownPreview { Place = placeIn(t, other, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, other.ControlsAt(k)) });
+                                                                 new KnownPreview { Places = placesIn(t, other, p.W, p.H), IsSize = r => t.IsOfAKnownPreview(r, other.ControlsAt(k)) });
                         List<PreviewCandidate> pictures = read.Candidates.FindAll(c => c.Kind == PreviewKind.Picture);
                         tries++;
                         if (pictures.Exists(c => !TargetRegistry.Inside(c.Rect, allowed, 2))) wrong = wrong ?? d.Name + " in " + theme + ": " + pictures[0].Rect;

@@ -90,10 +90,10 @@ internal sealed class PreviewWatch : IDisposable
         public int Dpi;
         public string Alone;            // what it is, if it is left alone on purpose
 
-        /// <summary>It is told by its size, and where the preview is in it then. Nothing else in it is
-        /// looked at.</summary>
+        /// <summary>It is told by its size, and where its previews are then, one or two. Nothing else in
+        /// it is looked at.</summary>
         public bool Known;
-        public Native.RECT Place;
+        public List<Native.RECT> Places = new List<Native.RECT>();
 
         /// <summary>A dialog of the same kind with another size. Only what has the size of a preview
         /// that is known is one in it.</summary>
@@ -190,7 +190,7 @@ internal sealed class PreviewWatch : IDisposable
         d.Track.Label = found.Label + " (dialog)";
         d.Covers = new DialogCovers((style & Native.WS_THICKFRAME) != 0, Environment.TickCount);
         Native.RECT client = Native.ClientRectOnScreen(found.Hwnd);
-        d.Known = d.Covers.Known = !found.Adapter.PlaceIn(d.Class, style, client.W, client.H, DialogPicture.WindowsIn(found.Hwnd, client, found.Adapter)).IsEmpty;
+        d.Known = d.Covers.Known = found.Adapter.PlacesIn(d.Class, style, client.W, client.H, DialogPicture.WindowsIn(found.Hwnd, client, found.Adapter)).Count > 0;
         d.Sized = d.Known || found.Adapter.HasKnownPreviews(d.Class, style);
         _open[found.Hwnd] = d;
         _dialogs++;
@@ -344,8 +344,8 @@ internal sealed class PreviewWatch : IDisposable
         parts.Sort(StringComparer.Ordinal);
         string shape = d.Track.Adapter.Id + " " + d.Class + " " + client.W + "x" + client.H + " " + dpi + " dpi; " +
                        string.Join("; ", parts.ToArray());
-        bool had = !d.Place.IsEmpty;
-        if (d.Known) d.Place = PlaceNow(d, client, dpi, controls);
+        bool had = d.Places.Count > 0;
+        if (d.Known) d.Places = PlacesNow(d, client, dpi, controls);
         // What comes back from beyond the edge of a display may never have been painted there.
         if (d.PartlyAway && !client.Same(d.Client)) d.Quiet = 0;
         d.Client = client; d.Controls = controls; d.Dpi = dpi;
@@ -365,9 +365,9 @@ internal sealed class PreviewWatch : IDisposable
         // the last time. Later on, only after a look: when such a dialog closes, its text fields go
         // first, up to 0.7 seconds before it, and it looks like the page with the preview then.
         List<Native.RECT> places = d.Known && d.Covers.Shape != null ? null : Remembered(shape);
-        if (places == null && d.Covers.Shape == null && !d.Place.IsEmpty && !PreviewFinder.IsOn(d.Place, controls)) places = new List<Native.RECT> { d.Place };
+        if (places == null && d.Covers.Shape == null && d.Places.Count > 0 && !d.Places.Exists(p => PreviewFinder.IsOn(p, controls))) places = d.Places;
         bool other = d.Covers.Layout(shape, controls, places, now);
-        if (had && d.Place.IsEmpty) d.Covers.Covers.Clear();
+        if (had && d.Places.Count == 0) d.Covers.Covers.Clear();
         if (d.Note == null) d.Note = NoteFor(shape);
         d.Note.Shape = shape; d.Note.Product = d.Track.Adapter.ShortName; d.Note.Class = d.Class;
         d.Note.W = client.W; d.Note.H = client.H; d.Note.Dpi = dpi;
@@ -380,14 +380,12 @@ internal sealed class PreviewWatch : IDisposable
     /// <summary>Where the preview is in a dialog that is told by its size. One that can be resized
     /// has another size later on, and its preview grows with it. When any other one does, or when a
     /// display has another scaling, it is searched like one that has never been known.</summary>
-    private static Native.RECT PlaceNow(OpenDialog d, Native.RECT client, int dpi, List<DialogControl> controls)
+    private static List<Native.RECT> PlacesNow(OpenDialog d, Native.RECT client, int dpi, List<DialogControl> controls)
     {
         uint style = (uint)Native.GetWindowLongPtrW(d.Track.Frame, Native.GWL_STYLE).ToInt64();
-        Native.RECT place = d.Track.Adapter.PlaceIn(d.Class, style, client.W, client.H, controls);
-        if (!place.IsEmpty || d.Place.IsEmpty || dpi != d.Dpi || (style & Native.WS_THICKFRAME) == 0) return place;
-        place = d.Place;
-        place.Right += client.W - d.Client.W; place.Bottom += client.H - d.Client.H;
-        return place;
+        List<Native.RECT> places = d.Track.Adapter.PlacesIn(d.Class, style, client.W, client.H, controls);
+        if (places.Count > 0 || dpi != d.Dpi || (style & Native.WS_THICKFRAME) == 0) return places;
+        return d.Places.ConvertAll(p => { p.Right += client.W - d.Client.W; p.Bottom += client.H - d.Client.H; return p; });
     }
 
     /// <summary>Remember a place that is not to be read. One inside another is not kept, and of
@@ -475,11 +473,12 @@ internal sealed class PreviewWatch : IDisposable
         d.PartlyAway = onDisplay != null;
         // Of one that may not have drawn itself yet, only what shows that is copied at first. And
         // where the place of the preview is known, nothing but that place besides.
-        var known = new KnownPreview { Place = d.Place, IsSize = d.Sized ? r => product.IsOfAKnownPreview(r, controls) : (Predicate<Native.RECT>)null };
-        List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi);
-        Native.RECT near = d.Place;
-        near.Left -= PreviewFinder.Around; near.Top -= PreviewFinder.Around; near.Right += PreviewFinder.Around; near.Bottom += PreviewFinder.Around;
-        var steps = new List<List<Native.RECT>> { d.Place.IsEmpty ? null : new List<Native.RECT>(proof) { near } };
+        var known = new KnownPreview { Places = d.Places, IsSize = d.Sized ? r => product.IsOfAKnownPreview(r, controls) : (Predicate<Native.RECT>)null };
+        const int around = PreviewFinder.Around;
+        List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi),
+                          near = d.Places.ConvertAll(p => { p.Left -= around; p.Top -= around; p.Right += around; p.Bottom += around; return p; });
+        near.AddRange(proof);
+        var steps = new List<List<Native.RECT>> { d.Places.Count == 0 ? null : near };
         if (isNew && !d.Proven) steps.Insert(0, proof);
         ThreadPool.QueueUserWorkItem(delegate
         {

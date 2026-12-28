@@ -967,6 +967,18 @@ internal sealed class StandInDialog : IDisposable
         }
     }
 
+    /// <summary>The second one, or empty.</summary>
+    public Native.RECT Also
+    {
+        get
+        {
+            Native.RECT c = Native.ClientRectOnScreen(Handle), r = MadeUpDialog.Scaled(_layout.Also, _k);
+            if (r.IsEmpty) return r;
+            r.Left += c.Left; r.Right += c.Left; r.Top += c.Top; r.Bottom += c.Top;
+            return r;
+        }
+    }
+
     private Native.RECT Inside(int w, int h)
     {
         Native.RECT r = MadeUpDialog.Scaled(_layout.Preview, _k);

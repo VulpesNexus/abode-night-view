@@ -635,6 +635,10 @@ internal sealed class MadeUpDialog
     /// <summary>Where the preview is, or empty.</summary>
     public Native.RECT Preview;
 
+    /// <summary>Where a second, small one is, or empty: a white square with the outline of a brush
+    /// tip.</summary>
+    public Native.RECT Also;
+
     /// <summary>How wide the scroll bar is that hangs on its lower right corner, 13 pixels high.
     /// Zero for none.</summary>
     public int Bar;
@@ -1438,14 +1442,22 @@ internal sealed class MadeUpDialog
             Drawing("Print, in a light interface", 680, 648, "Edit 393 536 101 16; Edit 315 279 73 16; Edit 315 159 46 16; Edit 63 513 109 16", Rect(15, 253, 204, 252), Rect(15, 100, 204, 140)),
             Drawing("PDF Import Options", 329, 508, "Edit 95 271 84 16; Edit 131 186 67 16", Rect(88, 21, 152, 152), Rect(15, 340, 299, 110)),
             Drawing("Graph Design", 343, 371, "", Rect(225, 193, 103, 100), Rect(15, 40, 196, 253)),
-            Drawing("Calligraphic Brush Options", 536, 372, "Edit 444 276 54 16; Edit 213 276 46 16; Edit 444 233 54 16; Edit 213 233 46 16; Edit 444 190 54 16;" +
-                    "Edit 213 190 46 16; Edit 84 25 434 16", Rect(209, 93, 200, 72)),
+            Calligraphic(),
             Drawing("Art Brush Options", 607, 613, "Edit 56 23 535 16; Edit 350 54 42 16; Edit 548 54 42 16; Edit 78 200 95 16; Edit 232 200 95 16", Rect(15, 256, 289, 279)),
             Drawing("Bristle Brush Options", 396, 524, "Edit 326 412 45 16; Edit 326 369 45 16; Edit 326 326 45 16; Edit 326 283 45 16; Edit 326 240 45 16;" +
                     "Edit 326 210 45 16; Edit 57 24 322 16", Rect(41, 116, 320, 70)),
             Drawing("Scatter Brush Options", 622, 486, "Edit 549 175 45 16; Edit 345 175 45 16; Edit 549 144 45 16; Edit 345 144 45 16; Edit 549 113 45 16;" +
                     "Edit 345 113 45 16; Edit 549 82 45 16; Edit 345 82 45 16; Edit 87 52 507 16", Rect(420, 264, 130, 130)),
         };
+    }
+
+    /// <summary>It has two white boxes side by side: its strokes, and its tip.</summary>
+    public static MadeUpDialog Calligraphic()
+    {
+        MadeUpDialog d = Drawing("Calligraphic Brush Options", 536, 372, "Edit 444 276 54 16; Edit 213 276 46 16; Edit 444 233 54 16; Edit 213 233 46 16; Edit 444 190 54 16;" +
+                                 "Edit 213 190 46 16; Edit 84 25 434 16", Rect(209, 93, 200, 72));
+        d.Also = Rect(127, 92, 72, 72);
+        return d;
     }
 
     /// <summary>The page "Preview" of Print Booklet, or the first one, which has eight text fields.
@@ -1499,6 +1511,7 @@ internal sealed class MadeUpDialog
         foreach (var c in Controls) if (c.Class == "Edit") fields += "Edit " + (c.Rect.Left + moved) + " " + c.Rect.Top + " " + c.Rect.W + " " + c.Rect.H + ";";
         MadeUpDialog d = Drawing(Name, W + wider, H, fields, Rect(Preview.Left + moved, Preview.Top, Preview.W, Preview.H));
         d.Bar = Bar;
+        if (!Also.IsEmpty) d.Also = Rect(Also.Left + moved, Also.Top, Also.W, Also.H);
         return d;
     }
 
@@ -1602,6 +1615,12 @@ internal sealed class MadeUpDialog
             p.Fill(bar.Left + bar.H, bar.Top + 2, 2 * bar.H, bar.H - 4, Picture.Gray(dark ? theme + 19 : theme - 30));
         }
         if (preview != null) p.Put(preview, Scaled(Preview, k).Left, Scaled(Preview, k).Top);
+        if (!Also.IsEmpty)
+        {
+            Native.RECT tip = Scaled(Also, k);
+            p.Fill(tip.Left, tip.Top, tip.W, tip.H, 0xFFFFFF);
+            p.Ellipse((tip.Left + tip.Right) / 2.0, (tip.Top + tip.Bottom) / 2.0, tip.W / 3.0, tip.H / 5.0, 1.5 * k, 0);
+        }
         foreach (var c in Controls)
         {
             Native.RECT r = Scaled(c.Rect, k);

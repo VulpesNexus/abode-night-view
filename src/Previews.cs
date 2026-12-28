@@ -111,10 +111,10 @@ internal enum PreviewKind
 /// <summary>What is known about the preview in a dialog of Illustrator or InDesign.</summary>
 internal struct KnownPreview
 {
-    /// <summary>Its place, by the size of the dialog. Then nothing is searched for, only whether it
-    /// is there, and nothing but that place, with a few pixels around it, has to be in the picture.
-    /// Empty when the dialog has another size.</summary>
-    public Native.RECT Place;
+    /// <summary>Its place, by the size of the dialog, and that of a second one in a few. Then nothing
+    /// is searched for, only whether they are there, and nothing but these places, with a few pixels
+    /// around them, has to be in the picture. Null or empty when the dialog has another size.</summary>
+    public IList<Native.RECT> Places;
 
     /// <summary>Whether a rectangle has the size of a preview that is known. Then nothing else is
     /// one.</summary>
@@ -137,6 +137,10 @@ internal sealed class PreviewCandidate
 
     /// <summary>The other numbers behind the decision, for the report.</summary>
     public string Numbers = "";
+
+    /// <summary>This is in the place where a preview should be, and is something else. So this is
+    /// another dialog, or another page of it.</summary>
+    public bool SomethingElse;
 
     public string Reason
     {
@@ -178,10 +182,6 @@ internal sealed class PreviewReading
     /// <summary>The edges along which the dialog has another color than its background, as in
     /// <see cref="AdobeTarget.OddEdges"/>.</summary>
     public int OddEdges;
-
-    /// <summary>In the place where the preview should be is something else, so this is another
-    /// dialog, or another page of it.</summary>
-    public bool SomethingElse;
 
     /// <summary>The parts of the dialog that were on a display, or null for all of
     /// it.</summary>
@@ -394,11 +394,21 @@ internal static class PreviewFinder
             return found;
         }
         if (onlyProof) return found;
-        if (!known.Place.IsEmpty)
+        if (known.Places != null && known.Places.Count > 0)
         {
-            PreviewCandidate there = In(known.Place, px, w, h, controls, found.Background, onDisplay);
-            found.Candidates.Add(there);
-            found.SomethingElse = there.Kind == PreviewKind.Panel || there.Kind == PreviewKind.Shape;
+            foreach (Native.RECT place in known.Places)
+            {
+                PreviewCandidate there = In(place, px, w, h, controls, found.Background, onDisplay);
+                there.SomethingElse = there.Kind == PreviewKind.Panel || there.Kind == PreviewKind.Shape;
+                found.Candidates.Add(there);
+            }
+            // The first one says whether it is this dialog at all. Without it, the second one is none.
+            if (found.Candidates[0].SomethingElse)
+                foreach (var c in found.Candidates)
+                {
+                    c.SomethingElse = true;
+                    if (c.Kind == PreviewKind.Picture) c.Kind = PreviewKind.Other;
+                }
             return found;
         }
 
@@ -1499,9 +1509,9 @@ internal sealed class DialogCovers
             // anew, and one that is only remembered may not have been drawn yet. Not
             // when something else is there, unless the cover has been found in this
             // very layout, and not when a picture has turned up that overlaps it.
-            bool wait = Sure(c) || !found.SomethingElse && !Anything(found, c.Rect);
+            bool another = found.Candidates.Exists(x => x.SomethingElse && SamePlace(x.Rect, c.Rect)), wait = Sure(c) || !another && !Anything(found, c.Rect);
             foreach (var r in pictures) if (Common(c.Rect, r) > 0) wait = false;
-            if (MissingFor(c, now) >= (c.Moved || found.SomethingElse ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
+            if (MissingFor(c, now) >= (c.Moved || another ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
         }
     }
 
@@ -1576,7 +1586,7 @@ internal sealed class DialogCovers
             bool picture = c.Kind == PreviewKind.Picture;
             PreviewCover cover = At(c.Rect);
             // A flat box around the covered picture is not the picture.
-            bool still = cover != null && !cover.Premature && !found.SomethingElse && Fills(c, cover.Rect) &&
+            bool still = cover != null && !cover.Premature && !c.SomethingElse && Fills(c, cover.Rect) &&
                          (Sure(cover) || c.Kind == PreviewKind.Dark || c.Kind == PreviewKind.Black ||
                           c.Kind == PreviewKind.Flat || c.Kind == PreviewKind.Shape);
             if (!picture && !still) continue;

@@ -437,9 +437,9 @@ Assert-Lines '\bDialogPicture\.Read\b' @('string failure = DialogPicture.Read(h,
 Assert-Text 'PreviewWatch.cs' ('if (d.Quiet < 2) { if (IsToBePainted(d)) d.Quiet = 0; else if (d.Quiet == 0) { d.Quiet = 1; d.QuietAt = now; } ' +
     'else if (!d.PaintedAt.HasValue || unchecked(now - d.QuietAt) >= ResizedMs) d.Quiet = 2; if (d.Quiet < 2) { if (d.Quiet == 1) d.DueAt = now; ' +
     'd.Note.Found = new PreviewReading { Failure = "its program has yet to paint it, so it is not looked at" }; d.Note.Last = DateTime.Now; return changed; } d.PaintedAt = now; d.Proven = false; }') $early
-Assert-Text 'PreviewWatch.cs' ('List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi); Native.RECT near = d.Place; ' +
-    'near.Left -= PreviewFinder.Around; near.Top -= PreviewFinder.Around; near.Right += PreviewFinder.Around; near.Bottom += PreviewFinder.Around; ' +
-    'var steps = new List<List<Native.RECT>> { d.Place.IsEmpty ? null : new List<Native.RECT>(proof) { near } }; ' +
+Assert-Text 'PreviewWatch.cs' ('const int around = PreviewFinder.Around; List<Native.RECT> proof = PreviewFinder.PlacesOfProof(controls, w, height, dpi), ' +
+    'near = d.Places.ConvertAll(p => { p.Left -= around; p.Top -= around; p.Right += around; p.Bottom += around; return p; }); near.AddRange(proof); ' +
+    'var steps = new List<List<Native.RECT>> { d.Places.Count == 0 ? null : near }; ' +
     'if (isNew && !d.Proven) steps.Insert(0, proof);') $early
 Assert-Text 'PreviewWatch.cs' 'if (d.Track.Adapter.HasPreviewWindows) return "its previews are windows, so there is nothing to look for";' $early
 Assert-Lines '\bHasPreviewWindows\b' @('public virtual bool HasPreviewWindows { get { return false; } }', 'public override bool HasPreviewWindows { get { return true; } }',
@@ -471,7 +471,7 @@ Assert-Text 'Targets.cs' ('return inside.Exists(c => directly(c) && IsDialogBy(c
 # has a system menu. Of those that can be, only the one that is known by its size and by its
 # text field is looked at, and none that has a system menu, whatever its size is.
 Assert-Text 'Targets.cs' '{ return inside == Drover && at.Left == 0 && at.Top == 0 && at.Right == w && at.Bottom == h; }' $early
-Assert-Text 'Targets.cs' '(KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h, inside).IsEmpty);' $early
+Assert-Text 'Targets.cs' '(KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || PlacesIn(cls, style, w, h, inside).Count > 0);' $early
 Assert-Text 'Targets.cs' ('public bool HasKnownPreviews(string dialogClass, uint style) ' +
     '{ return KnownDialogs.Length > 0 && IsCommon(dialogClass) && (style & (Native.WS_THICKFRAME | Native.WS_SYSMENU)) == 0; }') $early
 Assert-Text 'Targets.cs' 'if (IsCommon(dialogClass) && (style & Native.WS_SYSMENU) == 0) foreach (KnownDialog d in KnownDialogs)' $early

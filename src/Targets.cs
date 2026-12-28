@@ -152,6 +152,10 @@ internal struct KnownDialog
     public readonly int W, H;
     public readonly Native.RECT Preview;
 
+    /// <summary>A second one beside it, in one of these dialogs. It is not one that a search looks
+    /// for, because a swatch can be as small.</summary>
+    public readonly Native.RECT Also;
+
     /// <summary>The text field of one that can be resized by hand, and empty for any other. Others
     /// can be dragged to its size, but have no text field there.</summary>
     public readonly Native.RECT Field;
@@ -160,11 +164,15 @@ internal struct KnownDialog
     /// search finds both as one.</summary>
     public readonly int Bar;
 
-    public KnownDialog(int w, int h, int left, int top, int width, int height, Native.RECT field = default(Native.RECT), int bar = 0)
+    public KnownDialog(int w, int h, int left, int top, int width, int height,
+                       Native.RECT field = default(Native.RECT), Native.RECT also = default(Native.RECT), int bar = 0)
     {
-        W = w; H = h; Field = field; Bar = bar;
-        Preview = new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+        W = w; H = h; Field = field; Also = also; Bar = bar;
+        Preview = At(left, top, width, height);
     }
+
+    public static Native.RECT At(int left, int top, int width, int height)
+    { return new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height }; }
 
     /// <summary>Whether one of these windows is that field at this scaling, give or take two
     /// pixels.</summary>
@@ -342,8 +350,9 @@ internal abstract class AdobeTarget
     }
 
     /// <summary>
-    /// Where the preview is in a dialog of this size, or nowhere: an empty rectangle for all that
-    /// are not known. The interface can be scaled in steps of a quarter, apart from the display.
+    /// Where the preview is in a dialog of this size, and the second one where there are two. None
+    /// for all that are not known. The interface can be scaled in steps of a quarter, apart from the
+    /// display.
     ///
     /// The width may differ by four pixels: Print in Illustrator had 682 once, and 680 twice. Of
     /// the 80 sizes of Illustrator's dialogs and the 60 of InDesign's, which were opened one after
@@ -355,8 +364,9 @@ internal abstract class AdobeTarget
     /// the one that is known and can be resized as well. The preview of that one grows with it.
     /// </summary>
     /// <param name="inside">The windows in it, relative to its client area.</param>
-    public Native.RECT PlaceIn(string dialogClass, uint style, int w, int h, List<DialogControl> inside)
+    public List<Native.RECT> PlacesIn(string dialogClass, uint style, int w, int h, List<DialogControl> inside)
     {
+        var places = new List<Native.RECT>();
         bool sizable = (style & Native.WS_THICKFRAME) != 0;
         if (IsCommon(dialogClass) && (style & Native.WS_SYSMENU) == 0)
             foreach (KnownDialog d in KnownDialogs)
@@ -366,10 +376,13 @@ internal abstract class AdobeTarget
                     if (Math.Abs(d.W * k - w) > 4 * k || Math.Abs(d.H * k - h) >= 1) continue;
                     if (sizable ? !d.HasField(inside, k) : !d.Field.IsEmpty) continue;
                     int wider = sizable ? w - (int)Math.Round(d.W * k) : 0;
-                    return new Native.RECT { Left = (int)Math.Round(d.Preview.Left * k), Top = (int)Math.Round(d.Preview.Top * k),
-                                             Right = (int)Math.Round(d.Preview.Right * k) + wider, Bottom = (int)Math.Round(d.Preview.Bottom * k) };
+                    foreach (Native.RECT p in new[] { d.Preview, d.Also })
+                        if (!p.IsEmpty)
+                            places.Add(new Native.RECT { Left = (int)Math.Round(p.Left * k), Top = (int)Math.Round(p.Top * k),
+                                                         Right = (int)Math.Round(p.Right * k) + wider, Bottom = (int)Math.Round(p.Bottom * k) });
+                    return places;
                 }
-        return new Native.RECT();
+        return places;
     }
 
     /// <summary>Whether a preview is a window of its own in the dialogs of this product. Then it is
@@ -520,7 +533,7 @@ internal class OwlTarget : AdobeTarget
     public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)
     {
         return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) &&
-               (KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || !PlaceIn(cls, style, w, h, inside).IsEmpty);
+               (KnownDialogs.Length == 0 || HasKnownPreviews(cls, style) || PlacesIn(cls, style, w, h, inside).Count > 0);
     }
 
     /// <summary>In the document view, the graphics card draws into a window of that class. In the
@@ -1349,13 +1362,12 @@ internal class IllustratorTarget : OwlTarget
     public IllustratorTarget(string id, string family, string proc, string frameClass)
         : base(id, family, proc, frameClass,
                new KnownDialog(334, 310, 15, 22, 304, 210),      // Free Distort
-               new KnownDialog(551, 400, 11, 91, 530, 213,       // Map Art, of 3D (Classic)
-                               new Native.RECT { Left = 330, Top = 13, Right = 414, Bottom = 29 }),
+               new KnownDialog(551, 400, 11, 91, 530, 213, field: KnownDialog.At(330, 13, 84, 16)),      // Map Art, of 3D (Classic)
                new KnownDialog(682, 648, 15, 253, 204, 252),     // Print
                new KnownDialog(329, 508, 88, 21, 152, 152),      // PDF Import Options
                new KnownDialog(369, 530, 26, 72, 98, 123),       // Photoshop Import Options
                new KnownDialog(343, 371, 225, 193, 103, 100),    // Graph Design
-               new KnownDialog(536, 372, 209, 93, 200, 72),      // Calligraphic Brush Options
+               new KnownDialog(536, 372, 209, 93, 200, 72, also: KnownDialog.At(127, 92, 72, 72)),       // Calligraphic Brush Options: its strokes, and its tip
                new KnownDialog(607, 613, 15, 256, 289, 279),     // Art Brush Options
                new KnownDialog(396, 524, 41, 116, 320, 70),      // Bristle Brush Options
                new KnownDialog(622, 486, 420, 264, 130, 130))    // Scatter Brush Options
