@@ -190,7 +190,7 @@ The panels with small pages in the other products stay bright: *Pages* in InDesi
 
 ## Documents that float
 
-A document that has been taken out of its tabs is in a window of its own. It is dimmed like any other, as it comes. **Tested** by a script in Illustrator, InDesign, and Photoshop 2026 and 2027, and in InCopy 2027: taken out of its tabs and put back, moved, resized, zoomed, and in front by turns with the document in the main window. Each of them was covered exactly, but for up to 0.3 s when it was taken out or put back, and one step behind while it was resized. Two that float over each other were tried in Photoshop, and clicks between them on windows built like these. InDesign's *Story Editor* is such a document as well.
+A document that has been taken out of its tabs is in a window of its own. It is dimmed like any other, as it comes. **Tested** by a script in Illustrator, InDesign, and Photoshop 2026 and 2027, and in InCopy 2027: taken out of its tabs and put back, moved, resized, zoomed, and in front by turns with the document in the main window. Each of them was covered exactly, but for up to 0.3 s when it was taken out or put back. Two that float over each other were tried in Photoshop, and clicks between them on windows built like these. InDesign's *Story Editor* is such a document as well.
 
 ---
 
@@ -203,6 +203,8 @@ A document that has been taken out of its tabs is in a window of its own. It is 
 **One color field can be dimmed.** In the older *Color Picker*, with *Only Web Colors* ticked, S selected, and the color #333333 chosen, half of the bar beside the field has the color of the darkest interface, and the bar is what the field is told by. It is uncovered as soon as another color is chosen.
 
 **A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright, with an earlier build that was some 0.02 s faster. On a machine that was busy with other work, it was 0.1 to 0.5 s, and up to 1.2 s in the large dialogs, such as the *Filter Gallery*: Photoshop takes longer to paint a dialog then, and the program waits for it. The next time, a dialog of the same shape is covered at once. In Illustrator, InDesign, and InCopy, only a dialog whose size is not known is covered late, and in Acrobat none is.
+
+**While the main window is resized, a bright edge can run along.** After each step, the overlay follows within a quarter of a second. A document that floats does not have that.
 
 **After an application has hung, a page can be bright for a moment.** Once it answers again after more than five seconds, Windows puts its windows in order, and until that is done, an overlay can lie under its window. That took 0.2 s at most in Acrobat on a busy computer, but up to two seconds with *Previews in dialogs* ticked, when a dialog came up at the same moment.
 

@@ -639,12 +639,15 @@ internal sealed class StandInFloat : IDisposable
         SetBounds(r);
     }
 
-    public void SetBounds(Rectangle r)
+    /// <param name="before">What happens before the canvas gets its place. That comes last, and in
+    /// Illustrator it was up to 0.03 s after the view around it.</param>
+    public void SetBounds(Rectangle r, Action before = null)
     {
         HarnessNative.MoveWindow(Handle, r.X, r.Y, r.Width, r.Height, true);
         Native.RECT c = Native.ClientRectOnScreen(Handle);
         for (int i = 0; i < 3; i++) HarnessNative.MoveWindow(_inside[i], 0, 0, c.W, c.H, true);
         HarnessNative.MoveWindow(_inside[3], 1, 1, c.W - 2, c.H - 2, true);
+        if (before != null) before();
         HarnessNative.MoveWindow(_inside[4], 16, 16, c.W - 34, c.H - 34, true);
     }
 

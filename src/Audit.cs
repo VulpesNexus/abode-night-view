@@ -1464,14 +1464,15 @@ internal static partial class Audit
                 moves.Add(Until(() => Covers(two.Canvas), 1000, pageSeen));
             }
             Check(moves.AtOnce, "it follows that window at once when it is moved", "10 times, " + moves);
-            // The canvas gets its size last, and it has no event that is waited for, as in the
-            // application's window: the next tick sees it.
-            for (int i = 1; i <= 6; i++)
+            // Larger and smaller, as with a corner that is dragged. The canvas gets its size last,
+            // after everything that is tracked, and its own event has to do.
+            for (int i = 1; i <= 12; i++)
             {
-                two.SetBounds(new Rectangle(560, 270, 520 + 6 * i, 380 + 5 * i));
+                int by = i <= 6 ? i : 12 - i;
+                two.SetBounds(new Rectangle(560, 270, 520 + 12 * by, 380 + 10 * by), () => Pump(40, pageSeen));
                 sizes.Add(Until(() => Covers(two.Canvas), 1000, pageSeen));
             }
-            Check(sizes.Within(400), "and with the next tick when it is resized", "6 times, " + sizes);
+            Check(sizes.AtOnce, "and when it is resized, although the canvas gets its place after everything else", "12 times, " + sizes);
             Check(pageSeen.Missed == 0, "all the while, the overlay in the application's window is not disturbed", pageSeen.ToString());
             TakenAlong(app, one);
             page = OverlayOver(app.CanvasRect(0));

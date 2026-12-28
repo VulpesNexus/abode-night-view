@@ -772,9 +772,10 @@ internal sealed class AbodeNvContext : ApplicationContext
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:
                 // Only a tracked frame or a tracked viewport can change our
-                // rectangles. Everything else moving inside Adobe is none of our
-                // business, and there is a great deal of it.
-                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd))
+                // rectangles, and the canvas where a document floats. Everything
+                // else moving inside Adobe is none of our business, and there is a
+                // great deal of it.
+                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd) && !IsFloatingCanvas(hwnd))
                 {
                     // A text field that has moved may be the one that a panel is told by, which
                     // has only now got to its place.
@@ -805,6 +806,15 @@ internal sealed class AbodeNvContext : ApplicationContext
         foreach (var ft in _tracks.Values)
             if (ft.Viewports.Contains(hwnd)) return true;
         return false;
+    }
+
+    /// <summary>Is this the canvas of a document that floats? While its window is resized, the
+    /// application moves the canvas last, after the view that is tracked. Without that event, a
+    /// bright edge would run along until the next tick.</summary>
+    private bool IsFloatingCanvas(IntPtr hwnd)
+    {
+        FrameTrack ft;
+        return _tracks.TryGetValue(Native.GetAncestor(hwnd, Native.GA_ROOT), out ft) && ft.Floats && ft.Viewports.Exists(v => ft.Adapter.Canvas(v) == hwnd);
     }
 
     private void Invalidate(IntPtr viewport)
