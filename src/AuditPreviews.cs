@@ -59,10 +59,17 @@ internal static partial class Audit
 
         StopNv();
         Pump(200);
+        // Without any settings, there is no news. All of them are written down at once, or the
+        // second start would take them for those of an earlier version.
+        string ini = Path.Combine(_sandbox, "AbodeNightView.ini");
+        File.Delete(ini);
+        _nv = Start("--off " + AsItComes + _strength);
+        Check(Saved("strength=") && Saved("previews=0") && Saved("navigator=0") && Saved("thumbnails=0"),
+              "without any settings, the first start writes all of them down, so that the second one has no news either", null);
+        StopNv();
         // Settings of a version that knew no previews, with Photoshop ticked, and a
         // shortcut to switch it off by hand, as somebody would.
-        string ini = Path.Combine(_sandbox, "AbodeNightView.ini");
-        File.WriteAllText(ini, "schema=3\r\ntarget.photoshop=1\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
+        File.WriteAllText(ini, "schema=3\r\nstrength=55\r\ntarget.photoshop=1\r\nhotkey.toggle=Ctrl+Alt+Shift+F11\r\n");
 
         NothingUnlessAsked();
         using (var app = new SyntheticApp("Harness A", new Rectangle(60, 60, 940, 720), 1))
