@@ -457,8 +457,36 @@ internal static class SelfTest
         Check(wrong == null, "what comes into a known place later on, with another page of the dialog, is let go within half a second of the first look", wrong);
         wrong = null;
 
-        // Two in one dialog, each judged by itself: the second one was still missing in one of the recorded
-        // pictures. Without the first one, it is another dialog, whatever is in the other place.
+        // A preview that is erased before it is drawn anew leaves nothing in its place, not even its
+        // outline. That is no other page, and the cover stays for as long as an empty place is waited for.
+        foreach (int theme in MadeUpDialog.Themes)
+            foreach (var erased in new[] { MadeUpDialog.PlacePdf(), MadeUpDialog.FreeDistort() })
+                foreach (int ms in new[] { 600, 1000, 1400 })
+                    for (int begins = 0; begins < 400; begins += 80)
+                    {
+                        Native.RECT at = erased.Preview;
+                        Picture gone = erased.Paint(theme, 1, null);
+                        gone.Fill(at.Left - 4, at.Top - 4, at.W + 8, at.H + 8, Picture.Gray(theme));
+                        AdobeTarget owner = erased.Name == "Free Distort" ? ai : id;
+                        PreviewReading drawn = look(erased, theme, 1, Picture.Manga(at.W, at.H), false),
+                                       empty = PreviewFinder.Find(gone.Px, gone.W, gone.H, erased.ControlsAt(1), 96, false, null, 0, false, new KnownPreview { Places = placesIn(owner, erased, erased.W, erased.H), IsSize = x => owner.IsOfAKnownPreview(x, erased.ControlsAt(1)) });
+                        var covers = new DialogCovers(false, 0);
+                        covers.Resize(erased.W, erased.H, 0);
+                        covers.Layout("one", new List<DialogControl>(), new List<Native.RECT> { at }, 0);
+                        int t = 100, fewest = 9;
+                        while (t < 5000) { covers.Take(drawn, t); t += Math.Max(DialogCovers.SoonMs, covers.Pause(t, 2)); }
+                        for (int from = t + begins; t < from + ms + 1500; t += Math.Max(DialogCovers.SoonMs, covers.Pause(t, 2)))
+                        {
+                            covers.Take(t >= from && t < from + ms ? empty : drawn, t);
+                            fewest = Math.Min(fewest, covers.Covers.Count);
+                        }
+                        if (fewest != 1) wrong = wrong ?? erased.Name + " in " + theme + ", empty for " + ms + " ms";
+                    }
+        Check(wrong == null, "a known place that is empty for up to 1.4 s, as while a preview is drawn anew, keeps its cover", wrong);
+        wrong = null;
+
+        // Two in one dialog, each judged by itself: Illustrator leaves out the second one while the dialog
+        // is disabled. Without the first one, it is another dialog, whatever is in the other place.
         MadeUpDialog brush = MadeUpDialog.Calligraphic();
         foreach (int theme in MadeUpDialog.Themes)
         {
@@ -474,7 +502,7 @@ internal static class SelfTest
             {
                 PreviewReading r = PreviewFinder.Find((int[])p.Px.Clone(), p.W, p.H, brush.ControlsAt(1), 96, false, null, 0, false,
                                                       new KnownPreview { Places = placesIn(ai, brush, brush.W, brush.H), IsSize = x => ai.IsOfAKnownPreview(x, brush.ControlsAt(1)) });
-                for (int i = 0; i < 5; i++) covers.Take(r, now += DialogCovers.LaterMs);
+                for (int i = 0; i < 7; i++) covers.Take(r, now += DialogCovers.LaterMs);
                 course += " " + covers.Covers.Count + (covers.Covers.Count == 1 && covers.Covers[0].Rect.Same(brush.Preview) ? "a" : "");
             }
             if (course != "2 2 1a 2 0") wrong = wrong ?? theme + ": " + course;

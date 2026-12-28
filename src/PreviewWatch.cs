@@ -432,6 +432,10 @@ internal sealed class PreviewWatch : IDisposable
         if (d.Controls == null || _looking) return changed;
 
         IntPtr h = d.Track.Frame;
+        // With another dialog or a message open over it, it is disabled. Nobody can change anything in
+        // it then, but Illustrator leaves out the tip of the brush in its brush options, which would be
+        // uncovered, and bright for a moment when it is back.
+        if (d.Covers.Settled && !Native.IsWindowEnabled(h)) { d.DueAt = unchecked(now + DialogCovers.LaterMs); return changed; }
         string cannot = WhyNot(d);
         if (cannot != null)
         {

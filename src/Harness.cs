@@ -80,6 +80,7 @@ internal static class HarnessNative
     }
 
     [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr h, IntPtr parent);
+    [DllImport("user32.dll")] public static extern bool EnableWindow(IntPtr h, bool on);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassW(ref WNDCLASS c);

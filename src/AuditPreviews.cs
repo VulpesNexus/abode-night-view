@@ -1382,6 +1382,27 @@ internal static partial class Audit
                     Check(inside <= 2 && outside <= 1, "on the screen, it is dimmed and the rest of the dialog is not", "at most " + inside + " levels off inside, " + outside + " outside");
                 }
 
+                // --- with a message open over it -----------------------------
+                if (ai)
+                    using (var d = new StandInDialog(app.Frame, MadeUpDialog.Calligraphic(), 83, Picture.Manga(1200, 900), 180, 10))
+                    {
+                        d.Show();
+                        double t = Until(() => On(d) != IntPtr.Zero, 3000);
+                        Pump(1500);
+                        var without = new Picture(d.Face.W, d.Face.H, 0);
+                        Array.Copy(d.Face.Px, without.Px, without.Px.Length);
+                        Native.RECT c = Native.ClientRectOnScreen(d.Handle), tip = d.Also;
+                        without.Fill(tip.Left - c.Left, tip.Top - c.Top, tip.W, tip.H, Picture.Gray(83));
+                        var on = new Watcher(() => On(d) != IntPtr.Zero);
+                        HarnessNative.EnableWindow(d.Handle, false);
+                        d.ShowsInstead(without);
+                        Pump(3500, on);
+                        HarnessNative.EnableWindow(d.Handle, true);
+                        d.ShowsInstead(null);
+                        Pump(900, on);
+                        Check(t >= 0 && on.Missed == 0, "a dialog that is disabled, because a message is open over it, keeps both covers, although Illustrator leaves out the tip of the brush then", on.ToString());
+                    }
+
                 // --- something else in that place ----------------------------
                 foreach (var layout in MadeUpDialog.OfAKnownSizeByChance())
                 {

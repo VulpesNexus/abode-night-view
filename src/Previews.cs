@@ -1509,10 +1509,13 @@ internal sealed class DialogCovers
             // An empty place is waited for: a preview is erased before it is drawn
             // anew, and one that is only remembered may not have been drawn yet. Not
             // when something else is there, unless the cover has been found in this
-            // very layout, and not when a picture has turned up that overlaps it.
-            bool another = found.Candidates.Exists(x => x.SomethingElse && SamePlace(x.Rect, c.Rect)), wait = Sure(c) || !another && !Anything(found, c.Rect);
+            // very layout, and not when a picture has turned up that overlaps it. Where
+            // the place is known, something else in it is another page of the dialog,
+            // and the wait is shorter. A place without anything in it is not that.
+            bool another = found.Candidates.Exists(x => x.SomethingElse && SamePlace(x.Rect, c.Rect)), wait = Sure(c) || !another && !Anything(found, c.Rect),
+                 page = found.Candidates.Exists(x => x.SomethingElse && x.Inside > 0 && SamePlace(x.Rect, c.Rect));
             foreach (var r in pictures) if (Common(c.Rect, r) > 0) wait = false;
-            if (MissingFor(c, now) >= (c.Moved || another ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
+            if (MissingFor(c, now) >= (c.Moved || page ? EmptyAfterChangeMs : EmptyMs) || !wait) Covers.Remove(c);
         }
     }
 
