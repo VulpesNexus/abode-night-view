@@ -1539,6 +1539,12 @@ internal static partial class Audit
                         var seen = new Watcher(still);
                         Pump(2600, seen);
                         bool small = Native.IsIconic(one.Handle);
+                        // Nothing is known of what was in it when the program is started, or when it has
+                        // forgotten everything, as it does when the screen has been locked.
+                        StopNv();
+                        _nv = Start(harness + region);
+                        t = Until(still, 8000);
+                        Check(t >= 0 && Native.IsIconic(one.Handle), "and is covered when the program is started while that is minimized", t < 0 ? AllRects() : Ms(t));
                         HarnessNative.ShowWindow(one.Handle, 4 /*SW_SHOWNOACTIVATE*/);
                         t = Until(() => fly == null ? Covers(one.Canvas) : Covers(Native.ClientRectOnScreen(one.Handle)), 3000);
                         Check(small && seen.Missed == 0 && t >= 0 && still(), "and stays covered while that is minimized", seen + ", and the document is covered again after " + Ms(t));
