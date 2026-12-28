@@ -434,9 +434,10 @@ internal static class Config
     {
         if (string.Equals(d.FullName.TrimEnd('\\'), self.FullName.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             return;
+        FileInfo f = null;
         try
         {
-            var f = new FileInfo(System.IO.Path.Combine(d.FullName, FileName));
+            f = new FileInfo(System.IO.Path.Combine(d.FullName, FileName));
             if (!f.Exists) return;
             // Written by Save, not merely named like it.
             using (var reader = new StreamReader(f.FullName))
@@ -446,6 +447,9 @@ internal static class Config
             }
             found.Add(f);
         }
+        // Another program has it for itself just now. It counts all the same: the load waits for it
+        // for a moment, and if that is not enough, it saves nothing, and the next launch finds it.
+        catch (IOException) { if (f != null) found.Add(f); }
         catch { }
     }
 

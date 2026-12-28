@@ -3333,6 +3333,19 @@ internal static class SelfTest
             Check(Config.SeededFrom == draggedOld && Config.Int("strength", 55, 0, 90) == 35,
                   "dragged out, both: the 1.4.3 folder beside it is found", Config.SeededFrom);
 
+            // This is the only launch that looks for it, and a scanner can have the file for itself.
+            Config.UseFiles(newCopyIn(Path.Combine(dragged, "Abode Night View 1.5.0")), freshCopy());
+            using (HeldFor(draggedOld, 60, FileShare.None)) Config.Load();
+            Check(!Config.LoadFailed && Config.SeededFrom == draggedOld && Config.Int("strength", 55, 0, 90) == 35,
+                  "also when another program has it for itself for a moment", Config.SeededFrom ?? "not found");
+            using (new FileStream(draggedOld, FileMode.Open, FileAccess.Read, FileShare.None)) Config.Load();
+            bool said = Config.LoadFailed;
+            Config.Save();
+            said &= !File.Exists(Config.Path);
+            Config.Load();
+            Check(said && Config.SeededFrom == draggedOld && Config.Int("strength", 55, 0, 90) == 35,
+                  "and if it takes longer, nothing is saved, and the next launch finds it", Config.SeededFrom ?? "not found");
+
             // The two shapes mixed, either way round.
             string mixA = Path.Combine(root, "old-dragged-new-extracted");
             string mixAOld = Put(Path.Combine(mixA, "Abode Night View 1.4.3"), old143);
