@@ -221,7 +221,7 @@ If that background is white, the dialog is not searched either: no interface of 
 
 **The thread that owns the overlays is never kept waiting.** Windows makes the application wait for it when it raises, activates, shows, or hides a window that owns one of them. (Moving, resizing, and disabling such a window do not wait.) Reading and searching therefore happen on a worker, one dialog at a time, and a result that comes back to a dialog that has closed or changed is thrown away.
 
-One wait remains. When an application that has hung comes back, Windows puts its windows in order again and has this thread do the part for the overlays that belong to them. For that, the thread has to wait for the application in turn, and a page can be bright meanwhile. That was 0.2 s at most with the program as it comes, and up to 1.8 s with *Previews in dialogs* ticked: see [the measurements](../measurements/previews.md#6-beside-the-programs-themselves).
+One wait remains. When an application that has hung comes back, Windows puts its windows in order again and has this thread do the part for the overlays that belong to them. For that, the thread has to wait for the application in turn, and a page can be bright meanwhile. That was 0.2 s at most with the program as it comes, and up to two seconds with *Previews in dialogs* ticked: see [the measurements](../measurements/previews.md#6-beside-the-programs-themselves).
 
 ---
 

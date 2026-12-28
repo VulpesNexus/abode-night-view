@@ -124,7 +124,7 @@ From the first look after the call that changed the dialog, with looks about 2.5
 | it is covered in a dialog of a shape seen before, 3 of them | 13 ms, 0 to 50, each time before it was bright |
 | the overlay is gone after the dialog | 0 to 15 ms |
 
-With the last build, in 2026 (27.11.2) and 2027, and the machine busy with other work, a cover came 67 to 535 ms after the preview had become bright, 105 times, with a median of 210 ms, and 179 to 1,187 ms after that in the large dialogs, 25 times, with a median of 458 ms. Photoshop takes longer to say that a dialog is painted then, and the program does not look before that. It took up to 3 s to draw a preview itself; the 40 that took one to two were covered 67 to 534 ms after that.
+With the build of December 27, 2026, in Photoshop 2026 (27.11.2) and 2027, and the machine busy with other work, a cover came 67 to 535 ms after the preview had become bright, 105 times, with a median of 210 ms, and 179 to 1,187 ms after that in the large dialogs, 25 times, with a median of 458 ms. Photoshop takes longer to say that a dialog is painted then, and the program does not look before that. It took up to 3 s to draw a preview itself; the 40 that took one to two were covered 67 to 534 ms after that.
 
 *Color Range*, a third of whose controls are parked far below the dialog, was bright from 280 ms and covered from 344 ms on. Before such controls were left out, it took 3.4 s.
 
@@ -165,7 +165,7 @@ The slowest look at each dialog took 7 to 48 ms at 100 % and 14 to 47 ms at 150 
 
 ## 4. How often the search is right
 
-The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1), the next one from pictures of its dialogs, and the others are from made-up ones:
+The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1), the next one is from pictures of its dialogs, those of Illustrator, InDesign, and InCopy are recorded ones, and the others are made up:
 
 | | tried | wrong |
 |---|---|---|
@@ -177,13 +177,7 @@ The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1),
 | 58 recorded layouts over windows with lines of text on white, cream, gray, and dark paper, and over lists and a plain color, asked for the same | 17,400 | 35; by the controls alone, as in an earlier build, 6,540 |
 | the same over gray and dark pages with photos between the lines | 3,480 | 1; by the controls alone, 867, and a photo was taken for a preview in 583 of them |
 | 67 recorded layouts over made-up windows of other programs, with lines of text, lists, and pictures on 17 background colors, asked for the same | 20,100 | 201; by the controls alone, as in an earlier build, 8,516 |
-| previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 546 | 0 |
-| dialogs of Illustrator and InDesign that are told by their size, with four pictures and with none, in the four interface colors, at 100 and 150 %, asked whether the preview is in its place (the same) | 680 | 0 |
-| the same made wider, as in another language, and searched for a preview of a known size | 384 | 0 |
-| all other sizes of dialogs that were recorded in Illustrator 2026 and InDesign 2027, and in part in InDesign 2026, compared with the known ones | 122 | 0 |
-| every size up to 2560 by 1392 that somebody can give *New Document*, in Illustrator, InDesign, and InCopy (the same) | 6,139,719 | 0 |
 | 434 pictures of dialogs that were recorded in Illustrator, InDesign, and InCopy, at up to four scalings from 100 to 250 %, with the place of the preview withheld, searched for a preview of a known size | 1,473 | 0 |
-| pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
 | the recorded *Color Picker* with the field and the bar of each of its nine modes, 27 colors, with *Only Web Colors* ticked and not, in the four interface colors, with the interface at the scaling of the monitor and at another one | 7,776 | 8 |
 | the newer *Color Picker* as the self-test makes it up, at twelve sizes from 130x249 to 1600x460, with the plane of five modes, dark to light, in the four interface colors | 7,040 | 0 |
@@ -194,7 +188,9 @@ The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1),
 | previews in thirteen dialogs of that collection that are bright enough to be dimmed, in dark themes | 5,138 | 301 not found, 9 at the wrong size |
 | the same in light themes | 5,217 | 2,206 not found, 10 at the wrong size |
 
-The self-test rows say that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. In light themes, what is not found is line art and flat color, which look like a list or a graph there. The 8 are the case that is named under [Known limitations](../docs/compatibility.md#known-limitations). All rows but the two of the self-test were measured with programs of their own, which are not in the repository.
+**The self-test tries the same rules at every run** (`Audit.exe --selftest`), says how often, and fails if a single one is wrong: previews that have to be found to the pixel in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 %; every dialog of Illustrator and InDesign that is told by its size, with pictures and without, in the four interface colors, at 100 and 150 %, and made wider, as in another language; the sizes of all other dialogs that were recorded there; *New Document* at every size that somebody can give it; and pictures, lists, graphs, swatches, color fields, and tables of colors that are to be left alone.
+
+It says that the rules do what they are meant to, and not that they are right about Photoshop, because they were made with these pictures in view. The other collection was made without them, but some of the rules were corrected with it, so it is not a proof either. In light themes, what is not found is line art and flat color, which look like a list or a graph there. The 8 are the case that is named under [Known limitations](../docs/compatibility.md#known-limitations). The rows of the table were measured with programs of their own, which are not in the repository.
 
 ---
 
@@ -214,33 +210,36 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 
 ## 6. Beside the programs themselves
 
-On December 28, 2026, a script worked in the programs, with the build of that day beside them, and another one looked every few milliseconds where the overlays were and where the windows of the documents. The computer was locked and busy with two of them at a time. First without a tick under *Also dim*, then with all three.
+On December 28, 2026, a script worked in the programs, with the build of that day beside them, and another one looked every 3 to 24 milliseconds where the overlays were and where the windows of the documents. The computer was locked and busy with two of them at a time. First without a tick under *Also dim*, then with all three.
 
 | | dialogs | what was covered in them |
 |---|---|---|
-| Illustrator 2026 (30.8.3) and 2027 (31.0.1) | 17 each | the known place in all eight that have one, and nothing else in them; the previews of *Save for Web* and two effects; nothing in the other six |
+| Illustrator 2026 (30.8.3) and 2027 (31.0.1) | 19 each | the known place in all ten that have one, and nothing else in them; the previews of *Save for Web* and two effects; nothing in the other six |
 | Illustrator 2026, interface at 150 % | 10 | the known place in all eight, and nothing in the other two |
 | InDesign 2026 (21.6.1) and 2027 (22.0.1) | 10 each | the known place in all six, and nothing in the other four |
 | InDesign 2027, interface at 150 % | 8 | the known place in all six, and nothing in the other two |
 | InCopy 2027 (22.0.1) | 3 | the known place in all three |
 | Acrobat 26.3 (26.3.22210.0) | 6 | the preview in all six, both in *Add Header and Footer* |
 
-Without the ticks, nothing was covered in any of them. With them, a known place was covered 0.06 s after the dialog had appeared in the median, and after 0.2 s at most, in Illustrator, InDesign, and InCopy (57 dialogs; *Print Booklet* is left out, because it opens on another page). In Acrobat, it was 0.06 s and 1 s (81 dialogs), because that was so busy at times that it took 12 s to open one.
+Without the ticks, all of these were opened as well, and nothing was covered in any of them. (At 150 %, all three were ticked before the first one was opened.) With them, a known place was covered 0.06 s after the dialog had appeared in the median, and after 0.2 s at most, in Illustrator, InDesign, and InCopy (57 dialogs; *Print Booklet* is left out, because it opens on another page, and so is a *Print* of 733 pixels in Illustrator, covered after 1.6 s by a build that did not know that width yet). In Acrobat, it was 0.06 s and 1 s (81 dialogs), because that was so busy at times that it took up to 37 s to open one.
 
 | how long a page was not covered exactly, at most | Illustrator | InDesign | InCopy | Photoshop | Acrobat |
 |---|---|---|---|---|---|
 | another document in front, also with one that floats | 0.03 s | 0.03 s | 0 | 0 | not tried |
-| a document opened or closed | 0.08 s | 0.09 s | 0 | 0 | 0 |
+| the first document of a program | 0.30 s | 0.30 s | 0.15 s | not tried | not tried |
+| another document opened, or one closed | 0.08 s | 0.09 s | 0 | 0 | 0 |
 | a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.21 s | 0.16 s | not tried |
-| a panel opened or closed, zoomed, scrolled | 0.23 s | 0 | 0 | 0.03 s | 0.06 s |
+| a panel opened or closed, zoomed, scrolled | 0.23 s | 0 | 0 | 0.03 s | 0.24 s |
+
+Here, 0 means that nothing was seen. Only Illustrator was scrolled. When the last document of a window is closed or taken out, its overlay stays there for up to another 0.7 s, because a view that is gone for a moment is waited for.
 
 While a window that floated was resized, its overlay was one step behind in these sessions, for up to 0.26 s. That has been cured since. Tried again, it was 0.03 s at most in Illustrator 2026 and 0.05 s in InDesign 2027, and on windows built like these, it was 3 ms in the median, where it had been 185. The 0.23 s with a panel in Illustrator had the same cause, and that has been cured as well: see [*performance.md*](performance.md#while-a-window-or-a-dock-is-made-wider-or-narrower).
 
-**After an application has hung, a page can be bright for longer.** It was for 0.7 and 2.0 s in Acrobat, when *Add Header and Footer* and *Add Watermark* came up after it had been busy with them for up to ten seconds, and once for 0.6 s in Illustrator, which had been busy with two brush dialogs. Whoever has not answered for five seconds counts as hung. When Acrobat came back, Windows put its windows in order again and had the thread of this program do the part for the overlays, and the thread had to wait for Acrobat in turn. Meanwhile, an overlay can lie under its window, and none of them moves.
+**After an application has hung, a page can be bright for longer.** It was for 2.0 and 0.7 s in Acrobat, when *Add Header and Footer* and *Add Watermark* came up 27 and 12 s after they had been asked for, and once for 0.6 s in Illustrator, which had been busy with two brush dialogs. Whoever has not answered for five seconds counts as hung. When Acrobat came back, Windows put its windows in order again and had the thread of this program do the part for the overlays, and the thread had to wait for Acrobat in turn. Meanwhile, an overlay can lie under its window, and none of them moves.
 
-With Acrobat slowed down on purpose, this was recorded eight more times, for 0.6 to 0.9 s, three times together with what the thread was waiting for. Such long waits were only seen with *Previews in dialogs* ticked. Probably it is because the program has an overlay for the dialog to make at that very moment, and when it comes to what Windows asks for, the application is busy again. With the program as it comes, Windows asked for the same 42 times in three sessions, and it was done within 0.2 s each time.
+With Acrobat slowed down on purpose, the thread had to wait eight more times, for 0.5 to 0.9 s, and what it was waiting for was recorded in three of these. A page was bright in six of them, for 0.4 to 0.9 s, and a dialog was dimmed as a whole in one, because the overlay of the page lay over it. In sessions that were not slowed down, it had to wait three times, for 0.9 to 1.8 s, and each time the dialog was dimmed, for 0.7 to 1.4 s. Such long waits were only seen with *Previews in dialogs* ticked. Probably it is because the program has an overlay for the dialog to make at that very moment, and when it comes to what Windows asks for, the application is busy again. With the program as it comes, Windows asked for the same 42 times in three sessions, and it was done within 0.2 s each time.
 
-**The program does not keep a dialog from opening.** The same four dialogs were opened by turns without it and with it, 16 times each. From their appearance until nothing in them was left to be painted, they took 0.56 and 0.65 s in InDesign 2027, and 0.72 and 0.47 s in Illustrator 2026 (medians). Another copy of the program, an older one, was running all the time.
+**The program does not keep a dialog from opening.** The same four dialogs were opened by turns without it and with it, 16 times each. From their appearance until nothing in them was left to be painted, they took 0.47 and 0.46 s in InDesign 2027, and 0.64 and 0.43 s in Illustrator 2026 (medians), and 0.76 and 0.81 s with the watcher as well. An older copy of the program was running all the time, and the one on trial was made to overlook its overlays. Before that, the two put theirs under each other's by turns, and a dialog in InDesign took 1.7 s instead of 0.3 s. Otherwise, only one copy can run. Acrobat was not tried in this way.
 
 ---
 
