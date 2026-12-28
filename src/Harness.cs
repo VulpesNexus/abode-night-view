@@ -108,6 +108,31 @@ internal static class HarnessNative
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr GetModuleHandleW(string n);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
+    [DllImport("kernel32.dll")]
+    static extern bool DeviceIoControl(IntPtr file, uint code, byte[] given, int size, byte[] back, int room, out int got, IntPtr overlapped);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+    /// <summary>
+    /// Let every attempt to open this file fail, as with one that is only in the cloud while the
+    /// program for that is not running. Windows leaves such a file to whoever has marked it, and
+    /// nobody knows this mark. It can still be deleted.
+    /// </summary>
+    public static bool MakeUnreadable(string file)
+    {
+        var mark = new byte[28];                                      // tag, length of the data, whose it is, data
+        BitConverter.GetBytes(0x1234u).CopyTo(mark, 0);
+        BitConverter.GetBytes((ushort)4).CopyTo(mark, 4);
+        new Guid("5b1f7c2e-3a52-4c1d-9d0f-6f0a9b1c2d3e").ToByteArray().CopyTo(mark, 8);
+        IntPtr h = CreateFileW(file, 0x40000000 /*GENERIC_WRITE*/, 0, IntPtr.Zero, 3 /*OPEN_EXISTING*/, 0x02200000 /*the file itself*/, IntPtr.Zero);
+        if (h == new IntPtr(-1)) return false;
+        int got;
+        bool ok = DeviceIoControl(h, 0x000900A4 /*FSCTL_SET_REPARSE_POINT*/, mark, mark.Length, null, 0, out got, IntPtr.Zero);
+        CloseHandle(h);
+        return ok;
+    }
+
     public const uint WS_OVERLAPPEDWINDOW = 0x00CF0000, WS_CHILD = 0x40000000,
                       WS_VISIBLE = 0x10000000, WS_POPUP = 0x80000000,
                       WS_CLIPCHILDREN = 0x02000000, WS_CLIPSIBLINGS = 0x04000000,

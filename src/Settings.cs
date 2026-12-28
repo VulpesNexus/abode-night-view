@@ -449,8 +449,17 @@ internal static class Config
         }
         // Another program has it for itself just now. It counts all the same: the load waits for it
         // for a moment, and if that is not enough, it saves nothing, and the next launch finds it.
-        catch (IOException) { if (f != null) found.Add(f); }
+        // One that cannot be opened at all, such as one that is only in the cloud, does not count.
+        // It would be the same at every launch, and nothing would ever be saved.
+        catch (IOException e) { if (f != null && IsInUse(e)) found.Add(f); }
         catch { }
+    }
+
+    /// <summary>Is it only that another program has the file open, which can be over in a moment?</summary>
+    private static bool IsInUse(Exception e)
+    {
+        int error = Marshal.GetHRForException(e) & 0xFFFF;
+        return error == 32 || error == 33;     // a sharing violation, or a lock
     }
 
     /// <summary>The AppData half of <see cref="LegacyBeside"/>, or null under
@@ -738,8 +747,7 @@ internal static class Config
         catch (Exception e)
         {
             LastUserCopyError = e.Message;
-            int error = Marshal.GetHRForException(e) & 0xFFFF;
-            _userCopyInUse = error == 32 || error == 33;     // a sharing violation, or a lock
+            _userCopyInUse = IsInUse(e);
         }
     }
 

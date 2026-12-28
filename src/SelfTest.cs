@@ -3392,6 +3392,24 @@ internal static class SelfTest
             Check(said && Config.SeededFrom == draggedOld && Config.Int("strength", 55, 0, 90) == 35,
                   "and if it takes longer, nothing is saved, and the next launch finds it", Config.SeededFrom ?? "not found");
 
+            // One that cannot be opened at all, such as one that is only in the cloud while the
+            // program for that is not running, would be the same at every launch.
+            string away = Path.Combine(root, "away"), awayOld = Put(Path.Combine(away, "Abode Night View 1.4.3"), old143);
+            Config.UseFiles(newCopyIn(Path.Combine(away, "Abode Night View 1.5.0")), freshCopy());
+            if (!HarnessNative.MakeUnreadable(awayOld)) Console.WriteLine("  [SKIP] the drive of the temporary files has no reparse points, so nothing was proved here.");
+            else
+            {
+                string why = null;
+                try { File.ReadAllText(awayOld); } catch (IOException e) { why = "error " + (System.Runtime.InteropServices.Marshal.GetHRForException(e) & 0xFFFF); }
+                Config.Load();
+                bool began = !Config.LoadFailed && Config.Int("strength", 55, 0, 90) == 55;
+                Config.Set("strength", "70");
+                Config.Save();
+                Config.Load();
+                Check(why != null && began && Config.LastSaveOk && !Config.LoadFailed && Config.Int("strength", 55, 0, 90) == 70,
+                      "one that cannot be opened at all does not keep the program from ever saving anything", why ?? "it could be read");
+            }
+
             // The two shapes mixed, either way round.
             string mixA = Path.Combine(root, "old-dragged-new-extracted");
             string mixAOld = Put(Path.Combine(mixA, "Abode Night View 1.4.3"), old143);
