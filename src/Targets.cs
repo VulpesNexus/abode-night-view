@@ -1388,6 +1388,7 @@ internal class IllustratorTarget : OwlTarget
                new KnownDialog(536, 372, 209, 93, 200, 72, also: KnownDialog.At(127, 92, 72, 72)),       // Calligraphic Brush Options: its strokes, and its tip
                new KnownDialog(607, 613, 15, 256, 289, 279),     // Art Brush Options
                new KnownDialog(396, 524, 41, 116, 320, 70),      // Bristle Brush Options
+               new KnownDialog(637, 596, 15, 253, 334, 265),     // Pattern Brush Options
                new KnownDialog(622, 486, 420, 264, 130, 130))    // Scatter Brush Options
     { }
 

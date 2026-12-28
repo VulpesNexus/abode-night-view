@@ -1447,6 +1447,7 @@ internal sealed class MadeUpDialog
             Drawing("Art Brush Options", 607, 613, "Edit 56 23 535 16; Edit 350 54 42 16; Edit 548 54 42 16; Edit 78 200 95 16; Edit 232 200 95 16", Rect(15, 256, 289, 279)),
             Drawing("Bristle Brush Options", 396, 524, "Edit 326 412 45 16; Edit 326 369 45 16; Edit 326 326 45 16; Edit 326 283 45 16; Edit 326 240 45 16;" +
                     "Edit 326 210 45 16; Edit 57 24 322 16", Rect(41, 116, 320, 70)),
+            Drawing("Pattern Brush Options", 637, 596, "Edit 570 82 39 16; Edit 372 82 39 16; Edit 77 114 53 16; Edit 78 52 531 16", Rect(15, 253, 334, 265)),
             Drawing("Scatter Brush Options", 622, 486, "Edit 549 175 45 16; Edit 345 175 45 16; Edit 549 144 45 16; Edit 345 144 45 16; Edit 549 113 45 16;" +
                     "Edit 345 113 45 16; Edit 549 82 45 16; Edit 345 82 45 16; Edit 87 52 507 16", Rect(420, 264, 130, 130)),
         };
