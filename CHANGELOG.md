@@ -40,6 +40,8 @@ The page stays covered while you work, and other places that show it can be dimm
 
 - **Clicking, zooming, and moving panels no longer make the dimming flicker.** Each overlay is tied to its application window so that Windows keeps it on top. When Windows refused that tie once, which it does for a window that is just closing, the overlay did without it until the program was restarted, and every click then showed the undimmed page for up to a quarter of a second. A refused tie is now asked for again a second later, and *--diagnostics* counts the refusals.
 
+- **No bright edge runs along any more while a window or a dock of panels is made wider or narrower.** The application gives the page its new place after everything else, and the dimming followed up to a quarter of a second later, at every step. It follows within a few hundredths of a second now.
+
 - **Opening another document or application no longer uncovers the page you are on.** The new window could be given the overlay that lay on another page, which stayed bright until it got a new one.
 
 - **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.

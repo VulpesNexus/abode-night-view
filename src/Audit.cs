@@ -1106,6 +1106,30 @@ internal static partial class Audit
             b.Dispose(); b = null;
             Await(delegate(List<IntPtr> o) { return o.Count == 1; }, 5000);
 
+            // --- the window, and a dock in it, larger and smaller -----------
+            //     The canvas gets its place last, after the view that is tracked. Without
+            //     its own event, a bright edge runs along until the next tick.
+            Times window = new Times(), dock = new Times(), full = new Times();
+            for (int i = 1; i <= 48; i++)
+            {
+                int by = 12 * (i % 12 <= 6 ? i % 12 : 12 - i % 12);
+                if (i > 12) a.PanelWidth = 5 * by;
+                a.CanvasFills = i > 24;
+                Native.RECT was = a.CanvasRect(0);
+                a.SetBounds(new Rectangle(60, 60, 940 + (i <= 12 ? by : 0), 720 - (i <= 12 ? by / 2 : 0)), () => Pump(40));
+                double ms = Until(() => Covers(a.CanvasRect(0)), 1000);
+                // A canvas that fills its view is late only when both get larger: until it has
+                // grown as well, it is the largest window in the view.
+                if (i <= 24) (i <= 12 ? window : dock).Add(ms);
+                else if (a.CanvasRect(0).W > was.W) full.Add(ms);
+            }
+            a.CanvasFills = false;
+            a.SetBounds(new Rectangle(60, 60, 940, 720));
+            Until(() => Covers(a.CanvasRect(0)), 1000);
+            Check(window.AtOnce, "the overlay follows at once when the window is made larger or smaller", "12 times, " + window);
+            Check(dock.AtOnce, "and when a dock in it is made wider or narrower", "12 times, " + dock);
+            Check(full.AtOnce, "also if the canvas fills its view, as in Illustrator while the edge of a dock is dragged", "12 times, " + full);
+
             // --- the document view is rebuilt while the window is moving ----
             ov = OverlayOver(a.CanvasRect(0));
             a.SetViewportCount(0);

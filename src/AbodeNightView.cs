@@ -771,11 +771,10 @@ internal sealed class AbodeNvContext : ApplicationContext
                 return;
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:
-                // Only a tracked frame or a tracked viewport can change our
-                // rectangles, and the canvas where a document floats. Everything
-                // else moving inside Adobe is none of our business, and there is a
-                // great deal of it.
-                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd) && !IsFloatingCanvas(hwnd))
+                // Only a tracked frame, a tracked viewport, or what can be the canvas
+                // in one can change our rectangles. Everything else moving inside Adobe
+                // is none of our business, and there is a great deal of it.
+                if (!_tracks.ContainsKey(hwnd) && !Tracked(hwnd) && !_previews.IsOpen(hwnd) && !MayBeCanvas(hwnd))
                 {
                     // A text field that has moved may be the one that a panel is told by, which
                     // has only now got to its place.
@@ -808,13 +807,21 @@ internal sealed class AbodeNvContext : ApplicationContext
         return false;
     }
 
-    /// <summary>Is this the canvas of a document that floats? While its window is resized, the
-    /// application moves the canvas last, after the view that is tracked. Without that event, a
-    /// bright edge would run along until the next tick.</summary>
-    private bool IsFloatingCanvas(IntPtr hwnd)
+    /// <summary>
+    /// Is this window in a tracked viewport, and large enough to be the canvas in it?
+    ///
+    /// While a window or a dock in it is made wider or narrower, the application moves these
+    /// last, after the viewport. Without their events, a bright edge would run along until the
+    /// next tick. To ask for the canvas alone is not enough: a window that has just grown to
+    /// the size of the viewport was the canvas for a moment, and is none any more.
+    /// </summary>
+    private bool MayBeCanvas(IntPtr hwnd)
     {
         FrameTrack ft;
-        return _tracks.TryGetValue(Native.GetAncestor(hwnd, Native.GA_ROOT), out ft) && ft.Floats && ft.Viewports.Exists(v => ft.Adapter.Canvas(v) == hwnd);
+        if (!_tracks.TryGetValue(Native.GetAncestor(hwnd, Native.GA_ROOT), out ft) || RegionFor(ft.Adapter) != Region.Canvas) return false;
+        for (IntPtr h = Native.GetParent(hwnd); h != IntPtr.Zero && h != ft.Frame; h = Native.GetParent(h))
+            if (ft.Viewports.Contains(h)) return ft.Adapter.MayBeCanvas(h, hwnd);
+        return false;
     }
 
     private void Invalidate(IntPtr viewport)

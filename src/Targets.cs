@@ -256,6 +256,10 @@ internal abstract class AdobeTarget
     /// <summary>The innermost content window of a viewport. Never zero: falls back to the viewport.</summary>
     public abstract IntPtr Canvas(IntPtr viewport);
 
+    /// <summary>Is this window in the viewport large enough to be its canvas? Never, where the canvas
+    /// is the viewport itself.</summary>
+    public virtual bool MayBeCanvas(IntPtr viewport, IntPtr window) { return false; }
+
     /// <summary>The container that includes rulers and scrollbars. Never zero.</summary>
     public virtual IntPtr Document(IntPtr viewport) { return viewport; }
 
@@ -583,8 +587,15 @@ internal class OwlTarget : AdobeTarget
 
     public override IntPtr Canvas(IntPtr viewport)
     {
-        IntPtr inner = TargetRegistry.LargestStrictlyInside(viewport, 2);
+        IntPtr inner = TargetRegistry.LargestStrictlyInside(viewport, HalfOfIt);
         return inner == IntPtr.Zero ? viewport : inner;
+    }
+
+    private const int HalfOfIt = 2;
+    public override bool MayBeCanvas(IntPtr viewport, IntPtr window)
+    {
+        Native.RECT all = Native.RectOf(viewport), r = Native.RectOf(window);
+        return (long)r.W * r.H * HalfOfIt >= (long)all.W * all.H;
     }
 
     /// <summary>

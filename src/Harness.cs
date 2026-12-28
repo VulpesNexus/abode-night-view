@@ -171,6 +171,10 @@ internal sealed class SyntheticApp : IDisposable
     /// <summary>Room at the right that the documents leave to panels.</summary>
     public int PanelWidth;
 
+    /// <summary>No scroll bars: the canvas is as large as the view it is in. So it is in Illustrator
+    /// while the edge of a dock is dragged.</summary>
+    public bool CanvasFills;
+
     /// <summary>What a window of the harness is filled with.</summary>
     internal static void Fill(IntPtr h, int color) { _fill[h] = color; }
 
@@ -341,7 +345,7 @@ internal sealed class SyntheticApp : IDisposable
 
     public int ViewportCount { get { return _viewports; } }
 
-    private void Layout()
+    private void Layout(Action before = null)
     {
         Native.RECT client = Native.ClientRectOnScreen(Frame);
         int w = client.W, h = client.H;
@@ -389,8 +393,9 @@ internal sealed class SyntheticApp : IDisposable
                 HarnessNative.MoveWindow(group, 0, 0, cw, ch, true);
                 HarnessNative.MoveWindow(doc, 1, 24, cw - 2, ch - 25, true);
                 IntPtr inner = Native.GetWindow(doc, 5 /*GW_CHILD*/);
+                if (before != null) before();
                 if (inner != IntPtr.Zero)
-                    HarnessNative.MoveWindow(inner, 0, 0, cw - 2 - 16, ch - 25 - 16, true);
+                    HarnessNative.MoveWindow(inner, 0, 0, cw - 2 - (CanvasFills ? 0 : 16), ch - 25 - (CanvasFills ? 0 : 16), true);
             }
         }
     }
@@ -481,10 +486,11 @@ internal sealed class SyntheticApp : IDisposable
         return Native.RectOf(Native.GetWindow(MakeDocument(group, w - 2, h - 25, child), 5 /*GW_CHILD*/));
     }
 
-    public void SetBounds(Rectangle r)
+    /// <param name="before">What happens before a canvas gets its place, which comes last.</param>
+    public void SetBounds(Rectangle r, Action before = null)
     {
         HarnessNative.MoveWindow(Frame, r.X, r.Y, r.Width, r.Height, true);
-        Layout();
+        Layout(before);
     }
 
     public Native.RECT ClientRect { get { return Native.ClientRectOnScreen(Frame); } }
