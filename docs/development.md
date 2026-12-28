@@ -138,6 +138,8 @@ Still outstanding:
 
 ## Repository layout
 
+Every source file carries an SPDX header, and the *About* box shows the license notice with the license linked, which is the form the GPL itself asks for.
+
 ```
 src/
   Common.cs               Win32 layer, DPI cascade, ViewportLocator

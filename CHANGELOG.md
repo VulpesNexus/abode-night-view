@@ -16,7 +16,7 @@ The page stays covered while you work, and other places that show it can be dimm
 
   It is off as it comes, and needs Photoshop to be ticked under *Targets*. The first notification after the update says that there is something new. *--previews=on* and `previews=1` in the settings file switch it on as well.
 
-  **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by windows alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
+  **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by windows alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](docs/safety.md) has the details.
 
   **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script**, with made-up pages and at 100 % scaling. It was also used by hand for an evening, on December 28, 2026, with everything under *Also dim* switched on, and nothing wrong was noticed. Which programs and dialogs were opened was not written down.
 

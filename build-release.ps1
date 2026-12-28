@@ -322,7 +322,7 @@ foreach ($needed in 'Also dim', 'Previews in dialogs', 'Navigator panel', 'Page 
 # 4c. Promises that nobody would notice being broken.
 #
 # First, what the program can ask Windows for at all: the functions it imports, read
-# back out of the artifact. That number is in the README.
+# back out of the artifact. That number is in docs\safety.md.
 $imports = 'dwmapi DwmGetWindowAttribute DwmIsCompositionEnabled',
            'gdi32 BitBlt CreateCompatibleDC CreateDIBSection DeleteDC DeleteObject GdiFlush SelectObject',
            'kernel32 AllocConsole AttachConsole GetCurrentThreadId GetModuleHandleW MoveFileExW',
@@ -350,9 +350,9 @@ if ($changed) {
     throw ("the program imports other functions than the known ones: " +
            (($changed | ForEach-Object { $(if ($_.SideIndicator -eq '=>') { 'new: ' } else { 'gone: ' }) + $_.InputObject }) -join ', '))
 }
-$readmeText = [IO.File]::ReadAllText((Join-Path $root 'README.md'))
-if (-not $readmeText.Contains("The whole Win32 surface is $($found.Count) imports")) { throw "README.md does not say that the program imports $($found.Count) functions" }
-Write-Host "  it imports $($found.Count) functions of Windows, all of them known, as the README says" -ForegroundColor DarkGray
+$safetyText = [IO.File]::ReadAllText((Join-Path $root 'docs\safety.md'))
+if (-not $safetyText.Contains("The whole Win32 surface is $($found.Count) imports")) { throw "docs\safety.md does not say that the program imports $($found.Count) functions" }
+Write-Host "  it imports $($found.Count) functions of Windows, all of them known, as docs\safety.md says" -ForegroundColor DarkGray
 
 # What is read, what is left alone, and what a report contains is said in many places. More
 # than once, a sentence was corrected in one of them and stayed as it was in another. None of
