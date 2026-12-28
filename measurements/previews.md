@@ -180,7 +180,9 @@ The first four rows are from Photoshop itself, 2026 (27.11.2) and 2027 (28.0.1),
 | previews that have to be found to the pixel, in *Image Size*, a blur dialog, *Color Range*, two of the older filters, the *Filter Gallery*, *Save for Web*, *Export As*, and others, in Photoshop's four interface colors or the two dark ones, at 100, 150, and 200 % (`Audit.exe --selftest`) | 546 | 0 |
 | dialogs of Illustrator and InDesign that are told by their size, with four pictures and with none, in the four interface colors, at 100 and 150 %, asked whether the preview is in its place (the same) | 680 | 0 |
 | the same made wider, as in another language, and searched for a preview of a known size | 384 | 0 |
-| all other sizes of dialogs that were recorded in Illustrator 2026 and in InDesign 2026 and 2027, compared with the known ones | 122 | 0 |
+| all other sizes of dialogs that were recorded in Illustrator 2026 and InDesign 2027, and in part in InDesign 2026, compared with the known ones | 122 | 0 |
+| every size up to 2560 by 1392 that somebody can give *New Document*, in Illustrator, InDesign, and InCopy (the same) | 6,139,719 | 0 |
+| 434 pictures of dialogs that were recorded in Illustrator, InDesign, and InCopy, at up to four scalings from 100 to 250 %, with the place of the preview withheld, searched for a preview of a known size | 1,473 | 0 |
 | pictures that are to be left alone in *Image Size* and the blur dialog, a dark one for example, and dialogs in which nothing may be dimmed: lists, graphs, swatches, color fields, tables of colors, groups of controls | 606 | 0 |
 | another collection, imitated with other tools and larger: dialogs in which nothing may be dimmed | 2,928 | 0 |
 | the recorded *Color Picker* with the field and the bar of each of its nine modes, 27 colors, with *Only Web Colors* ticked and not, in the four interface colors, with the interface at the scaling of the monitor and at another one | 7,776 | 8 |
@@ -210,10 +212,39 @@ A few of the colors turn up by chance. The last column is an earlier build, at 1
 
 ---
 
-## 6. What this does not say
+## 6. Beside the programs themselves
 
-- **How it is to work with.** In Photoshop, a script has opened the dialogs, and nobody has used them.
+On December 28, 2026, a script worked in the programs, with the build of that day beside them, and another one looked every few milliseconds where the overlays were and where the windows of the documents. The computer was locked and busy with two of them at a time. First without a tick under *Also dim*, then with all three.
+
+| | dialogs | what was covered in them |
+|---|---|---|
+| Illustrator 2026 (30.8.3) and 2027 (31.0.1) | 17 each | the known place in all eight that have one, and nothing else in them; the previews of *Save for Web* and two effects; nothing in the other six |
+| Illustrator 2026, interface at 150 % | 10 | the known place in all eight, and nothing in the other two |
+| InDesign 2026 (21.6.1) and 2027 (22.0.1) | 10 each | the known place in all six, and nothing in the other four |
+| InDesign 2027, interface at 150 % | 8 | the known place in all six, and nothing in the other two |
+| InCopy 2027 (22.0.1) | 3 | the known place in all three |
+| Acrobat 26.3 (26.3.22210.0) | 6 | the preview in all six, both in *Add Header and Footer* |
+
+Without the ticks, nothing was covered in any of them. From the moment a dialog appeared, a known place in it was covered after 0.06 s in the median and 0.2 s at most in Illustrator, InDesign, and InCopy (57 dialogs), and after 0.06 s in the median and 1 s at most in Acrobat (81 dialogs), which was so busy that it took up to 12 s to open one.
+
+| how long a page was not covered exactly, at most | Illustrator | InDesign | InCopy | Photoshop | Acrobat |
+|---|---|---|---|---|---|
+| another document in front, also with one that floats | 0.02 s | 0.03 s | 0 | 0 | not tried |
+| a document opened or closed | 0.08 s | 0.08 s | 0 | 0 | 0 |
+| a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.15 s | 0.16 s | |
+| a panel opened or closed, zoomed, scrolled | 0.21 s | 0 | 0 | 0.03 s | 0.06 s |
+
+While a window that floats is resized, its overlay is one step behind, for up to 0.26 s on this busy computer.
+
+**Twice, a page of Acrobat was bright for longer**, for 0.7 and 2.0 s. A dialog had just come up, the application was busy with it, and its window was above the overlay on the page. In four of twelve sessions, the program itself stood still at such a moment, for 0.7 to 2.0 s: it had asked Windows for its next message, and Windows did not answer until Acrobat was done. That was seen only with *Previews in dialogs* ticked, and could not be brought about with stand-ins.
+
+**The program does not keep a dialog from opening.** The same four dialogs were opened by turns without it and with it, 16 times each. From their appearance until nothing in them was left to be painted, they took 0.56 and 0.65 s in InDesign 2027, and 0.72 and 0.47 s in Illustrator 2026 (medians). Another copy of the program, an older one, was running all the time.
+
+---
+
+## 7. What this does not say
+
+- **How it is to work with.** A script has opened the dialogs, and nobody has used them.
 - **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it.
-- **Illustrator, InDesign, InCopy, and Acrobat themselves.** Their dialogs, panels, and documents that float were recorded, and the program was tried on windows built like them.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.

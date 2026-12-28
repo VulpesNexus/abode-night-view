@@ -25,8 +25,8 @@
 //
 //  In Illustrator, the view is a DroverLord, one of the buttons is to the left of the
 //  field, and the field is in two more windows of the class DroverLord. Recorded in
-//  Illustrator 2026, where 40 panels were opened one after the other. Only CSS Properties
-//  has a single text field in that corner as well, but one of many lines.
+//  Illustrator 2026 and 2027, where 40 panels were opened one after the other. Only CSS
+//  Properties has a single text field in that corner as well, but one of many lines.
 //
 //  Docked, a panel is deep inside the application's own window. As the flyout of an
 //  icon (OWL.FrameDrawer), floating, or over a document in full screen mode (OWL.Dock),

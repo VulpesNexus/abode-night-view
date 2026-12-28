@@ -145,10 +145,10 @@ Off as it comes; *Previews in dialogs* under *Also dim* switches it on.
 | product | status | evidence |
 |---|---|---|
 | Photoshop | Tested by a script | **Tested** in 2026 (27.11.2) and 2027 (28.0.1) on Windows 11, at 100 % scaling, with made-up pages: a script opened 86 different dialogs in each, and some of these in the other interface colors, and what was covered was compared with what is in them. Everything else was tested on stand-in windows with the same classes, sizes, and controls |
-| Illustrator | Expected | **Structurally expected** from what was recorded in 2026 (30.8.3) on Windows 11, at 100 % scaling, and with the interface in English: a script opened some 110 dialogs with made-up pages, and what the program makes of them was compared with what is in them. The covering was tested on stand-in windows with the same sizes and text fields. 2027 has not been examined |
-| InDesign | Expected | **Structurally expected** from what was recorded in 2027 (22.0.1) in the same way, with some 80 dialogs, and in 2026 (21.6.1) with 11 of these, among them all six with a preview. Those do not differ |
-| InCopy | Expected | **Structurally expected** from what was recorded in 2027 (22.0.1) |
-| Acrobat | Expected | **Structurally expected** from what was recorded in 26.3 |
+| Illustrator | Tested by a script | **Tested** in 2026 (30.8.3) and 2027 (31.0.1) on Windows 11, at 100 % scaling, with the interface in English, and with made-up pages: a script opened 17 dialogs in each, and what was covered was compared with what is in them. Eight of the ten with a preview of its own were among them, and in 2026 the same eight with the interface at 150 %. *Art* and *Bristle Brush Options* were only recorded, like some 80 dialogs without a preview, and tested on stand-in windows |
+| InDesign | Tested by a script | **Tested** in 2026 (21.6.1) and 2027 (22.0.1) in the same way, with ten dialogs, among them all six with a preview, and in 2027 also with the interface at 150 %. Some 70 more were recorded in 2027 |
+| InCopy | Tested by a script | **Tested** in 2027 (22.0.1) in the same way, with the three dialogs that have a preview |
+| Acrobat | Tested by a script | **Tested** in 26.3 (26.3.22210.0) in the same way, with the six dialogs that are named below |
 
 **Covered in Photoshop**, exactly and only there: the preview of *Image Size*, also after a change of its size; of *Color Range* and *Replace Color*; of *Gaussian Blur*, *Motion Blur*, *Surface Blur*, *Box Blur*, *Smart Blur*, *Unsharp Mask*, *Smart Sharpen*, *Add Noise*, *Dust & Scratches*, *Median*, *High Pass*, *Minimum*, *Maximum*, *Emboss*, *Oil Paint*, *Trace Contour*, *Diffuse*, and *Wind*; of the older filters *Twirl*, *Ripple*, *Polar Coordinates*, *Spherize*, *Pinch*, *ZigZag*, *Crystallize*, *Pointillize*, *Mezzotint*, *Lens Flare*, *Wave*, and *Shear*; the large one of the *Filter Gallery*, *Mosaic*, *Lens Blur*, *Lens Correction*, *Adaptive Wide Angle* and its magnifier, *Vanishing Point*, and the print dialog, with the pasteboard around the page; the picture in *Liquify*, which the graphics card draws, and which is not looked at but dimmed by its place, between the two scroll bars; the one in *Save for Web*, without the color table, also with two and with four pictures; and the one in *Export As*, with the dark area around the page. *Sky Replacement* and *Match Color* have no preview, but the picture of the chosen sky and that of the source are dimmed, because they are pictures and glare like one. In *Select and Mask*, the document is still a document view of the main window, and is dimmed as one. In a dark interface, the white squares on which some of the older filters draw what they do in lines are dimmed as well, that of *Radial Blur* among them. **Left alone:** *Camera Raw*, on purpose; the older *Color Picker* with H, S, B, L, a, and b selected, the table of 2 to 256 colors in *Save for Web*, the lists of the *Filter Gallery*, *Layer Style*, *Levels*, *Curves*, *Threshold*, *Fill*, *Stroke*, and every other dialog without a preview that was opened, *Preferences* among them. *New Document*, *File Info*, and the file dialogs of Windows (*Open*, *Place*, *Save As*) are not looked at.
 
@@ -173,7 +173,7 @@ Off as it comes; *Navigator panel* under *Also dim* switches it on.
 | product | status | evidence |
 |---|---|---|
 | Photoshop | Tested by a script | **Tested** in 2026 (27.11.2) and 2027 (28.0.1) on Windows 11, at 100 % scaling: docked at three sizes, behind another tab and in front again, with one document, with two, and without any, in full screen mode with the menu bar, floating, and already floating when the program was started. As the flyout of an icon, the windows were only recorded, and the dimming was tested on windows built like them: covered to the pixel, gone and back with the tab, along with every change of size, and never twice |
-| Illustrator | Expected | **Structurally expected** from what was recorded in 2026 (30.8.3), at 100 %, and with its interface at 150 %. Tested on windows built like it: docked, floating, and behind another tab |
+| Illustrator | Tested by a script | **Tested** in 2026 (30.8.3) and 2027 (31.0.1), floating, with one document, with two, and while one floats, and in 2026 with the interface at 150 %. Docked and behind another tab, it was tested on windows built like it |
 
 ---
 
@@ -181,7 +181,7 @@ Off as it comes; *Navigator panel* under *Also dim* switches it on.
 
 Off as it comes; *Page thumbnails* under *Also dim* switches it on.
 
-Recorded in Acrobat 26.3, and tested on windows with the same names: the panel opened, closed, and scrolled, and *Organize Pages* in the place of the document and back. The views are covered to their edges, with the gray around the pages.
+**Tested** by a script in Acrobat 26.3 (26.3.22210.0): the panel opened and closed, with another page and with another document, and *Organize Pages* in the place of the document. Scrolling, and the way back, were tested on windows with the same names. The views are covered to their edges, with the gray around the pages.
 
 The panels with small pages in the other products stay bright: *Pages* in InDesign, and *Layers*, *Links*, *Asset Export*, and *Flattener Preview* in Illustrator. No window and no name tells them from any other panel, and the program does not look at panels.
 
@@ -189,7 +189,7 @@ The panels with small pages in the other products stay bright: *Pages* in InDesi
 
 ## Documents that float
 
-A document that has been taken out of its tabs is in a window of its own. It is dimmed like any other, as it comes. Such a window has been recorded in Illustrator 2026, in InDesign and Photoshop 2026 and 2027, and in InCopy 2027, and it is built in the same way in all of them. The dimming was tested on windows like it: moved, resized, over another one, and over the document in the main window. InDesign's *Story Editor* is such a document as well.
+A document that has been taken out of its tabs is in a window of its own. It is dimmed like any other, as it comes. **Tested** by a script in Illustrator, InDesign, and Photoshop 2026 and 2027, and in InCopy 2027: taken out of its tabs and put back, moved, resized, zoomed, and in front by turns with the document in the main window. Each of them was covered exactly, but for up to 0.3 s when it was taken out or put back, and one step behind while it was resized. Two that float over each other were tried in Photoshop, and clicks between them on windows built like these. InDesign's *Story Editor* is such a document as well.
 
 ---
 
