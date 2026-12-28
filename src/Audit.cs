@@ -1748,6 +1748,30 @@ internal static partial class Audit
             // A document that is gone is waited for, for half a second. Small pages in its place are not.
             Check(turned.Within(300), "in Organize Pages, the pages in the place of the document are covered in a moment, and not twice", "8 times, " + turned);
 
+            using (var second = new StandInAcrobat(new Rectangle(140, 120, 1240, 760)))
+            {
+                second.Empty();
+                Pump(700);
+                Times taken = new Times(), rest = new Times();
+                string wrong = null;
+                for (int i = 0; i < 8; i++)
+                {
+                    IntPtr to = i % 2 == 0 ? second.Frame : app.Frame;
+                    app.TakeAlong(to);
+                    // Of the small pages, which have been scrolled, only what can be seen.
+                    Func<Native.RECT> pages = () => { Native.RECT r = app.Small, p = app.Page; r.Top = Math.Max(r.Top, p.Top); r.Bottom = Math.Min(r.Bottom, p.Bottom); return r; };
+                    Func<Native.RECT, bool> there = r => { IntPtr ov = OverlayOver(r); return ov != IntPtr.Zero && Native.GetWindow(ov, Native.GW_OWNER) == to && IsAbove(ov, to); };
+                    double ms = Until(() => there(app.Page) && there(pages()), 3000);
+                    taken.Add(ms);
+                    if (ms < 0) wrong = wrong ?? "to " + (to == app.Frame ? "the first" : "the other") + ": want " + app.Page + " and " + pages() + ", have " + AllRects();
+                    rest.Add(Until(() => Overlays().Count == 2, 2000));
+                    Pump(150 + 70 * i);
+                }
+                Check(rest.Within(1000), "a page that is taken along to another window leaves no overlay behind for longer than a view is waited for", "8 times, " + rest);
+                Check(taken.AtOnce, "and it and the small pages with it are covered there at once", "8 times, " + taken + (wrong == null ? "" : "; " + wrong));
+            }
+            Until(() => Overlays().Count == 2, 3000);
+
             // --- its dialogs ------------------------------------------------
             foreach (var layout in MadeUpDialog.OfAcrobat())
                 using (var d = new StandInDialog(app.Frame, layout, 240, null, 180, 90))

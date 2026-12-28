@@ -1064,6 +1064,12 @@ internal sealed class AbodeNvContext : ApplicationContext
     /// </summary>
     private void AddThumbnails(List<KeyValuePair<FrameTrack, Native.RECT>> wanted, List<IntPtr> ids)
     {
+        // A view that has been taken along to another window belongs to that one now, as a document
+        // view does, and that window may be known to have none. So all of them are searched again.
+        bool left = false;
+        foreach (var ft in _tracks.Values) left |= ft.Thumbnails.RemoveAll(v => Native.GetAncestor(v, Native.GA_ROOT) != ft.Frame) > 0;
+        if (left) foreach (var ft in _tracks.Values) ft.ThumbnailsIn = 0;
+
         foreach (var ft in _tracks.Values)
         {
             string region = RegionFor(ft.Adapter);

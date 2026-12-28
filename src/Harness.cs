@@ -733,6 +733,21 @@ internal sealed class StandInAcrobat : IDisposable
         HarnessNative.ShowWindow(_container, on ? HarnessNative.SW_SHOWNA : HarnessNative.SW_HIDE);
     }
 
+    /// <summary>The page and the panel, taken along to another window of the application. This is
+    /// what other programs do with a document that gets a window of its own.</summary>
+    public void TakeAlong(IntPtr window)
+    {
+        HarnessNative.SetParent(_scroll, window);
+        HarnessNative.SetParent(_panel, window);
+    }
+
+    /// <summary>Nothing is in it: neither a page nor a panel.</summary>
+    public void Empty()
+    {
+        HarnessNative.ShowWindow(_scroll, HarnessNative.SW_HIDE);
+        HarnessNative.ShowWindow(_panel, HarnessNative.SW_HIDE);
+    }
+
     /// <summary>Make the small pages higher than the panel they are in, as if it scrolled them.</summary>
     public void Scroll(int up)
     {
