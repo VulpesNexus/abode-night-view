@@ -312,9 +312,9 @@ internal abstract class AdobeTarget
     /// else to tell one by.
     ///
     /// The size of a dialog can be another one in another language, because the application makes
-    /// room for its texts. That of a preview is written down in its files, one for all languages.
-    /// So in all other dialogs of that kind, whatever has the size of one of these previews is a
-    /// preview, and nothing else is.
+    /// room for its texts. That of most previews is written down in its files, one for all
+    /// languages. So in all other dialogs of that kind, whatever has the size of one of these
+    /// previews is a preview, and nothing else is.
     /// </summary>
     public virtual KnownDialog[] KnownDialogs { get { return new KnownDialog[0]; } }
 
@@ -509,10 +509,11 @@ internal class OwlTarget : AdobeTarget
     }
 
     /// <summary>
-    /// Every dialog of InDesign, InCopy, and Illustrator is a standard one with a title bar, filled
-    /// by one window of the class DroverLord. Its buttons, lists, and previews are drawn into that
-    /// one, and only a text field is a window of its own. So is a dialog of Photoshop that comes
-    /// from there. The file dialogs of Windows have no such window.
+    /// Every dialog with a preview that was recorded in InDesign, InCopy, and Illustrator is a
+    /// standard one with a title bar, filled by one window of the class DroverLord. Its buttons,
+    /// lists, and previews are drawn into that one, and only a text field is a window of its own. So
+    /// is a dialog of Photoshop that comes from there. The file dialogs of Windows have no such
+    /// window.
     ///
     /// Of those that can be resized, only one that is known by its size and by its text field is
     /// taken, and none that has a system menu. New Document can be resized and has one, and it shows
@@ -691,8 +692,9 @@ internal sealed class AcrobatTarget : AdobeTarget
     /// A static that is a place to draw in, and says so by having no style of its own: a label
     /// has several. At 100 %, the one in Print is 248 by 306 pixels, in Set Page Boxes 300 by 300,
     /// in Background, Watermark, and Flattener Preview larger, and the two in Header and Footer
-    /// are 821 by 105, and 650 at least. By Acrobat's own layouts, the largest that shows
-    /// something else has 185 by 115, with the sample of a barcode.
+    /// are 821 by 105, and 650 at least. By Acrobat's own layouts, all others as large show a page
+    /// as well, but for the fields of Select Signature Image, which may no longer be used. The
+    /// largest of the smaller ones that shows something else has 320 by 180.
     /// </summary>
     public override bool IsPreview(DialogControl window, int dpi)
     {

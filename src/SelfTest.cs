@@ -179,8 +179,8 @@ internal static class SelfTest
     // -------------------------------- Illustrator, InDesign, and Acrobat
 
     /// <summary>
-    /// The sizes of all dialogs that Illustrator 2026 and InDesign 2026 and 2027 have opened, one
-    /// after the other, but for those with a preview that is known.
+    /// The sizes of all dialogs that Illustrator 2026 and InDesign 2027 have opened, and InDesign 2026
+    /// in part, one after the other, but for those with a preview that is known.
     /// </summary>
     const string OthersOfIllustrator =
         "219x207 219x290 221x310 230x260 244x261 270x260 289x121 289x194 299x121 299x183 299x208 299x214 299x276 299x324 299x392 300x297 310x401 314x254 324x339 " +
@@ -320,7 +320,10 @@ internal static class SelfTest
                 if (previews != (d.Name == "Add Header and Footer" ? 2 : 1)) wrong = wrong ?? d.Name + " at " + 100 * k + " %: " + previews;
             }
         Func<string, bool> plain = c => acro.IsPreview(new MadeUpDialog("", 900, 700, false, c).ControlsAt(1)[0], 96);
+        // By Acrobat's own layouts, a page to import as a layer has 400x430, and one for printer marks
+        // 264x264. The card in Personalize Your Digital ID has 320x180, and the sample of a barcode 185x115.
         Check(wrong == null && plain("Static 10 10 200 200 plain") && !plain("Static 10 10 500 300") && !plain("Static 10 10 140 139 plain") && !plain("Static 10 10 185 115 plain") &&
+              !plain("Static 10 10 320 180 plain") && plain("Static 10 10 264 264 plain") && plain("Static 10 10 400 430 plain") &&
               !plain("Button 10 10 400 300 plain") && !plain("GroupBox 0 0 684 654 plain") && acro.KnownDialogs.Length == 0 &&
               Array.TrueForAll(TargetRegistry.All, x => x.HasPreviewWindows == (x == acro)),
               "in Acrobat, the preview is a window, told from a label by its style and from a small picture by its size", wrong);

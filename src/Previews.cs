@@ -232,7 +232,7 @@ internal static class PreviewFinder
     private const int EmptyShare = 20;       // percent: with less than this in it, the place of a preview is empty
     private const int Slack = 3;             // pixels: an edge of a known place can be as far off, with the rounding of a scaled interface
     public const int Around = 8;             // pixels: and as far around it is looked for the background of the dialog
-    private const int Whole = 97;            // percent of an edge. In every dialog that was recorded, it is 100
+    private const int Whole = 97;            // percent of an edge. In every dialog whose preview is whole in the recorded picture, it is 100
     private static readonly int[] InterfaceGrays = { 50, 83, 184, 240 };
     private const int Full = 70;             // percent of a column: a bar from black to white has the background color on its
                                              // way, and with web colors only, that is up to a quarter of it
@@ -1347,7 +1347,8 @@ internal sealed class DialogCovers
     /// before it is searched, and how long a cover that is only remembered stays
     /// without a look that could be used. The second has to be the longer one: a
     /// dialog in which few controls can be seen would lose its cover, and get it
-    /// back a moment later, each time it is opened.</summary>
+    /// back a moment later, each time it is opened. Both begin once its application
+    /// has painted it. Until then, there is no look, and the cover stays.</summary>
     public const int UndrawnMs = 2000, FaithMs = 3000;
 
     /// <summary>How long a layout has to have been the same before what is found in it

@@ -363,7 +363,8 @@ $pages = @('README.md', 'FEASIBILITY.md', 'src\Diagnostics.cs' | ForEach-Object 
 foreach ($page in $pages) {
     $said = [regex]::Replace([IO.File]::ReadAllText($page.FullName), '[\s/#]+', ' ')
     foreach ($old in 'open Photoshop dialog', 'window rectangles alone', 'to open, place, and save files', 'thumbnails are found by their place',
-                     'other than the application frames', "anything other than the target application's frame") {
+                     'other than the application frames', "anything other than the target application's frame",
+                     'Left alone in these four', 'The two do not differ in any of them', 'which is the same there', 'Photoshop is the exception: with') {
         if ($said.Contains($old)) { throw "$($page.Name) still says '$old', which is not true any more" }
     }
 }
