@@ -229,14 +229,16 @@ Without the ticks, nothing was covered in any of them. With them, a known place 
 
 | how long a page was not covered exactly, at most | Illustrator | InDesign | InCopy | Photoshop | Acrobat |
 |---|---|---|---|---|---|
-| another document in front, also with one that floats | 0.02 s | 0.03 s | 0 | 0 | not tried |
+| another document in front, also with one that floats | 0.03 s | 0.03 s | 0 | 0 | not tried |
 | a document opened or closed | 0.08 s | 0.08 s | 0 | 0 | 0 |
-| a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.15 s | 0.16 s | not tried |
-| a panel opened or closed, zoomed, scrolled | 0.21 s | 0 | 0 | 0.03 s | 0.06 s |
+| a document taken out of its tabs, and put back | 0.29 s | 0.26 s | 0.21 s | 0.16 s | not tried |
+| a panel opened or closed, zoomed, scrolled | 0.23 s | 0 | 0 | 0.03 s | 0.06 s |
 
 While a window that floats is resized, its overlay is one step behind, for up to 0.26 s on this busy computer.
 
-**Twice, a page of Acrobat was bright for longer**, for 0.7 and 2.0 s. A dialog had just come up, the application was busy with it, and its window was above the overlay on the page. In four of twelve sessions, the program itself stood still at such a moment, for 0.7 to 2.0 s: it had asked Windows for its next message, and Windows did not answer until Acrobat was done. That was seen only with *Previews in dialogs* ticked, and could not be brought about with stand-ins.
+**After an application has hung, a page can be bright for longer.** It was for 0.7 and 2.0 s in Acrobat, when *Add Header and Footer* and *Add Watermark* came up after it had been busy with them for up to ten seconds, and once for 0.6 s in Illustrator, which had been busy with two brush dialogs. Whoever has not answered for five seconds counts as hung. When Acrobat came back, Windows put its windows in order again and had the thread of this program do the part for the overlays, and the thread had to wait for Acrobat in turn. Meanwhile, an overlay can lie under its window, and none of them moves.
+
+With Acrobat slowed down on purpose, this was recorded eight more times, for 0.6 to 0.9 s, three times together with what the thread was waiting for. Such long waits were only seen with *Previews in dialogs* ticked. Probably it is because the program has an overlay for the dialog to make at that very moment, and when it comes to what Windows asks for, the application is busy again. With the program as it comes, Windows asked for the same 42 times in three sessions, and it was done within 0.2 s each time.
 
 **The program does not keep a dialog from opening.** The same four dialogs were opened by turns without it and with it, 16 times each. From their appearance until nothing in them was left to be painted, they took 0.56 and 0.65 s in InDesign 2027, and 0.72 and 0.47 s in Illustrator 2026 (medians). Another copy of the program, an older one, was running all the time.
 
