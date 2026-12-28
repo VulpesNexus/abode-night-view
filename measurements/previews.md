@@ -245,7 +245,7 @@ With Acrobat slowed down on purpose, the thread had to wait eight more times, fo
 
 ## 7. What this does not say
 
-- **How it is to work with.** A script has opened the dialogs, and nobody has used them.
+- **How it is to work with.** A script has opened the dialogs and closed them again. By hand, 1.6.0 was used for an evening, on December 28, 2026, with everything under *Also dim* switched on, and nothing wrong was noticed. Which programs and dialogs were opened was not written down.
 - **The *Navigator* as the flyout of an icon in Photoshop itself.** Its windows were recorded there, and the rest was tried on windows built like them. Docked and floating, a script has tried it.
 - **Photoshop at another scaling than 100 %.** Its dialogs are larger there, and nobody has looked at how it draws them. Nothing in the dialogs that were read was drawn by the graphics card; such a preview would read as black, and stay as it is.
 - **Two monitors with different scaling.** The guest had one.

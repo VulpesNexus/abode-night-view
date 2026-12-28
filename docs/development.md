@@ -80,7 +80,7 @@ Development-tree tools:
 
 *Audit.exe* deliberately does not depend on Adobe. It builds its own windows — including synthetic frames with real `OWL.Document` hierarchies, and panels and dialogs with the classes and controls of the real ones — so geometry, photometry, ownership, input transparency, lifecycle, windows that are hidden and shown again, the exit, the whole multi-target state machine, the *Navigator*, the page thumbnails, and the previews in dialogs are measured on demand rather than when the canvas happens to be unobstructed.
 
-Without a switch, it takes over the desktop for about seven minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and no dialog is looked at: the previews in dialogs are switched off, but for Acrobat, where they are windows and nothing is read. On a desktop that is not shown, Windows may answer a look with a picture of the one that is.
+Without a switch, it takes over the desktop for about eight minutes: it moves the pointer, clicks, presses keys, opens the tray menu, and photographs the screen. A virtual machine is the best place for it. *--windows-only* does none of that, and no dialog is looked at: the previews in dialogs are switched off, but for Acrobat, where they are windows and nothing is read. On a desktop that is not shown, Windows may answer a look with a picture of the one that is.
 
 ---
 
@@ -118,7 +118,8 @@ Already done, and recorded as **manual visual validation** rather than as a meas
 
 - multi-Adobe targeting behaves as expected across the four applications open at once;
 - the tray state and menu behavior were inspected;
-- **125 % display scaling showed no visible defect in the dimming.**
+- **125 % display scaling showed no visible defect in the dimming**;
+- 1.6.0 was used for an evening, on December 28, 2026, with everything under *Also dim* switched on, and nothing wrong was noticed. Which programs, years, and dialogs were opened was not written down, so all of the list below is still worth doing.
 
 Still outstanding:
 
@@ -127,6 +128,7 @@ Still outstanding:
 - **Working with documents that float.** A script has tried them, but it cannot click. Take a document out of its tabs and put it back, with another one open in the main window and without, click into two that float by turns, move it over the one in the main window and over another one that floats, and across two monitors. Look for a page that is dimmed twice or not at all.
 - **Working with the *Navigator*.** Drag the frame in it, zoom with the slider, change its tab group, dock and undock it, collapse it to an icon, resize the dock, and go through the full screen modes with *F*. Look for a dark rectangle where the panel is not, and for a page that is dimmed twice.
 - **What is no preview and has not been looked at yet.** Look for anything that is dimmed in: the newer *Color Picker* with rounded controls, small and enlarged, with H, S, B, L, a, and b selected in turn; the older one with *Only Web Colors* ticked; the *Gradient Editor* and its list of presets; the *Color Table* of an indexed picture; *Color Libraries*; the other pages of *Layer Style*; *New Document* with templates that show photos; *Curves* with a bent curve; and *Levels*, a second time on a picture it has just been applied to.
+- **Two documents side by side, InDesign's presentation mode, and Acrobat's full screen.** No script has tried them in the programs. Make the window smaller and larger with two documents in it, and look for a page that is bright.
 - **A real editing session under `--watch=25`.** Click, drag frames, edit text, open menus and dialogs, float and dock panels, switch documents, and move the window between monitors. Anything that flashes leaves a timed line. Idle is clean; a working session is the test that matters.
 - **A monitor at 150 %, 4K, or a mixed-DPI pair.** On documents, the code is scaling-independent by construction; 100 % is measured and 125 % has been eyeballed. Where a preview is in a known dialog, and where the page in the *Navigator* ends, is known in pixels at 100 % and multiplied by the scaling of the interface. A script has tried that at 150 % in Illustrator and InDesign.
 - Toggle InDesign's *GPU Performance* off and re-run *--probe* — canvas *discovery* in CPU mode is the one thing the renderer-independence measurement does not cover.

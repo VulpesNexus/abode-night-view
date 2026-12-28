@@ -56,13 +56,15 @@ Every ratio below is `canvas luminance with the overlay on ÷ canvas luminance w
 | Acrobat | 26.1.21771.0 | Supported | **Tested** — verify 14/14, canvas 207.02 → 93.98, ratio **0.454** |
 | InDesign | 2027 (22.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. This is a human looking at the screen, not the verifier's measurement, and it is recorded as such. On 2026-12-28 also with a script, which looked where the overlays were and not at the light: see [Beside the programs themselves](../measurements/previews.md#6-beside-the-programs-themselves) |
 | Illustrator | 2027 (31.0.1) | Supported | **Tested by hand** on 2026-12-12 — five minutes of use, the canvas dimmed as expected. Not measured. With the script as well |
-| InCopy | 2027 (22.0.1) | Supported | **Tested** with that script only, not by hand and without measuring the light |
+| InCopy | 2027 (22.0.1) | Supported | **Tested** with that script, without measuring the light |
 | Photoshop | 2027 (28.0) | Supported, **off by default** | **Tested by hand** on 2026-12-12 — over an hour of use, the canvas dimmed as expected. Not measured. With the script as well (28.0.1) |
 | InDesign / Illustrator / Photoshop / InCopy / Acrobat, other years | — | Expected | **Structurally expected** — there is no version whitelist; see [Future Adobe versions](#future-adobe-versions). Partly demonstrated: Illustrator **28.7.10** (2024, two majors older than the measured 30.7.0) resolved its viewport unchanged and the overlay landed exactly on the canvas rectangle — 7 structural checks, 0 failures. The photometric half was not taken, because Adobe's own "an older version is installed" dialog was sitting over the canvas and the verifier refuses to measure through an obstruction |
 | After Effects, Premiere Pro, Media Encoder | — | Unsupported | Deliberate. The viewport is video, usually dark, and color-critical. Dimming it is the wrong tool |
 | Audition | — | Unsupported | No page-like viewport |
 | Bridge | — | Unsupported | A thumbnail grid on a dark ground; nothing white to dim |
 | Lightroom Classic, Animate, Dreamweaver, XD | — | Not investigated | Not installed on the machine this was built on. Saying anything about them would be guessing |
+
+1.6.0 was also used by hand for an evening, on December 28, 2026, with everything under *Also dim* switched on, and nothing wrong was noticed. Which programs, years, and dialogs were opened was not written down, so that counts for no row of the tables on this page.
 
 ---
 
@@ -162,7 +164,7 @@ Off as it comes; *Previews in dialogs* under *Also dim* switches it on.
 
 **In another language**, the dialogs of Illustrator, InDesign, and InCopy can have other sizes than the ones the program knows, which are those of the English interface. Most of the previews in them keep theirs, because these are fixed numbers in the files of both applications, the same for all languages. Two are as wide as what is around them, in *Place PDF* and *Print Booklet*, so these may stay bright in another language. So may that of InDesign's *Print* in the light interface, which is nearly as light as the dialog, and the brush tip in *Calligraphic Brush Options*. *Map Art* can be resized, so it is only covered if it opens at its English size. Where the size of a dialog is not known, the program searches it for a preview that has the size of a known one, and covers that some 0.2 s after the dialog has opened, instead of at once. When somebody goes on to another page of such a dialog, what is in that place then can stay dimmed for up to three seconds. This follows from the files, and has been tried with made-up dialogs only. If a preview stays bright, open the dialog and choose *Diagnostics...*: the line with the class and the size of the dialog is all that it takes to add it.
 
-**Not tried in Photoshop:** another scaling than 100 %, a second monitor, the newer *Color Picker* with rounded controls, *Export As* with two pictures, a bent curve in *Curves*, and *Reduce Noise*, which did not open. And nobody has worked with it by hand yet.
+**Not tried in Photoshop:** another scaling than 100 %, a second monitor, the newer *Color Picker* with rounded controls, *Export As* with two pictures, a bent curve in *Curves*, and *Reduce Noise*, which did not open.
 
 **On stand-in windows**, on Windows 10 at 100, 125, and 150 % scaling, the preview was covered to the pixel, stayed covered through clicks, moves, resizing, and changes of the picture, and was uncovered when the dialog closed, was hidden, was minimized with its application, hung, or was killed, also while its own application or another one was busy. The numbers are in [*measurements/previews.md*](../measurements/previews.md).
 
@@ -204,6 +206,8 @@ A document that has been taken out of its tabs is in a window of its own. It is 
 **One color field can be dimmed.** In the older *Color Picker*, with *Only Web Colors* ticked, S selected, and the color #333333 chosen, half of the bar beside the field has the color of the darkest interface, and the bar is what the field is told by. It is uncovered as soon as another color is chosen.
 
 **A preview is bright for a moment when a dialog is opened for the first time.** It is covered once two looks at it agree. In Photoshop, that was 0.03 to 0.14 s after the preview had become bright, with an earlier build that was some 0.02 s faster. On a machine that was busy with other work, it was 0.1 to 0.5 s, and up to 1.2 s in the large dialogs, such as the *Filter Gallery*: Photoshop takes longer to paint a dialog then, and the program waits for it. The next time, a dialog of the same shape is covered at once. In Illustrator, the dialogs that come from Photoshop are covered in the same way, 0.2 to 0.5 s after they had appeared for effects, and 0.8 to 1.8 s for *Save for Web*. Of the others in Illustrator, InDesign, and InCopy, only one whose size is not known is covered late. In Acrobat, nothing is looked at, but on a busy computer a cover took up to 1 s.
+
+**Not tried in the programs themselves:** two documents side by side, InDesign's presentation mode, and Acrobat's full screen. No script has, and nothing was written down about them from work by hand. Side by side, both documents are dimmed on windows built like theirs.
 
 **A document that is put beside another one can be bright for up to two seconds.** A window is searched for new documents when one goes, and otherwise at every eighth look. One in the same group of tabs takes the place of another and is dimmed at once.
 

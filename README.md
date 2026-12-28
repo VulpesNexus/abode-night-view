@@ -56,7 +56,7 @@ Some other places show the page as white as it is, next to a dimmed document. Th
 - **Navigator panel** of Photoshop and Illustrator. The page in it is dimmed by its place, docked or not. No picture of it is read.
 - **Page thumbnails** of Acrobat, in the panel of that name and in *Organize Pages*. They are dimmed by their place as well.
 
-**Nearly all of this has been tried by a script so far**, with made-up pages, at 100 % scaling, and with the interface in English: in Photoshop, Illustrator, and InDesign 2026 and 2027, in InCopy 2027, and in Acrobat 26.3. Nobody has worked with any of it by hand yet. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list of dialogs, and what to expect in another language. If a preview stays bright although it is switched on, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
+**Nearly all of this has been tried by a script**, with made-up pages, at 100 % scaling, and with the interface in English: in Photoshop, Illustrator, and InDesign 2026 and 2027, in InCopy 2027, and in Acrobat 26.3. It was also used by hand for an evening, on December 28, 2026, with all three switched on, and nothing wrong was noticed. Which programs and dialogs were opened was not written down. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list of dialogs, and what to expect in another language. If a preview stays bright although it is switched on, the report says why: see [Diagnostics](docs/usage.md#diagnostics-and-what-to-send-with-a-bug-report).
 
 ---
 

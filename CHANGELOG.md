@@ -18,7 +18,7 @@ The page stays covered while you work, and other places that show it can be dimm
 
   **To find a preview, the program has to look at the picture of the open dialog.** Without this switch, it goes by windows alone, as before, and looks at nothing that another program has drawn. The picture stays in memory, only for the search, and only of a dialog of a ticked product; nothing of it is kept, written, or sent. Parts of a dialog that the graphics card draws are left out of it, because Windows hands out what the screen shows in their place. The [Safety check](README.md#safety-check) has the details.
 
-  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script so far**, with made-up pages and at 100 % scaling. Nobody has worked with it by hand yet.
+  **This has been tried in Photoshop 2026 (27.11.2) and 2027 (28.0.1) by a script**, with made-up pages and at 100 % scaling. It was also used by hand for an evening, on December 28, 2026, with everything under *Also dim* switched on, and nothing wrong was noticed. Which programs and dialogs were opened was not written down.
 
 - **So can those in the dialogs of Illustrator, InDesign, InCopy, and Acrobat**, with the same switch: *Print*, *Print Booklet*, *Free Distort*, the options for brushes and for imported and placed files, *Set Page Boxes*, *Watermark*, and some more. [Compatibility](docs/compatibility.md#previews-in-dialogs) has the list. In the first three, the program knows the sizes of these dialogs in English. In another language, it goes by the size of the preview, which most of them keep there; that has only been tried with made-up dialogs. In Acrobat, a preview is a window, and no dialog is looked at. With the interface in English, a script has tried this in Illustrator and InDesign 2026 and 2027, InCopy 2027, and Acrobat 26.3.
 
@@ -46,7 +46,7 @@ The page stays covered while you work, and other places that show it can be dimm
 
 - **Opening another document or application no longer uncovers the page you are on.** The new window could be given the overlay that lay on another page, which stayed bright until it got a new one.
 
-- **Two documents side by side both stay dimmed while the window is made smaller.** One of the two pages could be bright for two seconds or more.
+- **Two documents side by side both stay dimmed while the window is made smaller.** One of the two pages could be bright for two seconds or more. That was found and tried with windows made up for it.
 
 - **A burst of window movement no longer makes the dimming blink.** While an application rebuilds its document view, the overlay waits for it. That wait was meant to last about a second but was counted in window events, and moving a window or a panel used it up within milliseconds.
 
