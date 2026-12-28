@@ -2961,6 +2961,14 @@ internal static class SelfTest
             Config.Save();
             Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=40") && !File.Exists(tmp),
                   "and the next save writes over it", Config.LastSaveError);
+            File.WriteAllText(tmp, "left behind");
+            using (HeldFor(tmp, 60, FileShare.ReadWrite | FileShare.Delete))
+            {
+                Config.Set("strength", 25);
+                Config.Save();
+            }
+            Check(Config.LastSaveOk && File.ReadAllText(ini).Contains("strength=25") && !File.Exists(tmp),
+                  "also when another program has it open for a moment", Config.LastSaveError);
 
             // A save that cannot write its temporary file must not touch the real one.
             byte[] kept = File.ReadAllBytes(ini);
@@ -3545,10 +3553,15 @@ internal static class SelfTest
             save.Now();
             PumpFor(100, () => tries > 1);
             Check(tries > 1, "with the next change, that begins anew", tries + " tries");
+            PumpFor(3000, () => tries > DeferredSave.Tries);
+            tries = 0;
+            save.Soon();
+            PumpFor(DeferredSave.Delay + 1000, () => tries > 1);
+            Check(tries > 1 && waited.EndsWith("w-"), "and with one by a strength shortcut, and the first of these tries waits for the file as well", tries + " tries, " + waited);
             int soFar = tries;
             save.Flush();
             Check(tries == soFar + 1 && save.Pending, "and exiting tries it once more", null);
-            Check(waited.StartsWith("w------w-") && waited.EndsWith("-w") && waited.IndexOf('w', 8) == waited.Length - 1,
+            Check(waited.StartsWith("w------w------w-") && waited.EndsWith("-w") && waited.IndexOf('w', 15) == waited.Length - 1,
                   "only the change itself and the exit wait for the file, and no try in between", waited);
         }
     }

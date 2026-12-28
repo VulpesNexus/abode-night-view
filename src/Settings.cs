@@ -807,7 +807,8 @@ internal static class Config
     /// neither write was flushed, so a power cut shortly after a change could
     /// leave a file of the right length full of zeros, which loads as defaults.
     /// </summary>
-    /// <param name="patient">Whether to wait for a moment when the first two are refused.</param>
+    /// <param name="patient">Whether to wait for a moment when another program has the temporary
+    /// file open, or the first two are refused.</param>
     /// <param name="fallback">Null when route 1 worked; otherwise which route was
     /// taken and why the rename was refused, for --diagnostics.</param>
     private static void WriteReplacing(string path, string text, bool patient, out string fallback)
@@ -815,14 +816,24 @@ internal static class Config
         fallback = null;
         string tmp = path + ".tmp";
         byte[] bytes = new UTF8Encoding(false).GetBytes(text);
-        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        int begun = Environment.TickCount;
+        while (true)
         {
-            fs.Write(bytes, 0, bytes.Length);
-            fs.Flush(true);
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(true);
+                }
+                break;
+            }
+            // A save that failed has left one behind, and a scanner can be looking at that.
+            catch (IOException) { if (!patient || unchecked(Environment.TickCount - begun) >= PatienceMs) throw; }
+            System.Threading.Thread.Sleep(PauseMs);
         }
 
         string refused = null;
-        int begun = Environment.TickCount;
         while (true)
         {
             if (MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;

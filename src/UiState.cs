@@ -596,9 +596,11 @@ internal sealed class DeferredSave : IDisposable
     /// <summary>True while a change has not been written yet.</summary>
     public bool Pending { get { return _timer.Enabled || _failed > 0; } }
 
-    /// <summary>Save after <see cref="Delay"/> ms without another request.</summary>
+    /// <summary>Save after <see cref="Delay"/> ms without another request. This is another change, so
+    /// what has failed before does not count any more.</summary>
     public void Soon()
     {
+        _failed = 0;
         _timer.Stop();
         _timer.Interval = Delay;
         _timer.Start();
