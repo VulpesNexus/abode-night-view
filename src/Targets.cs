@@ -1397,7 +1397,7 @@ internal class IllustratorTarget : OwlTarget
     { get { return new[] { Standard, "StandardMultiplugin_WindowClass", "PSFilter_WindowClass" }; } }
 
     public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)
-    { return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }
+    { return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || (style & Native.WS_SYSMENU) == 0 && Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }
 
     public override int OddEdges(string dialogClass) { return Photoshop.OddEdges(dialogClass); }
     public override bool HasOnlyViews(string dialogClass) { return Photoshop.HasOnlyViews(dialogClass); }

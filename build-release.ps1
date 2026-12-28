@@ -465,7 +465,7 @@ Assert-Lines '\bIsDialogOf\s*\(' @('if (!t.IsDialogOf(cls, style, client.W, clie
     'public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
     'return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) &&',
     'public override bool IsDialogOf(string cls, uint style, int w, int h, int dpi, Native.RECT room, List<DialogControl> inside, Predicate<DialogControl> directly)',
-    '{ return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }') $early
+    '{ return base.IsDialogOf(cls, style, w, h, dpi, room, inside, directly) || (style & Native.WS_SYSMENU) == 0 && Photoshop.IsDialogOf(cls, style, w, h, dpi, room, inside, directly); }') $early
 Assert-Text 'Targets.cs' ('return inside.Exists(c => directly(c) && IsDialogBy(cls, style, w, h, dpi, room, c.Class, c.Rect)) && ' +
     'inside.Exists(c => IsToldBy(cls, w, h, dpi, c));') $early
 # New Document of InDesign and Illustrator, which shows somebody's files, can be resized, and

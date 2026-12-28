@@ -268,6 +268,16 @@ internal static class SelfTest
                     }
                 }
         }
+        // In Illustrator, a dialog is also taken if it looks like Save for Web, which has a text field at
+        // the lower left. So has New Document, for its search. Nobody has seen whether that one grows with
+        // the dialog. If it does not, only the system menu keeps the dialog out on a wide display.
+        foreach (bool grows in new[] { false, true })
+            for (int w = 900; w <= 5120; w += 5)
+                for (int h = 500; h <= 2112; h += 4, tried++)
+                {
+                    var inside = new List<DialogControl> { new DialogControl { Class = pane, Rect = MadeUpDialog.Rect(0, 0, w, h) }, new DialogControl { Class = "Edit", Rect = MadeUpDialog.Rect(72, h - 48, grows ? w - 511 : 553, 16) } };
+                    if (ai.IsDialogOf(standard, newDocument, w, h, 96, MadeUpDialog.Rect(0, 0, 5120, 2160), inside, c => c.Class == pane)) wrong = wrong ?? "illustrator " + w + "x" + h + " with its search field" + (grows ? " as wide as it is" : "");
+                }
         Check(wrong == null, "New Document is never looked at, neither that of Illustrator nor that of InDesign, at whatever size somebody gives it", wrong ?? Wording.Count(tried, "size", "sizes"));
         wrong = null;
         // Neither is anything else that can be resized: Map Art is known by its text field as well.
