@@ -139,16 +139,7 @@ Nothing in the program behaves differently. What changed is how it spells itself
 ### Fixed
 
 - **The About screenshot showed the stock Windows application icon.** The program was never at fault. `AppIcon` reads the picture out of the running executable's own Win32 icon group, and the screenshot harness is built by hand, without `-win32icon` — so it had no icon group, `LoadImage` returned NULL, `ExtractAssociatedIcon` fell back to the stock picture, and the *About* box faithfully drew what it was handed. Established by reading the shipped binary's resources directly (icon group 32512, entries at every size asked for) and by rendering what `AppIcon` actually returns, rather than by inspecting the code and believing it. The harness now embeds the icon. `about.png` is the only screenshot that changed: it is the only window that paints the icon into its body rather than leaving it to the title bar.
-- **The release build's portable-settings check failed on every GitHub-hosted
-  Windows runner**, whose `%TEMP%` is an 8.3 short path: `C:\Users\RUNNER~1\`
-  `AppData\Local\Temp`. The check built the path it expected out of `%TEMP%`
-  and compared it as a string against the path the program reports — and
-  Windows hands a process the *long* form of its own module path. Two spellings
-  of one directory, and the program was right in both of them. The directory is
-  now established by identity rather than by spelling: a marker file is written
-  beside the executable and looked for in the directory `--diagnostics` names.
-  The failure quotes both paths now, too, because the first machine it ever
-  failed on is one nobody can log into.
+- **The release build's portable-settings check failed on every GitHub-hosted Windows runner**, whose `%TEMP%` is an 8.3 short path: `C:\Users\RUNNER~1\AppData\Local\Temp`. The check built the path it expected out of `%TEMP%` and compared it as a string against the path the program reports — and Windows hands a process the *long* form of its own module path. Two spellings of one directory, and the program was right in both of them. The directory is now established by identity rather than by spelling: a marker file is written beside the executable and looked for in the directory `--diagnostics` names. The failure quotes both paths now, too, because the first machine it ever failed on is one nobody can log into.
 
 ---
 

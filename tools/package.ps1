@@ -80,7 +80,7 @@ Copy-Item -LiteralPath $exe -Destination $releaseExe -Force
 # 2. What ships beside it.
 #
 #    The manual and the changelog; not the research. FEASIBILITY.md, the design
-#    notes, the internals and the development notes are archaeology -- they are
+#    notes, the internals, and the development notes are archaeology -- they are
 #    why the program is the way it is, which is a question for the repository
 #    and not for the folder somebody just unzipped. docs\compatibility.md is
 #    left out for a duller reason: products.jpg is 277 KB and would nearly

@@ -463,7 +463,7 @@ No approach in this report touches the document, and the external ones cannot. `
 
 - never opens the `.indd` file — it does not know its path and never asks;
 - never sends or posts a message to any InDesign window;
-- never runs an InDesign script, ExtendScript or UXP;
+- never runs an InDesign script, ExtendScript, or UXP;
 - calls only **read-only** Win32 queries against InDesign's windows — `EnumWindows`, `EnumChildWindows`, `GetClassName`, `GetWindowRect`, `GetClientRect`, `ClientToScreen`, `IsWindowVisible`, `IsIconic`, `GetWindowLongPtr`, `GetForegroundWindow`;
 - installs `SetWinEventHook` with `WINEVENT_OUTOFCONTEXT`, so **no DLL is injected into InDesign** — events are marshalled to our process;
 - makes writing calls only against **its own window**: `SetWindowPos`, `SetLayeredWindowAttributes`, `SetWindowDisplayAffinity`.
